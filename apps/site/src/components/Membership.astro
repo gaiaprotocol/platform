@@ -1,0 +1,55 @@
+---
+import { Image } from "astro:assets";
+import theGods from "../assets/the-gods.jpg";
+import { links } from "../data/links.ts";
+---
+
+<section
+  id="membership"
+  aria-labelledby="membership-heading"
+  class="grid border-t border-line lg:grid-cols-2"
+>
+  <div class="flex items-center justify-center border-line p-6 sm:p-12 max-lg:border-b lg:border-r">
+    <Image
+      src={theGods}
+      alt="One of The Gods: a marble goddess in a gold collar, under constellations drawn in gold"
+      width={480}
+      height={480}
+      class="w-full max-w-[30rem] border border-line"
+    />
+  </div>
+  <div class="flex flex-col justify-center px-6 py-14 sm:px-12 lg:py-20">
+    <h2 id="membership-heading" class="text-3xl leading-tight sm:text-4xl">
+      Hold a God, enter God Mode
+    </h2>
+    <p class="mt-5 max-w-prose text-lg leading-relaxed text-muted">
+      The Gods is a collection of 3,333 NFTs on Ethereum, each shaped by one element: fire, water or
+      stone. Holding one turns on God Mode across Gaia.
+    </p>
+    <dl class="mt-9 grid gap-6 sm:grid-cols-2">
+      <div class="border-t border-line pt-4">
+        <dt class="font-medium">Your own .gaia name</dt>
+        <dd class="mt-1 text-[0.9375rem] leading-relaxed text-muted">
+          One name that follows you through every app.
+        </dd>
+      </div>
+      <div class="border-t border-line pt-4">
+        <dt class="font-medium">A seat in Valhalla</dt>
+        <dd class="mt-1 text-[0.9375rem] leading-relaxed text-muted">
+          The messenger reserved for members.
+        </dd>
+      </div>
+    </dl>
+    <div class="mt-10">
+      <a href={links.gods} class="btn btn-line">
+        View the collection
+      </a>
+    </div>
+    <p class="mt-8 text-sm leading-relaxed text-muted">
+      The GAIA token runs on the Base Sepolia testnet only.{" "}
+      <a href={links.token} class="text-accent underline-offset-4 hover:underline">
+        Get test tokens
+      </a>
+    </p>
+  </div>
+</section>

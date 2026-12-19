@@ -1,0 +1,22 @@
+{
+  "name": "@gaiaprotocol/chains",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Networks and deployed contract addresses used by Gaia apps",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "viem": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

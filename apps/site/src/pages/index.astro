@@ -1,0 +1,62 @@
+---
+import { Image } from "astro:assets";
+import emblem from "../assets/emblem.png";
+import AppGrid from "../components/AppGrid.astro";
+import Contracts from "../components/Contracts.astro";
+import Membership from "../components/Membership.astro";
+import { links } from "../data/links.ts";
+import Layout from "../layouts/Layout.astro";
+---
+
+<Layout
+  title="Gaia Protocol · Web3 social and gaming"
+  description="Names, profiles, a members' messenger and onchain games, built around The Gods membership."
+>
+  <div class="mx-auto w-full max-w-7xl border-line xl:border-x">
+    <section class="relative isolate px-6 pt-12 pb-16 text-center sm:pt-14 sm:pb-20">
+      <div
+        aria-hidden="true"
+        class="absolute inset-0 -z-10 bg-bg bg-[radial-gradient(50%_55%_at_50%_32%,color-mix(in_srgb,var(--color-accent)_16%,transparent),transparent)]"
+      ></div>
+      <Image
+        src={emblem}
+        alt=""
+        width={288}
+        height={288}
+        densities={[1, 1.75]}
+        loading="eager"
+        fetchpriority="high"
+        class="mx-auto size-56 mix-blend-lighten sm:size-72"
+      />
+      <h1 class="mt-8 text-[2.75rem] leading-none sm:mt-10 sm:text-7xl">Gaia Protocol</h1>
+      <p class="mx-auto mt-6 max-w-xl text-lg leading-relaxed text-muted sm:text-xl">
+        Names, profiles, a private messenger and onchain games, built around one membership.
+      </p>
+      <div class="mt-10 flex flex-wrap justify-center gap-3">
+        <a href="#apps" class="btn btn-action">
+          Explore the apps
+        </a>
+        <a href={links.gods} class="btn btn-line">
+          Meet The Gods
+        </a>
+      </div>
+    </section>
+    <AppGrid />
+    <Membership />
+    <Contracts />
+    <section
+      aria-labelledby="open-heading"
+      class="border-t border-line px-6 py-16 text-center sm:px-12 sm:py-20"
+    >
+      <h2 id="open-heading" class="text-3xl sm:text-4xl">
+        Rebuilt in the open
+      </h2>
+      <p class="mx-auto mt-4 max-w-xl text-lg leading-relaxed text-muted">
+        We are rebuilding Gaia from the ground up in a single public repository.
+      </p>
+      <a href={links.repository} class="btn btn-line mt-8">
+        Follow the work on GitHub
+      </a>
+    </section>
+  </div>
+</Layout>

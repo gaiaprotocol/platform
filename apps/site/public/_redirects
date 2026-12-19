@@ -1,0 +1,4 @@
+# Paths of the previous site
+/dashboard / 302
+/notices / 302
+/notice/* / 302

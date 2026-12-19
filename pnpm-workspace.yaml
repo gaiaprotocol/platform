@@ -1,0 +1,20 @@
+packages:
+  - apps/*
+  - packages/*
+
+# One version per dependency across the workspace. Refer to them as "catalog:".
+catalog:
+  typescript: ^7.1.2
+  viem: ^2.0.0
+  vitest: ^5.1.2
+
+catalogs:
+  # astro check still needs the TypeScript 6 language service.
+  astro:
+    typescript: ^6.0.3
+
+# Install scripts are blocked unless listed here. Both packages ship a prebuilt
+# binary; their scripts only swap or re-check it.
+allowBuilds:
+  esbuild: false
+  workerd: false

@@ -1,0 +1,71 @@
+/*
+ * Gaia design tokens: "a modern temple". Obsidian ground, marble text, thin
+ * laurel-gold lines, terracotta for the one action that matters.
+ *
+ * Import after Tailwind:
+ *   @import "tailwindcss";
+ *   @import "@gaiaprotocol/ui/theme.css";
+ *
+ * Apps use the semantic names (bg, fg, line, accent, action). A product that
+ * needs its own mood overrides those, not the palette.
+ */
+@theme {
+  /* Palette */
+  --color-obsidian: #0e0d0b;
+  --color-marble: #f1ebdf;
+  --color-laurel: #c8a45d;
+  --color-terracotta: #c2462e;
+  --color-bronze: #7a5a3a;
+
+  /* Semantic */
+  --color-bg: var(--color-obsidian);
+  --color-surface: #171510;
+  --color-fg: var(--color-marble);
+  --color-muted: #aaa395;
+  --color-line: #3b3222;
+  --color-accent: var(--color-laurel);
+  /* Darker than terracotta so marble text on it passes WCAG AA (4.9:1). */
+  --color-action: #b23d27;
+  --color-action-hover: #9c3420;
+
+  --font-display: "Cinzel", "Trajan Pro", "Times New Roman", serif;
+  --font-sans: "Inter Variable", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+@utility btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.625rem 1.375rem;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  font-weight: 500;
+  font-size: 0.9375rem;
+  line-height: 1.25;
+  text-decoration: none;
+  transition:
+    background-color 150ms,
+    border-color 150ms;
+}
+
+@utility btn-action {
+  background-color: var(--color-action);
+  color: var(--color-marble);
+
+  &:hover {
+    background-color: var(--color-action-hover);
+  }
+}
+
+@utility btn-line {
+  border-color: color-mix(in srgb, var(--color-accent) 55%, transparent);
+  color: var(--color-fg);
+
+  &:hover {
+    border-color: var(--color-accent);
+    background-color: color-mix(in srgb, var(--color-accent) 8%, transparent);
+  }
+}

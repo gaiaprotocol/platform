@@ -1,0 +1,34 @@
+---
+import { contracts, explorerUrl } from "@gaiaprotocol/chains";
+---
+
+<section
+  id="contracts"
+  aria-labelledby="contracts-heading"
+  class="border-t border-line px-6 py-16 sm:px-12 sm:py-20"
+>
+  <h2 id="contracts-heading" class="text-3xl sm:text-4xl">
+    Contracts
+  </h2>
+  <p class="mt-4 max-w-prose text-lg leading-relaxed text-muted">
+    The addresses Gaia apps run on. Open any of them in a block explorer to see the code and every
+    transaction.
+  </p>
+  <ul class="mt-10 border-b border-line">
+    {Object.values(contracts).map((contract) => (
+      <li class="grid gap-x-8 gap-y-2 border-t border-line py-5 md:grid-cols-[1fr_9rem_26rem] md:items-baseline">
+        <div>
+          <p class="font-medium">{contract.name}</p>
+          <p class="text-sm text-muted">{contract.description}</p>
+        </div>
+        <p class="text-sm text-muted">{contract.chain.name}</p>
+        <a
+          href={explorerUrl(contract)}
+          class="font-mono text-[0.8125rem] break-all text-accent underline-offset-4 hover:underline"
+        >
+          {contract.address}
+        </a>
+      </li>
+    ))}
+  </ul>
+</section>

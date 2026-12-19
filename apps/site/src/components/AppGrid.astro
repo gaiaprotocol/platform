@@ -1,0 +1,32 @@
+---
+import { ArrowUpRight } from "@lucide/astro";
+import { apps } from "../data/apps.ts";
+---
+
+<section id="apps" aria-labelledby="apps-heading" class="border-t border-line">
+  <h2 id="apps-heading" class="sr-only">
+    Apps
+  </h2>
+  <ul class="grid gap-px bg-line sm:grid-cols-2 lg:grid-cols-5">
+    {apps.map(({ name, description, icon: Icon, url }) => (
+      <li class="group relative flex flex-col bg-bg p-6 transition-colors last:sm:col-span-2 last:lg:col-span-1 has-[a:hover]:bg-surface">
+        <Icon size={30} stroke-width={1.1} class="text-accent" aria-hidden="true" />
+        <h3 class="mt-5 text-xl">{name}</h3>
+        <p class="mt-2 text-[0.9375rem] leading-relaxed text-muted">{description}</p>
+        <div class="mt-auto pt-6 text-sm">
+          {url ? (
+            <a
+              href={url}
+              class="inline-flex items-center gap-1 text-accent after:absolute after:inset-0"
+            >
+              {new URL(url).host}
+              <ArrowUpRight size={16} stroke-width={1.5} aria-hidden="true" />
+            </a>
+          ) : (
+            <span class="text-muted">Planned</span>
+          )}
+        </div>
+      </li>
+    ))}
+  </ul>
+</section>

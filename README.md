@@ -1,0 +1,43 @@
+# Gaia Platform
+
+The monorepo behind [Gaia Protocol](https://gaiaprotocol.com): its apps, shared packages and contract addresses. We are rebuilding everything here from the ground up.
+
+## What is here
+
+| Path              | What it is                                                             |
+| ----------------- | ---------------------------------------------------------------------- |
+| `apps/site`       | [gaiaprotocol.com](https://gaiaprotocol.com), a static Astro site      |
+| `packages/ui`     | Design tokens and shared styles for every Gaia app (Tailwind CSS 4)    |
+| `packages/chains` | Networks and deployed contract addresses, with checks on every address |
+
+The API, The Gods, Gaia Names, Personas and Valhalla will move in one at a time.
+
+## Getting started
+
+You need Node 24 or later. pnpm comes through Corepack, pinned to the version in `package.json`.
+
+```bash
+corepack enable
+pnpm install
+pnpm dev        # site at http://localhost:4321
+pnpm check      # format, lint, types, tests and build: the same as CI
+```
+
+## Deploying the site
+
+`apps/site` is served by a Cloudflare Worker with static assets. Upload a version first, check its preview URL, then send traffic to it:
+
+```bash
+pnpm build
+cd apps/site
+pnpm wrangler versions upload
+pnpm wrangler versions deploy
+```
+
+## Working here
+
+Read [AGENTS.md](AGENTS.md) first. It applies to people and coding agents alike.
+
+## License
+
+[MIT](LICENSE)
