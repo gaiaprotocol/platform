@@ -12,5 +12,12 @@
       "migrations_dir": "migrations",
     },
   ],
+  "vars": {
+    "APP_ORIGINS": "https://gods.gaia.cc,https://names.gaia.cc,https://personas.gaia.cc,https://valhalla.gaia.cc",
+  },
+  "ratelimits": [
+    { "name": "AUTH_LIMIT", "namespace_id": "1", "simple": { "limit": 30, "period": 60 } },
+  ],
+  "triggers": { "crons": ["17 3 * * *"] },
   "observability": { "enabled": true },
 }

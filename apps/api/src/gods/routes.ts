@@ -48,12 +48,15 @@ const findGod = (db: D1Database, param: string): Promise<God | undefined> => {
   return drizzle(db).select().from(gods).where(eq(gods.tokenId, tokenId)).get();
 };
 
+const readableAnywhere = cors({ origin: "*", allowMethods: ["GET"] });
+
 /**
  * Public, read-only NFT data. The Gods contract points every token URI at
  * /god-metadata/{id} for good, so that path can never change or go away.
  */
 export const godRoutes = new Hono<{ Bindings: Env }>()
-  .use(cors({ origin: "*", allowMethods: ["GET"] }))
+  .use("/god-metadata/*", readableAnywhere)
+  .use("/nft/*", readableAnywhere)
   .get("/god-metadata/:id", async (c) => {
     const god = await findGod(c.env.DB, c.req.param("id"));
     if (!god) return c.json({ error: "Not found" }, 404);

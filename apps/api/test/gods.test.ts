@@ -1,9 +1,11 @@
 import { env } from "cloudflare:test";
 import { drizzle } from "drizzle-orm/d1";
 import { beforeEach, describe, expect, it } from "vitest";
-import { app } from "../src/app.ts";
+import { createApp } from "../src/app.ts";
 import { gods } from "../src/db/schema.ts";
+import { fakeChain } from "./browser.ts";
 
+const app = createApp(fakeChain());
 const get = (path: string) => app.request(path, {}, env);
 
 beforeEach(async () => {

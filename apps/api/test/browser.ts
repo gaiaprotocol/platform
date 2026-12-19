@@ -1,0 +1,92 @@
+import { env } from "cloudflare:test";
+import { type Address, type LocalAccount } from "viem";
+import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
+import { createSiweMessage } from "viem/siwe";
+import { createApp } from "../src/app.ts";
+import type { ChainReader } from "../src/chain.ts";
+
+export const APP = "https://valhalla.gaia.cc";
+export const newWallet = () => privateKeyToAccount(generatePrivateKey());
+
+/** A stand-in for the chain: nobody holds a god and no contract wallet signed, unless a test says so. */
+export const fakeChain = (overrides: Partial<ChainReader> = {}): ChainReader => ({
+  countGods: async () => 0,
+  verifyContractSignature: async () => false,
+  ...overrides,
+});
+
+type MessageOverrides = Partial<Parameters<typeof createSiweMessage>[0]>;
+
+/** Behaves like a browser tab on one of our apps: keeps cookies and sends its origin. */
+export class Browser {
+  readonly cookies = new Map<string, string>();
+  /** Attempts are limited per client address, so every browser gets its own. */
+  readonly ip = `2001:db8::${crypto.randomUUID().slice(0, 4)}:${crypto.randomUUID().slice(0, 4)}`;
+  readonly app;
+  constructor(
+    chain: ChainReader = fakeChain(),
+    readonly origin: string = APP,
+  ) {
+    this.app = createApp(chain);
+  }
+
+  async fetch(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {
+    const response = await this.app.request(
+      path,
+      {
+        method,
+        headers: {
+          origin: this.origin,
+          "cf-connecting-ip": this.ip,
+          "content-type": "application/json",
+          cookie: [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; "),
+          ...headers,
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      },
+      env,
+    );
+    for (const cookie of response.headers.getSetCookie()) {
+      const [pair = "", ...attributes] = cookie.split("; ");
+      const [name = "", value = ""] = pair.split("=");
+      if (attributes.includes("Max-Age=0")) this.cookies.delete(name);
+      else this.cookies.set(name, value);
+    }
+    return response;
+  }
+
+  async sign(
+    wallet: LocalAccount,
+    purpose: "sign-in" | "link-wallet",
+    overrides: MessageOverrides = {},
+  ) {
+    const response = await this.fetch("POST", "/auth/nonce", { purpose });
+    const { nonce, statement } = (await response.json()) as { nonce: string; statement: string };
+    const message = createSiweMessage({
+      address: wallet.address,
+      chainId: 8453,
+      domain: new URL(this.origin).host,
+      uri: this.origin,
+      version: "1",
+      nonce,
+      statement,
+      ...overrides,
+    });
+    return { message, signature: await wallet.signMessage({ message }) };
+  }
+
+  async signIn(wallet: LocalAccount, overrides?: MessageOverrides) {
+    return this.fetch("POST", "/auth/sign-in", await this.sign(wallet, "sign-in", overrides));
+  }
+
+  async linkWallet(wallet: LocalAccount, overrides?: MessageOverrides) {
+    return this.fetch("POST", "/me/wallets", await this.sign(wallet, "link-wallet", overrides));
+  }
+
+  async me() {
+    const response = await this.fetch("GET", "/me");
+    return response.ok
+      ? ((await response.json()) as { id: string; wallets: Address[]; godMode: boolean | null })
+      : null;
+  }
+}
