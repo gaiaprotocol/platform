@@ -7,10 +7,12 @@ The monorepo behind [Gaia Protocol](https://gaiaprotocol.com): its apps, shared 
 | Path              | What it is                                                             |
 | ----------------- | ---------------------------------------------------------------------- |
 | `apps/site`       | [gaiaprotocol.com](https://gaiaprotocol.com), a static Astro site      |
+| `apps/api`        | api.gaia.cc on Cloudflare Workers, D1 and Hono                         |
+| `apps/closed`     | Notice on the addresses of apps we are rebuilding                      |
 | `packages/ui`     | Design tokens and shared styles for every Gaia app (Tailwind CSS 4)    |
 | `packages/chains` | Networks and deployed contract addresses, with checks on every address |
 
-The API, The Gods, Gaia Names, Personas and Valhalla will move in one at a time.
+The Gods, Gaia Names, Personas and Valhalla will move in one at a time.
 
 ## Getting started
 

@@ -8,7 +8,7 @@ import { apps } from "../data/apps.ts";
     Apps
   </h2>
   <ul class="grid gap-px bg-line sm:grid-cols-2 lg:grid-cols-5">
-    {apps.map(({ name, description, icon: Icon, url }) => (
+    {apps.map(({ name, description, icon: Icon, url, status }) => (
       <li class="group relative flex flex-col bg-bg p-6 transition-colors last:sm:col-span-2 last:lg:col-span-1 has-[a:hover]:bg-surface">
         <Icon size={30} stroke-width={1.1} class="text-accent" aria-hidden="true" />
         <h3 class="mt-5 text-xl">{name}</h3>
@@ -23,7 +23,7 @@ import { apps } from "../data/apps.ts";
               <ArrowUpRight size={16} stroke-width={1.5} aria-hidden="true" />
             </a>
           ) : (
-            <span class="text-muted">Planned</span>
+            <span class="text-muted">{status}</span>
           )}
         </div>
       </li>

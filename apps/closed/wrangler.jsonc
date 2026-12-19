@@ -1,0 +1,11 @@
+// Answers names, personas, valhalla and token.gaia.cc until the new apps take
+// those addresses back. The policy pages stay up because app stores link to them.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gaia-closed",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "single-page-application",
+  },
+}
