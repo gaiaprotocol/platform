@@ -1,0 +1,181 @@
+import type { Skeleton } from "./skeleton.ts";
+
+const VERTEX_SHADER = `
+attribute vec2 position;
+attribute vec2 uv;
+attribute vec4 color;
+uniform vec4 box;
+varying vec2 vUv;
+varying vec4 vColor;
+void main() {
+  vUv = uv;
+  vColor = vec4(color.rgb * color.a, color.a);
+  gl_Position = vec4((position - box.xy) / box.zw * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+const FRAGMENT_SHADER = `
+precision mediump float;
+uniform sampler2D page;
+varying vec2 vUv;
+varying vec4 vColor;
+void main() {
+  gl_FragColor = texture2D(page, vUv) * vColor;
+}`;
+
+const FLOATS_PER_VERTEX = 8;
+
+/** Draws a posed skeleton with WebGL 1. Textures are premultiplied on upload. */
+export class Renderer {
+  private readonly gl: WebGLRenderingContext;
+  private readonly box: WebGLUniformLocation | null;
+  private readonly textures: WebGLTexture[] = [];
+  private vertices = new Float32Array(FLOATS_PER_VERTEX * 4096);
+  private indices = new Uint16Array(4096 * 3);
+  private world: number[] = [];
+
+  constructor(canvas: HTMLCanvasElement) {
+    const gl = canvas.getContext("webgl", { premultipliedAlpha: true, antialias: true });
+    if (!gl) throw new Error("WebGL is not available");
+    this.gl = gl;
+    const compile = (type: number, source: string) => {
+      const shader = gl.createShader(type);
+      if (!shader) throw new Error("Could not create a shader");
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+        throw new Error(gl.getShaderInfoLog(shader) ?? "");
+      return shader;
+    };
+    const program = gl.createProgram();
+    gl.attachShader(program, compile(gl.VERTEX_SHADER, VERTEX_SHADER));
+    gl.attachShader(program, compile(gl.FRAGMENT_SHADER, FRAGMENT_SHADER));
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+      throw new Error(gl.getProgramInfoLog(program) ?? "");
+    gl.useProgram(program);
+    this.box = gl.getUniformLocation(program, "box");
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
+    const stride = FLOATS_PER_VERTEX * 4;
+    for (const [name, size, offset] of [
+      ["position", 2, 0],
+      ["uv", 2, 8],
+      ["color", 4, 16],
+    ] as const) {
+      const location = gl.getAttribLocation(program, name);
+      gl.enableVertexAttribArray(location);
+      gl.vertexAttribPointer(location, size, gl.FLOAT, false, stride, offset);
+    }
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  /** Uploads atlas pages, in page order. */
+  setPages(images: TexImageSource[]) {
+    const gl = this.gl;
+    for (const texture of this.textures) gl.deleteTexture(texture);
+    this.textures.length = 0;
+    for (const image of images) {
+      const texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      // Smooth both ways. The exported files name no filter; some backgrounds are small images scaled up.
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      this.textures.push(texture);
+    }
+  }
+
+  draw(skeleton: Skeleton) {
+    const gl = this.gl;
+    const { x, y, width, height } = skeleton.box;
+    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform4f(this.box, x, y, width, height);
+
+    let page = -1;
+    let vertexCount = 0;
+    let indexCount = 0;
+    const flush = () => {
+      if (!indexCount) return;
+      const texture = this.textures[page];
+      if (!texture) throw new Error(`Atlas page ${page} was not loaded`);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        this.vertices.subarray(0, vertexCount * FLOATS_PER_VERTEX),
+        gl.DYNAMIC_DRAW,
+      );
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, this.indices.subarray(0, indexCount), gl.DYNAMIC_DRAW);
+      gl.drawElements(gl.TRIANGLES, indexCount, gl.UNSIGNED_SHORT, 0);
+      vertexCount = 0;
+      indexCount = 0;
+    };
+
+    for (const slot of skeleton.slots) {
+      const attachment = skeleton.attachmentOf(slot);
+      if (!attachment) continue;
+      const [r, g, b, a] = slot.color.map((value, i) => value * (attachment.color[i] ?? 1)) as [
+        number,
+        number,
+        number,
+        number,
+      ];
+      if (a <= 0) continue;
+      const count = attachment.uvs.length / 2;
+      if (attachment.page !== page || vertexCount + count > 65535) {
+        flush();
+        page = attachment.page;
+      }
+      this.reserve(vertexCount + count, indexCount + attachment.triangles.length);
+      const world = skeleton.worldVertices(slot, attachment, this.world);
+      for (let i = 0; i < count; i++) {
+        const o = (vertexCount + i) * FLOATS_PER_VERTEX;
+        this.vertices.set(
+          [
+            world[i * 2] ?? 0,
+            world[i * 2 + 1] ?? 0,
+            attachment.uvs[i * 2] ?? 0,
+            attachment.uvs[i * 2 + 1] ?? 0,
+            r,
+            g,
+            b,
+            a,
+          ],
+          o,
+        );
+      }
+      for (let i = 0; i < attachment.triangles.length; i++) {
+        this.indices[indexCount + i] = vertexCount + (attachment.triangles[i] ?? 0);
+      }
+      vertexCount += count;
+      indexCount += attachment.triangles.length;
+    }
+    flush();
+  }
+
+  dispose() {
+    for (const texture of this.textures) this.gl.deleteTexture(texture);
+    this.textures.length = 0;
+    this.gl.getExtension("WEBGL_lose_context")?.loseContext();
+  }
+
+  private reserve(vertices: number, indices: number) {
+    if (vertices * FLOATS_PER_VERTEX > this.vertices.length) {
+      const grown = new Float32Array(vertices * FLOATS_PER_VERTEX * 2);
+      grown.set(this.vertices);
+      this.vertices = grown;
+    }
+    if (indices > this.indices.length) {
+      const grown = new Uint16Array(indices * 2);
+      grown.set(this.indices);
+      this.indices = grown;
+    }
+  }
+}

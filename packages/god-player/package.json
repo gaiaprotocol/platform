@@ -1,0 +1,19 @@
+{
+  "name": "@gaiaprotocol/god-player",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Plays the animated characters of The Gods in the browser with WebGL",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

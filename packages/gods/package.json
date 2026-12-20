@@ -1,0 +1,19 @@
+{
+  "name": "@gaiaprotocol/gods",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Gods: elements, parts catalog and the rules for changing a god's look",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
