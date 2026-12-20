@@ -4,15 +4,18 @@ The monorepo behind [Gaia Protocol](https://gaiaprotocol.com): its apps, shared 
 
 ## What is here
 
-| Path              | What it is                                                             |
-| ----------------- | ---------------------------------------------------------------------- |
-| `apps/site`       | [gaiaprotocol.com](https://gaiaprotocol.com), a static Astro site      |
-| `apps/api`        | api.gaia.cc on Cloudflare Workers, D1 and Hono                         |
-| `apps/closed`     | Notice on the addresses of apps we are rebuilding                      |
-| `packages/ui`     | Design tokens and shared styles for every Gaia app (Tailwind CSS 4)    |
-| `packages/chains` | Networks and deployed contract addresses, with checks on every address |
+| Path                  | What it is                                                              |
+| --------------------- | ----------------------------------------------------------------------- |
+| `apps/site`           | [gaiaprotocol.com](https://gaiaprotocol.com), a static Astro site       |
+| `apps/gods`           | gods.gaia.cc: gallery, god pages and the marketplace viewer of The Gods |
+| `apps/api`            | api.gaia.cc on Cloudflare Workers, D1 and Hono                          |
+| `apps/closed`         | Notice on the addresses of apps we are rebuilding                       |
+| `packages/ui`         | Design tokens and shared styles for every Gaia app (Tailwind CSS 4)     |
+| `packages/chains`     | Networks and deployed contract addresses, with checks on every address  |
+| `packages/gods`       | The Gods' parts catalog and the rules for changing a god's look         |
+| `packages/god-player` | Our own WebGL player for the animated gods                              |
 
-The Gods, Gaia Names, Personas and Valhalla will move in one at a time.
+Gaia Names, Personas and Valhalla will move in one at a time.
 
 ## Getting started
 

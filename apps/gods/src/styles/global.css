@@ -1,0 +1,101 @@
+@import "tailwindcss";
+@import "@gaiaprotocol/ui/theme.css";
+@import "@fontsource/cinzel/latin-500.css";
+@import "@fontsource/cinzel/latin-600.css";
+@import "@fontsource-variable/inter/index.css";
+
+/* Element colors, for small marks only. Text stays marble. */
+@theme {
+  --color-fire: #e0703a;
+  --color-water: #5aa7d8;
+  --color-stone: #a8a29a;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-bg);
+    color: var(--color-fg);
+    color-scheme: dark;
+    scroll-padding-top: 5rem;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 500;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background-color: var(--color-accent);
+    color: var(--color-obsidian);
+  }
+}
+
+/* A thin gold frame with corner brackets, like a carved panel. */
+@utility frame {
+  position: relative;
+  border: 1px solid var(--color-line);
+  background-color: var(--color-surface);
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    pointer-events: none;
+    border: 1px solid color-mix(in srgb, var(--color-accent) 45%, transparent);
+    mask:
+      linear-gradient(#000 0 0) top left / 14px 14px no-repeat,
+      linear-gradient(#000 0 0) top right / 14px 14px no-repeat,
+      linear-gradient(#000 0 0) bottom left / 14px 14px no-repeat,
+      linear-gradient(#000 0 0) bottom right / 14px 14px no-repeat;
+  }
+
+  &::after {
+    inset: 10px;
+    border-color: color-mix(in srgb, var(--color-accent) 25%, transparent);
+  }
+}
+
+@utility chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  min-height: 2.25rem;
+  padding: 0.375rem 0.875rem;
+  border: 1px solid var(--color-line);
+  border-radius: 999px;
+  font-size: 0.875rem;
+  color: var(--color-muted);
+  transition:
+    border-color 150ms,
+    color 150ms,
+    background-color 150ms;
+
+  &:hover {
+    color: var(--color-fg);
+    border-color: color-mix(in srgb, var(--color-accent) 60%, transparent);
+  }
+
+  &[aria-pressed="true"] {
+    color: var(--color-fg);
+    border-color: var(--color-accent);
+    background-color: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  }
+}

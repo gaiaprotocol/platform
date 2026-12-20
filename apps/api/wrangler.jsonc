@@ -14,7 +14,8 @@
   ],
   "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "god-images" }],
   "vars": {
-    "APP_ORIGINS": "https://gods.gaia.cc,https://names.gaia.cc,https://personas.gaia.cc,https://valhalla.gaia.cc",
+    // gods-next is the preview of the new The Gods site; remove it once gods.gaia.cc serves that site.
+    "APP_ORIGINS": "https://gods.gaia.cc,https://gods-next.gaia.cc,https://names.gaia.cc,https://personas.gaia.cc,https://valhalla.gaia.cc",
   },
   "ratelimits": [
     { "name": "AUTH_LIMIT", "namespace_id": "1", "simple": { "limit": 30, "period": 60 } },

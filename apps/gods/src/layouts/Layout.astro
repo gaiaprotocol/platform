@@ -1,0 +1,59 @@
+---
+import cinzelUrl from "@fontsource/cinzel/files/cinzel-latin-500-normal.woff2?url";
+import Footer from "../components/Footer.astro";
+import Header from "../components/Header.astro";
+import "../styles/global.css";
+
+interface Props {
+  title: string;
+  description: string;
+  /** Pages that only exist per god (/god/{id}) get their real address and image from the Worker. */
+  image?: string;
+  bare?: boolean;
+}
+
+const { title, description, image = "/og.jpg", bare = false } = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site).href;
+const ogImage = new URL(image, Astro.site).href;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta name="theme-color" content="#0e0d0b" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="preload" href={cinzelUrl} as="font" type="font/woff2" crossorigin />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="The Gods" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta name="twitter:card" content="summary_large_image" />
+  </head>
+  <body class:list={["flex min-h-dvh flex-col", bare && "bg-black"]}>
+    {bare ? (
+      <slot />
+    ) : (
+      <>
+        <a
+          href="#main"
+          class="btn btn-action sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50"
+        >
+          Skip to content
+        </a>
+        <Header />
+        <main id="main" class="flex flex-1 flex-col">
+          <slot />
+        </main>
+        <Footer />
+      </>
+    )}
+  </body>
+</html>

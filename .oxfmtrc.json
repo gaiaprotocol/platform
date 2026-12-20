@@ -1,3 +1,7 @@
 {
-  "ignorePatterns": ["apps/site/public/*.html"]
+  "ignorePatterns": [
+    "apps/site/public/*.html",
+    "apps/gods/public/animations/**",
+    "packages/gods/src/catalog/**"
+  ]
 }

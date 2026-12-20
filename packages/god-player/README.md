@@ -10,3 +10,5 @@ It is written from scratch and reads only the data, so it carries no third-party
 - rotate, translate, scale, attachment and rgba timelines with bezier or stepped curves
 
 New animation files that use anything else make `Skeleton` throw instead of drawing something wrong. Extend it before using them.
+
+It draws the square the collection's still images show (1024 units around the origin) at one texel per pixel, 512 × 512 for these files, which are packed at half scale. Textures are sampled sharply, as the files ask, and the browser scales the canvas up smoothly. Sampling smoothly instead leaves faint seams where two meshes meet, for example across a face.

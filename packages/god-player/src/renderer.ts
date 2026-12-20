@@ -1,16 +1,27 @@
 import type { Skeleton } from "./skeleton.ts";
 
+/** The part of the world a canvas shows, in skeleton units (y up). */
+export interface View {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+/** "smooth" filters textures linearly; "sharp" takes the nearest texel, as the animation files ask for. */
+export type Filter = "smooth" | "sharp";
+
 const VERTEX_SHADER = `
 attribute vec2 position;
 attribute vec2 uv;
 attribute vec4 color;
-uniform vec4 box;
+uniform vec4 view;
 varying vec2 vUv;
 varying vec4 vColor;
 void main() {
   vUv = uv;
   vColor = vec4(color.rgb * color.a, color.a);
-  gl_Position = vec4((position - box.xy) / box.zw * 2.0 - 1.0, 0.0, 1.0);
+  gl_Position = vec4((position - view.xy) / view.zw * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
 const FRAGMENT_SHADER = `
@@ -27,7 +38,7 @@ const FLOATS_PER_VERTEX = 8;
 /** Draws a posed skeleton with WebGL 1. Textures are premultiplied on upload. */
 export class Renderer {
   private readonly gl: WebGLRenderingContext;
-  private readonly box: WebGLUniformLocation | null;
+  private readonly view: WebGLUniformLocation | null;
   private readonly textures: WebGLTexture[] = [];
   private vertices = new Float32Array(FLOATS_PER_VERTEX * 4096);
   private indices = new Uint16Array(4096 * 3);
@@ -53,7 +64,7 @@ export class Renderer {
     if (!gl.getProgramParameter(program, gl.LINK_STATUS))
       throw new Error(gl.getProgramInfoLog(program) ?? "");
     gl.useProgram(program);
-    this.box = gl.getUniformLocation(program, "box");
+    this.view = gl.getUniformLocation(program, "view");
 
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
@@ -72,7 +83,7 @@ export class Renderer {
   }
 
   /** Uploads atlas pages, in page order. */
-  setPages(images: TexImageSource[]) {
+  setPages(images: TexImageSource[], filter: Filter = "smooth") {
     const gl = this.gl;
     for (const texture of this.textures) gl.deleteTexture(texture);
     this.textures.length = 0;
@@ -81,23 +92,22 @@ export class Renderer {
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      // Smooth both ways. The exported files name no filter; some backgrounds are small images scaled up.
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      const sampling = filter === "smooth" ? gl.LINEAR : gl.NEAREST;
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, sampling);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, sampling);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       this.textures.push(texture);
     }
   }
 
-  draw(skeleton: Skeleton) {
+  draw(skeleton: Skeleton, view: View) {
     const gl = this.gl;
-    const { x, y, width, height } = skeleton.box;
+    const { x, y, width, height } = view;
     gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
     gl.clearColor(0, 0, 0, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.uniform4f(this.box, x, y, width, height);
+    gl.uniform4f(this.view, x, y, width, height);
 
     let page = -1;
     let vertexCount = 0;

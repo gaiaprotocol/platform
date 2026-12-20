@@ -3,6 +3,8 @@ export interface AtlasPage {
   index: number;
   width: number;
   height: number;
+  /** Texels per skeleton unit. Images packed at half size say 0.5. */
+  scale: number;
   regions: Map<string, AtlasRegion>;
 }
 
@@ -37,7 +39,14 @@ export function parseAtlas(text: string): AtlasPage[] {
     const colon = line.indexOf(":");
     if (colon < 0) {
       if (!page) {
-        page = { name: line, index: pages.length, width: 0, height: 0, regions: new Map() };
+        page = {
+          name: line,
+          index: pages.length,
+          width: 0,
+          height: 0,
+          scale: 1,
+          regions: new Map(),
+        };
         pages.push(page);
       } else {
         region = {
@@ -75,6 +84,8 @@ export function parseAtlas(text: string): AtlasPage[] {
       }
     } else if (page && key === "size") {
       [page.width, page.height] = numbers as [number, number];
+    } else if (page && key === "scale") {
+      page.scale = numbers[0] ?? 1;
     }
   }
   for (const p of pages) {

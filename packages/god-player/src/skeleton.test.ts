@@ -6,6 +6,7 @@ const ATLAS = `
 page.png
 size:100,100
 filter:Linear,Linear
+scale:0.5
 straight
 bounds:0,0,20,10
 turned
@@ -28,6 +29,7 @@ describe("parseAtlas", () => {
   it("reads pages, regions, rotation and trimming", () => {
     const [page, second] = parseAtlas(ATLAS);
     expect(page?.width).toBe(100);
+    expect([page?.scale, second?.scale]).toEqual([0.5, 1]);
     expect(second?.index).toBe(1);
     expect(page?.regions.get("turned")).toMatchObject({ x: 50, y: 50, w: 20, h: 10, rotate: true });
     expect(page?.regions.get("trimmed")).toMatchObject({ ox: 5, oy: 0, ow: 20, oh: 20 });
@@ -181,6 +183,16 @@ describe("Skeleton", () => {
     gold.pose("animation", 0);
     expect(plain.attachmentOf(slot(plain, "glove"))?.page).toBe(1);
     expect(gold.attachmentOf(slot(gold, "glove"))).toMatchObject({ page: 0, color: [1, 0, 0, 1] });
+  });
+
+  it("changes skins after it was made", () => {
+    const skeleton = new Skeleton(skeletonData(), pages, []);
+    skeleton.pose("animation", 0);
+    expect(skeleton.attachmentOf(slot(skeleton, "glove"))?.page).toBe(1);
+    skeleton.wear(["Gloves/Gold"]);
+    expect(skeleton.attachmentOf(slot(skeleton, "glove"))?.page).toBe(0);
+    skeleton.wear([]);
+    expect(skeleton.attachmentOf(slot(skeleton, "glove"))?.page).toBe(1);
   });
 
   it("builds a region quad around the attachment's center, in bone space", () => {

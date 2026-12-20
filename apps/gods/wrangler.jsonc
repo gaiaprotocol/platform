@@ -1,0 +1,19 @@
+// The Gods site: static pages, plus a small Worker that serves the god pages
+// (/god/{id}, /god-viewer/{id}) and puts each god's own title and image in them.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gaia-gods",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  // The preview address. It moves to gods.gaia.cc once the new site is approved.
+  "routes": [{ "pattern": "gods-next.gaia.cc", "custom_domain": true }],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/god/*", "/god-viewer/*"],
+  },
+  "services": [{ "binding": "API", "service": "gaia-api" }],
+  "observability": { "enabled": true },
+}

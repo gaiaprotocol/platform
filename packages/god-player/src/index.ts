@@ -1,9 +1,9 @@
 import { type AtlasPage, parseAtlas } from "./atlas.ts";
-import { Renderer } from "./renderer.ts";
+import { type Filter, Renderer, type View } from "./renderer.ts";
 import { Skeleton, type SkeletonData } from "./skeleton.ts";
 
 export { type AtlasPage, type AtlasRegion, parseAtlas, textureCoord } from "./atlas.ts";
-export { Renderer } from "./renderer.ts";
+export { type Filter, Renderer, type View } from "./renderer.ts";
 export { bezier, sample, Skeleton, type SkeletonData } from "./skeleton.ts";
 
 /** Where the files of one character are: skeleton JSON, atlas text and the atlas pages in order. */
@@ -58,9 +58,23 @@ export interface PlayerOptions {
   idle?: string;
   /** Played once when the character is clicked or tapped, then back to idle. */
   touch?: string;
-  /** Upper bound for the drawing buffer's side in pixels. */
-  maxResolution?: number;
+  /** What part of the world to show. The default is the square the collection's still images show. */
+  view?: View;
+  /**
+   * Side of the drawing buffer in pixels. The default draws one texel per pixel
+   * (the view's width times the atlas scale); the browser then scales the canvas
+   * smoothly to its size on the page.
+   */
+  resolution?: number;
+  /**
+   * "sharp" by default, as the animation files ask: smooth sampling leaves faint
+   * seams where two meshes meet, such as across a face.
+   */
+  filter?: Filter;
 }
+
+/** The 1024 × 1024 square around the origin that the still images of the collection were made from. */
+export const STILL_VIEW: View = { x: -512, y: -512, width: 1024, height: 1024 };
 
 /**
  * Plays a character in a canvas. Pauses while the canvas is off screen or the tab
@@ -71,7 +85,7 @@ export class GodPlayer {
   private readonly renderer: Renderer;
   private readonly idle: string;
   private readonly touchAnimation: string | undefined;
-  private readonly maxResolution: number;
+  private readonly view: View;
   private readonly still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   private readonly cleanups: (() => void)[] = [];
   private animation: string;
@@ -80,7 +94,7 @@ export class GodPlayer {
   private visible = true;
 
   constructor(
-    private readonly canvas: HTMLCanvasElement,
+    canvas: HTMLCanvasElement,
     character: Character,
     skins: string[],
     options: PlayerOptions = {},
@@ -90,12 +104,15 @@ export class GodPlayer {
     this.animation = this.idle;
     const touch = options.touch ?? "touched";
     this.touchAnimation = this.skeleton.animationNames.includes(touch) ? touch : undefined;
-    this.maxResolution = options.maxResolution ?? 1024;
+    this.view = options.view ?? STILL_VIEW;
+    const resolution = Math.round(
+      options.resolution ?? this.view.width * (character.pages[0]?.scale ?? 1),
+    );
+    canvas.width = resolution;
+    canvas.height = Math.round((resolution * this.view.height) / this.view.width);
     this.renderer = new Renderer(canvas);
-    this.renderer.setPages(character.images);
+    this.renderer.setPages(character.images, options.filter ?? "sharp");
 
-    const resize = new ResizeObserver(() => this.resize());
-    resize.observe(canvas);
     const intersection = new IntersectionObserver(([entry]) => {
       this.visible = entry?.isIntersecting ?? true;
       this.schedule();
@@ -104,12 +121,16 @@ export class GodPlayer {
     const onVisibility = () => this.schedule();
     document.addEventListener("visibilitychange", onVisibility);
     this.cleanups.push(
-      () => resize.disconnect(),
       () => intersection.disconnect(),
       () => document.removeEventListener("visibilitychange", onVisibility),
     );
-    this.resize();
     this.startedAt = performance.now();
+    this.draw(performance.now());
+  }
+
+  /** Dresses the character in other skins, for example while a holder tries parts on. */
+  wear(skins: string[]) {
+    this.skeleton.wear(skins);
     this.draw(performance.now());
   }
 
@@ -125,16 +146,6 @@ export class GodPlayer {
     cancelAnimationFrame(this.frame);
     for (const cleanup of this.cleanups) cleanup();
     this.renderer.dispose();
-  }
-
-  private resize() {
-    const side =
-      Math.min(this.maxResolution, Math.round(this.canvas.clientWidth * devicePixelRatio)) || 1;
-    if (this.canvas.width !== side) {
-      this.canvas.width = side;
-      this.canvas.height = side;
-      this.draw(performance.now());
-    }
   }
 
   private schedule() {
@@ -157,6 +168,6 @@ export class GodPlayer {
     }
     const duration = this.skeleton.duration(this.animation);
     this.skeleton.pose(this.animation, duration > 0 ? time % duration : 0);
-    this.renderer.draw(this.skeleton);
+    this.renderer.draw(this.skeleton, this.view);
   }
 }

@@ -1,0 +1,157 @@
+---
+import Laurel from "../components/Laurel.astro";
+import Gallery from "../islands/Gallery.tsx";
+import HeroGod from "../islands/HeroGod.tsx";
+import Layout from "../layouts/Layout.astro";
+import { API, type God } from "../lib/api.ts";
+import { links } from "../lib/links.ts";
+
+/* Three gods to open with, one per element. Their current looks are read at build time. */
+const godAt = (id: number) => fetch(`${API}/gods/${id}`).then((r) => r.json() as Promise<God>);
+const [water, fire, stone] = await Promise.all([godAt(3332), godAt(5), godAt(1)]);
+const left = { god: water, label: "Water", line: "Calm, deep, patient" };
+const right = { god: stone, label: "Stone", line: "Steady, old, unbroken" };
+
+const promises = [
+  {
+    title: "A living character",
+    body: "Every god is animated, on this site and on marketplaces. Click one and it reacts.",
+  },
+  {
+    title: "Your look, your call",
+    body: "Holders can change their god's parts from the collection's own wardrobe. The NFT image follows.",
+  },
+  {
+    title: "God Mode across Gaia",
+    body: "Holding a god turns on God Mode in Gaia apps: a .gaia name and a seat in Valhalla, as they reopen.",
+  },
+];
+---
+
+<Layout
+  title="The Gods · 3,333 gods of fire, water and stone"
+  description="The Gods is Gaia Protocol's collection of 3,333 animated NFTs on Ethereum. Browse every god, see who holds it, and change the look of your own."
+>
+  <section aria-labelledby="hero-title" class="relative overflow-hidden border-b border-line">
+    <div class="mx-auto max-w-6xl px-5 pt-12 pb-16 sm:px-8 sm:pt-16">
+      <div class="flex items-center justify-center gap-3 text-accent sm:gap-5">
+        <span
+          class="h-px flex-1 bg-gradient-to-r from-transparent to-accent/60"
+          aria-hidden="true"
+        ></span>
+        <Laurel class="h-14 w-9 sm:h-16 sm:w-10" />
+        <h1 id="hero-title" class="font-display text-4xl tracking-[0.14em] text-marble sm:text-6xl">
+          The Gods
+        </h1>
+        <Laurel flip class="h-14 w-9 sm:h-16 sm:w-10" />
+        <span
+          class="h-px flex-1 bg-gradient-to-l from-transparent to-accent/60"
+          aria-hidden="true"
+        ></span>
+      </div>
+      <p class="mx-auto mt-5 max-w-xl text-center text-lg leading-relaxed text-muted">
+        3,333 animated gods of fire, water and stone on Ethereum. Hold one to enter God Mode across
+        Gaia.
+      </p>
+
+      <div class="mt-12 grid items-center gap-6 sm:grid-cols-[1fr_1.25fr_1fr]">
+        <a
+          href={`/god/${left.god.id}`}
+          class="frame order-2 block p-4 transition-colors hover:border-accent/60 sm:order-1"
+        >
+          <img
+            src={left.god.thumbnail}
+            alt={`God #${left.god.id}, a Water god`}
+            width="400"
+            height="400"
+            class="aspect-square w-full rounded-full border border-water/40 object-cover"
+          />
+          <p class="mt-4 text-center font-display text-xl tracking-[0.1em]">{left.label}</p>
+          <p class="mt-1 text-center text-sm text-muted">{left.line}</p>
+        </a>
+        <div class="frame order-1 p-4 sm:order-2 sm:p-5">
+          <HeroGod client:visible god={fire}>
+            <img
+              slot="fallback"
+              src={fire.thumbnail}
+              alt=""
+              width="400"
+              height="400"
+              class="aspect-square w-full rounded-full object-cover"
+            />
+          </HeroGod>
+          <p class="mt-4 text-center font-display text-2xl tracking-[0.1em]">Fire</p>
+          <p class="mt-1 text-center text-sm text-muted">
+            Fierce, bright, restless ·{" "}
+            <a
+              href={`/god/${fire.id}`}
+              class="underline decoration-line underline-offset-4 hover:text-fg"
+            >
+              God #{fire.id}
+            </a>
+          </p>
+        </div>
+        <a
+          href={`/god/${right.god.id}`}
+          class="frame order-3 block p-4 transition-colors hover:border-accent/60"
+        >
+          <img
+            src={right.god.thumbnail}
+            alt={`God #${right.god.id}, a Stone god`}
+            width="400"
+            height="400"
+            class="aspect-square w-full rounded-full border border-stone/40 object-cover"
+          />
+          <p class="mt-4 text-center font-display text-xl tracking-[0.1em]">{right.label}</p>
+          <p class="mt-1 text-center text-sm text-muted">{right.line}</p>
+        </a>
+      </div>
+
+      <div class="mt-10 flex flex-wrap justify-center gap-3">
+        <a href="#gallery" class="btn btn-action">
+          Browse all 3,333
+        </a>
+        <a href={links.opensea} class="btn btn-line">
+          Buy one on OpenSea
+        </a>
+      </div>
+    </div>
+  </section>
+
+  <section
+    id="gallery"
+    aria-labelledby="gallery-title"
+    class="mx-auto w-full max-w-7xl px-5 py-14 sm:px-8"
+  >
+    <h2 id="gallery-title" class="text-3xl">
+      Gallery
+    </h2>
+    <div class="mt-6">
+      <Gallery client:only="react">
+        <p slot="fallback" class="text-muted">
+          Loading the collection…
+        </p>
+      </Gallery>
+    </div>
+  </section>
+
+  <section aria-labelledby="promises-title" class="border-t border-line">
+    <div class="mx-auto max-w-7xl px-5 py-14 sm:px-8">
+      <h2 id="promises-title" class="text-3xl">
+        What a god gives you
+      </h2>
+      <dl class="mt-8 grid gap-8 md:grid-cols-3">
+        {promises.map((item) => (
+          <div class="border-t border-accent/40 pt-5">
+            <dt class="font-display text-lg tracking-wide">{item.title}</dt>
+            <dd class="mt-2 leading-relaxed text-muted">{item.body}</dd>
+          </div>
+        ))}
+      </dl>
+      <p class="mt-10 max-w-prose text-sm leading-relaxed text-muted">
+        Gaia's names and Valhalla are closed while we rebuild them. All 3,333 gods were given out at
+        launch; new holders buy from current ones.
+      </p>
+    </div>
+  </section>
+</Layout>

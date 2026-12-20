@@ -229,19 +229,17 @@ function checkSupported(data: SkeletonData) {
 }
 
 export class Skeleton {
-  readonly box: SkeletonData["skeleton"];
   readonly bones: Bone[];
   readonly slots: Slot[];
   private readonly animations: Map<string, Animation>;
   private readonly cache = new Map<string, Attachment | null>();
-  private readonly wearing: string[];
+  private wearing: string[];
   private readonly skins: Map<string, Record<string, Record<string, AttachmentData>>>;
   private readonly regions = new Map<string, AtlasRegion>();
 
   /** @param skinNames Skins to wear, later ones on top, for example ["Body/Chiton", "Hair/Pontiff"]. Unknown names are ignored. */
   constructor(data: SkeletonData, pages: AtlasPage[], skinNames: string[]) {
     checkSupported(data);
-    this.box = data.skeleton;
     const byName = new Map<string, Bone>();
     this.bones = data.bones.map((raw) => {
       const setup = {
@@ -294,6 +292,11 @@ export class Skeleton {
         parseAnimation(raw, byName, slotsByName),
       ]),
     );
+  }
+
+  /** Changes the skins worn, later ones on top. Unknown names are ignored. */
+  wear(skinNames: string[]) {
+    this.wearing = skinNames.filter((name) => this.skins.has(name));
   }
 
   get animationNames(): string[] {

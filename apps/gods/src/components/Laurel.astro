@@ -1,0 +1,33 @@
+---
+/** A laurel branch drawn in thin gold lines. `flip` mirrors it for the right-hand side. */
+interface Props {
+  flip?: boolean;
+  class?: string;
+}
+const { flip = false, class: className = "" } = Astro.props;
+const leaves = [
+  [14, 52, -50],
+  [9, 42, -30],
+  [7, 31, -12],
+  [8, 20, 8],
+  [12, 10, 28],
+  [24, 50, 40],
+  [20, 39, 55],
+  [18, 28, 70],
+  [19, 17, 85],
+] as const;
+---
+
+<svg
+  viewBox="0 0 40 64"
+  aria-hidden="true"
+  class:list={[className, flip && "-scale-x-100"]}
+  fill="none"
+  stroke="currentColor"
+  stroke-width="1.2"
+>
+  <path d="M30 62 C14 54 8 36 16 6" stroke-linecap="round"></path>
+  {leaves.map(([x, y, angle]) => (
+    <ellipse cx={x} cy={y} rx="2.6" ry="6.2" transform={`rotate(${angle} ${x} ${y})`} />
+  ))}
+</svg>

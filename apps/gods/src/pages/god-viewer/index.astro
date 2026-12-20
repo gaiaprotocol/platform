@@ -1,0 +1,52 @@
+---
+import Layout from "../../layouts/Layout.astro";
+/*
+ * The animation_url of every NFT points here (/god-viewer/{id}). Marketplaces
+ * show it in a frame, so it is only the god: no header, no React.
+ */
+---
+
+<Layout
+  title="A god · The Gods"
+  description="One of the 3,333 Gods of Gaia Protocol, animated."
+  bare
+>
+  <main class="grid h-dvh w-screen place-items-center overflow-hidden">
+    <div class="relative aspect-square w-[min(100vw,100dvh)]">
+      <img id="still" alt="" class="absolute inset-0 hidden size-full object-cover" />
+      <canvas
+        id="god"
+        role="img"
+        aria-label="An animated god. Click to make it react."
+        class="absolute inset-0 size-full cursor-pointer opacity-0 transition-opacity duration-500"
+      ></canvas>
+    </div>
+  </main>
+</Layout>
+
+<script>
+  import { GodPlayer } from "@gaiaprotocol/god-player";
+  import { skinsOf } from "@gaiaprotocol/gods";
+  import { API, type God } from "../../lib/api.ts";
+  import { character } from "../../lib/characters.ts";
+  import { godIdFromLocation } from "../../lib/format.ts";
+
+  const canvas = document.getElementById("god") as HTMLCanvasElement;
+  const still = document.getElementById("still") as HTMLImageElement;
+
+  async function show() {
+    const inPage = document.getElementById("god-data")?.textContent;
+    const id = godIdFromLocation(window.location);
+    const god = inPage
+      ? (JSON.parse(inPage) as God)
+      : ((await fetch(`${API}/gods/${id}`).then((r) => r.json())) as God);
+    still.src = god.thumbnail;
+    still.classList.remove("hidden");
+    canvas.setAttribute("aria-label", `God #${god.id}, animated. Click to make it react.`);
+    const player = new GodPlayer(canvas, await character(god.type, god.gender), skinsOf(god));
+    canvas.classList.remove("opacity-0");
+    canvas.addEventListener("click", () => player.touch());
+  }
+
+  show().catch((error: unknown) => console.error(error));
+</script>

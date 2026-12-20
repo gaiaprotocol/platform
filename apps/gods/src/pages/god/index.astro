@@ -1,0 +1,19 @@
+---
+import GodPage from "../../islands/GodPage.tsx";
+import Layout from "../../layouts/Layout.astro";
+/*
+ * The shell of every /god/{id} page. The Worker serves it for each id and fills
+ * in the god's title, image and data.
+ */
+---
+
+<Layout title="A god · The Gods" description="One of the 3,333 Gods of Gaia Protocol.">
+  <section class="mx-auto w-full max-w-7xl px-5 py-10 sm:px-8 sm:py-14">
+    <GodPage client:only="react">
+      <div
+        slot="fallback"
+        class="mx-auto aspect-square w-full max-w-xl animate-pulse bg-surface"
+      ></div>
+    </GodPage>
+  </section>
+</Layout>
