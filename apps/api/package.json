@@ -13,7 +13,6 @@
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
-    "@cf-wasm/photon": "^0.4.2",
     "@gaiaprotocol/chains": "workspace:*",
     "@gaiaprotocol/gods": "workspace:*",
     "drizzle-orm": "^0.45.0",

@@ -51,7 +51,7 @@ export class Browser {
     readonly origin: string = APP,
     images: ImageMaker = fakeImages().maker,
   ) {
-    this.app = createApp(chain, images);
+    this.app = createApp(chain, () => images);
   }
 
   async fetch(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {

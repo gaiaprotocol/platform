@@ -3,7 +3,9 @@ import type { RateLimit } from "@cloudflare/workers-types";
 export interface Env {
   DB: D1Database;
   /** The god-images bucket, served at god-images.gaia.cc: god images, thumbnails and the part layers. */
-  IMAGES: R2Bucket;
+  GOD_IMAGES: R2Bucket;
+  /** Cloudflare Images, which stacks a god's layers when its holder saves a new look. */
+  IMAGES: ImagesBinding;
   /** Sign-in attempts per client. Counts live in memory at the edge, not in our database. */
   AUTH_LIMIT: RateLimit;
   /** Look changes per account. */

@@ -12,7 +12,10 @@
       "migrations_dir": "migrations",
     },
   ],
-  "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "god-images" }],
+  "r2_buckets": [{ "binding": "GOD_IMAGES", "bucket_name": "god-images" }],
+  // Stacks a god's layers into its image when its holder saves a new look. The
+  // Workers Free plan allows a Worker 10 ms of CPU, too little to do it itself.
+  "images": { "binding": "IMAGES" },
   "vars": {
     // gods-next is the preview of the new The Gods site; remove it once gods.gaia.cc serves that site.
     "APP_ORIGINS": "https://gods.gaia.cc,https://gods-next.gaia.cc,https://names.gaia.cc,https://personas.gaia.cc,https://valhalla.gaia.cc",

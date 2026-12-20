@@ -51,7 +51,7 @@ const db = (c: AppContext) => drizzle(c.env.DB);
 const signInFirst = (c: AppContext) => c.json({ error: "Sign in first" }, 401);
 
 /** Sign-in, sign-out and the signed-in person's own account. See apps/api/README.md. */
-export function accountRoutes(chain: ChainReader, images: ImageMaker) {
+export function accountRoutes(chain: ChainReader, imagesFor: (env: Env) => ImageMaker) {
   /** The wallet that signed the request, or undefined when the signature does not hold up. */
   const signer = async (c: AppContext, purpose: Purpose, userId?: string) => {
     const body: unknown = await c.req.json().catch(() => undefined);
@@ -178,9 +178,9 @@ export function accountRoutes(chain: ChainReader, images: ImageMaker) {
       const tokenId = Number(c.req.param("id"));
       const result = await saveLook({
         db: db(c),
-        bucket: c.env.IMAGES,
+        bucket: c.env.GOD_IMAGES,
         chain,
-        images,
+        images: imagesFor(c.env),
         userId,
         tokenId,
         requested: body.parts,
@@ -194,6 +194,10 @@ export function accountRoutes(chain: ChainReader, images: ImageMaker) {
           return c.json({ error: "Could not reach Ethereum to check the holder. Try again." }, 503);
         case "invalid":
           return c.json({ error: result.error }, 400);
+        case "limited":
+          return c.json({ error: result.error }, 429);
+        case "images-down":
+          return c.json({ error: "Could not make the new image. Try again later." }, 503);
       }
       if (result.changed) {
         await later(c, forgetCached("/gods", "/gods/traits"));

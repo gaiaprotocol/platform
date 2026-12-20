@@ -6,7 +6,8 @@ import type { Env } from "./env.ts";
 import type { ImageMaker } from "./gods/images.ts";
 import { godRoutes } from "./gods/routes.ts";
 
-export function createApp(chain: ChainReader, images: ImageMaker) {
+/** imagesFor gives what stacks a god's layers, from the bindings of the request. */
+export function createApp(chain: ChainReader, imagesFor: (env: Env) => ImageMaker) {
   return new Hono<{ Bindings: Env }>()
     .get("/", (c) =>
       c.json({
@@ -19,7 +20,7 @@ export function createApp(chain: ChainReader, images: ImageMaker) {
       return c.json({ ok: true });
     })
     .route("/", godRoutes)
-    .route("/", accountRoutes(chain, images))
+    .route("/", accountRoutes(chain, imagesFor))
     .notFound((c) => c.json({ error: "Not found" }, 404))
     .onError((error, c) => {
       // Log what failed and where, never the request body or headers.

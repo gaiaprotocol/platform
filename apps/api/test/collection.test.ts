@@ -5,7 +5,7 @@ import { createApp } from "../src/app.ts";
 import { gods, jobs } from "../src/db/schema.ts";
 import { fakeChain, fakeImages } from "./browser.ts";
 
-const app = createApp(fakeChain(), fakeImages().maker);
+const app = createApp(fakeChain(), () => fakeImages().maker);
 const get = (path: string) => app.request(path, {}, env);
 const HOLDER = "0x00000000000000000000000000000000000000aa";
 

@@ -1,4 +1,4 @@
-import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 /** Look of each The Gods NFT. The token URI on chain resolves to this data. */
 export const gods = sqliteTable(
@@ -16,6 +16,22 @@ export const gods = sqliteTable(
     changedAt: integer("changed_at", { mode: "timestamp_ms" }),
   },
   (table) => [index("gods_owner").on(table.owner)],
+);
+
+/**
+ * New looks made, counted so that the 5,000 Cloudflare Images transformations
+ * that are free a month last the month. Each look costs two.
+ */
+export const lookCounts = sqliteTable(
+  "look_counts",
+  {
+    /** A UTC day such as 2026-12-20 for one god's count, or a UTC month such as 2026-12 for the total. */
+    period: text().notNull(),
+    /** A god's token ID, or "all" for the month's total. */
+    scope: text().notNull(),
+    count: integer().notNull(),
+  },
+  (table) => [primaryKey({ columns: [table.period, table.scope] })],
 );
 
 /** Where repeating jobs got to. */

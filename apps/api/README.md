@@ -48,7 +48,7 @@ Images live in the `god-images` bucket, served at god-images.gaia.cc:
 - `{id}/{uuid}.jpg`: its 400×400 thumbnail.
 - `parts/{element}/…`: the layers that images are stacked from.
 
-Stacking the layers takes about 150 ms of CPU (photon, WebAssembly), more than the Workers Free plan's 10 ms.
+Cloudflare Images stacks the layers, through the Worker's Images binding. The Workers Free plan gives a Worker 10 ms of CPU a request, far too little to do it in the Worker. Each new look costs two transformations, the image and its thumbnail. 5,000 are free a month; past them new ones fail with error 9422 until the month ends, and nothing is charged. So that they last, a god's look can change 10 times a UTC day, and all gods together 2,400 times a UTC month; `look_counts` keeps the counts. Locally and in tests the binding cannot stack layers, so tests use a stand-in.
 
 ## Working on it
 

@@ -5,7 +5,8 @@ import { drizzle } from "drizzle-orm/d1";
 import type { Address } from "viem";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { ChainReader } from "../src/chain.ts";
-import { gods } from "../src/db/schema.ts";
+import { gods, lookCounts } from "../src/db/schema.ts";
+import { LOOKS_PER_GOD_PER_DAY, LOOKS_PER_MONTH } from "../src/gods/looks.ts";
 import { Browser, fakeChain, fakeImages, newWallet } from "./browser.ts";
 
 const db = drizzle(env.DB);
@@ -29,6 +30,7 @@ const OTHER_HAIR = hair?.parts.find(
 beforeEach(async () => {
   // Storage lasts for the whole file, so every test starts from a clean table.
   await db.delete(gods);
+  await db.delete(lookCounts);
   await db.insert(gods).values({
     tokenId: 42,
     type: LOOK.type,
@@ -40,13 +42,12 @@ beforeEach(async () => {
   const paths = categoriesOf("Stone", "Woman").flatMap((category) =>
     category.parts.flatMap((part) => (part.images ?? []).map((layer) => `stone/${layer.path}`)),
   );
-  await Promise.all(paths.map((path) => env.IMAGES.put(`parts/${path}`, path)));
+  await Promise.all(paths.map((path) => env.GOD_IMAGES.put(`parts/${path}`, path)));
 });
 
 /** A browser signed in with a wallet that the chain says holds god 42. */
-async function holder(overrides: Partial<ChainReader> = {}) {
+async function holder(overrides: Partial<ChainReader> = {}, images = fakeImages()) {
   const wallet = newWallet();
-  const images = fakeImages();
   const browser = new Browser(
     fakeChain({ ownerOf: async () => wallet.address, ...overrides }),
     undefined,
@@ -59,8 +60,10 @@ async function holder(overrides: Partial<ChainReader> = {}) {
 const save = (browser: Browser, parts: unknown, id = 42) =>
   browser.fetch("PUT", `/me/gods/${id}`, { parts });
 
-const stored = async (key: string) => (await env.IMAGES.get(key))?.text();
+const stored = async (key: string) => (await env.GOD_IMAGES.get(key))?.text();
 const god42 = () => db.select().from(gods).where(eq(gods.tokenId, 42)).get();
+const today = () => new Date().toISOString().slice(0, 10);
+const counts = () => db.select().from(lookCounts).orderBy(lookCounts.period);
 
 describe("my gods", () => {
   it("lists the gods held by any of my wallets", async () => {
@@ -108,7 +111,7 @@ describe("changing a look", () => {
     expect(answer.thumbnail).toBe(answer.image.replace(/\.png$/, ".jpg"));
     expect(await stored(key)).toBe(layers.join("|"));
     expect(await stored(key.replace(/\.png$/, ".jpg"))).toBe(`small ${layers.join("|")}`);
-    expect((await env.IMAGES.head(key))?.httpMetadata?.contentType).toBe("image/png");
+    expect((await env.GOD_IMAGES.head(key))?.httpMetadata?.contentType).toBe("image/png");
 
     const saved = await god42();
     expect(saved).toMatchObject({ image: key, parts });
@@ -175,7 +178,7 @@ describe("changing a look", () => {
     const { browser } = await holder();
     const parts = { ...LOOK.parts, Hair: OTHER_HAIR };
     const missing = layersOf({ ...LOOK, parts: parts as Record<string, string> }).at(-1)?.path;
-    await env.IMAGES.delete(`parts/${missing}`);
+    await env.GOD_IMAGES.delete(`parts/${missing}`);
     expect((await save(browser, parts)).status).toBe(500);
     expect((await god42())?.image).toBe("42/old.png");
   });
@@ -192,5 +195,64 @@ describe("changing a look", () => {
       },
     );
     expect(response.status).toBe(403);
+  });
+});
+
+describe("limits on new looks", () => {
+  it("counts each look that changes, against the god's day and the month", async () => {
+    const { browser } = await holder();
+    await save(browser, LOOK.parts);
+    expect(await counts()).toEqual([]);
+    await save(browser, { ...LOOK.parts, Hair: OTHER_HAIR });
+    expect(await counts()).toEqual([
+      { period: today().slice(0, 7), scope: "all", count: 1 },
+      { period: today(), scope: "42", count: 1 },
+    ]);
+  });
+
+  it(`lets a god change ${LOOKS_PER_GOD_PER_DAY} times a day`, async () => {
+    const used = { period: today(), scope: "42", count: LOOKS_PER_GOD_PER_DAY };
+    await db.insert(lookCounts).values(used);
+    const { browser, calls } = await holder();
+    const response = await save(browser, { ...LOOK.parts, Hair: OTHER_HAIR });
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({
+      error: "This god's look has already changed 10 times today (UTC). Try again tomorrow.",
+    });
+    expect(calls).toEqual([]);
+    expect((await god42())?.image).toBe("42/old.png");
+    // A refused look is not counted.
+    expect(await counts()).toEqual([used]);
+  });
+
+  it("pauses new looks once the month's allowance is used", async () => {
+    await db
+      .insert(lookCounts)
+      .values({ period: today().slice(0, 7), scope: "all", count: LOOKS_PER_MONTH });
+    const { browser, calls } = await holder();
+    const response = await save(browser, { ...LOOK.parts, Hair: OTHER_HAIR });
+    expect(response.status).toBe(429);
+    expect(await response.json()).toEqual({
+      error: "Saving new looks is paused until next month.",
+    });
+    expect(calls).toEqual([]);
+  });
+
+  it("answers 503 and keeps the old image when the image service fails", async () => {
+    const failing = fakeImages();
+    failing.maker.compose = async () => {
+      throw new Error("IMAGES_TRANSFORM_ERROR 9422");
+    };
+    const { browser } = await holder({}, failing);
+    const keys = async () =>
+      (await env.GOD_IMAGES.list({ prefix: "42/" })).objects.map((object) => object.key);
+    const before = await keys();
+    const response = await save(browser, { ...LOOK.parts, Hair: OTHER_HAIR });
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: "Could not make the new image. Try again later.",
+    });
+    expect((await god42())?.image).toBe("42/old.png");
+    expect(await keys()).toEqual(before);
   });
 });

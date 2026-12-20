@@ -213,9 +213,6 @@ importers:
 
   apps/api:
     dependencies:
-      '@cf-wasm/photon':
-        specifier: ^0.4.2
-        version: 0.4.2
       '@gaiaprotocol/chains':
         specifier: workspace:*
         version: link:../../packages/chains
@@ -631,12 +628,6 @@ packages:
   '@capsizecss/unpack@4.0.1':
     resolution: {integrity: sha512-CuNiSqg7+e1cO/GjffyMOm5Tt2jUF9CWHHnvQ/UkqvtkGfHdgwEC0wpmq7fkN3gxwpRnrAN0WzO3vREKmNolMQ==}
     engines: {node: '>=18'}
-
-  '@cf-wasm/internals@0.2.1':
-    resolution: {integrity: sha512-7B/kSUSuL5P4gC0cGrgJFeIvk67BSZdsDliq7SiSOeKRdp24QpFa0KbOYtyzQp5Wk5wlcN8jGrovFimR/a4lNw==}
-
-  '@cf-wasm/photon@0.4.2':
-    resolution: {integrity: sha512-3KcuSPoWa9C4r+7x6mbpphYSUfYbdxJ7IOXGOHTKAbqYscnPCYOa9y0h5MXBxRINdXQ9vfms3htvF4rqWAGgig==}
 
   '@clack/core@1.6.0':
     resolution: {integrity: sha512-4GZynIB2IIe431odxesswvWTCP6orvqd6e2b07b3VFWBQRqUqIHc/EPIZwFoKS692QBp+ooPuXKaJV8g4kXuYA==}
@@ -4867,12 +4858,6 @@ snapshots:
   '@capsizecss/unpack@4.0.1':
     dependencies:
       fontkitten: 1.0.3
-
-  '@cf-wasm/internals@0.2.1': {}
-
-  '@cf-wasm/photon@0.4.2':
-    dependencies:
-      '@cf-wasm/internals': 0.2.1
 
   '@clack/core@1.6.0':
     dependencies:
