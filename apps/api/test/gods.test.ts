@@ -3,9 +3,9 @@ import { drizzle } from "drizzle-orm/d1";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
 import { gods } from "../src/db/schema.ts";
-import { fakeChain } from "./browser.ts";
+import { fakeChain, fakeImages } from "./browser.ts";
 
-const app = createApp(fakeChain());
+const app = createApp(fakeChain(), fakeImages().maker);
 const get = (path: string) => app.request(path, {}, env);
 
 beforeEach(async () => {

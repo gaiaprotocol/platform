@@ -8,6 +8,10 @@ import { currentUserId, endAllSessions, endSession, startSession } from "../auth
 import { type Purpose, STATEMENTS, verifySignedMessage } from "../auth/signed-message.ts";
 import type { ChainReader } from "../chain.ts";
 import type { Env } from "../env.ts";
+import { forgetCached } from "../cache.ts";
+import type { ImageMaker } from "../gods/images.ts";
+import { myGods, refreshOpenSea, saveLook } from "../gods/looks.ts";
+import { godRecord } from "../gods/routes.ts";
 import { addWallet, findOrCreateUser, getAccount, removeWallet } from "./accounts.ts";
 
 type AppContext = Context<{ Bindings: Env }>;
@@ -31,11 +35,23 @@ const limitAttempts = createMiddleware<{ Bindings: Env }>(async (c, next) => {
   await next();
 });
 
+/** Runs work after the answer has gone out, or right away where there is no request context. */
+const later = async (c: AppContext, work: Promise<unknown>) => {
+  try {
+    c.executionCtx.waitUntil(work);
+  } catch {
+    await work;
+  }
+};
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 const db = (c: AppContext) => drizzle(c.env.DB);
 const signInFirst = (c: AppContext) => c.json({ error: "Sign in first" }, 401);
 
 /** Sign-in, sign-out and the signed-in person's own account. See apps/api/README.md. */
-export function accountRoutes(chain: ChainReader) {
+export function accountRoutes(chain: ChainReader, images: ImageMaker) {
   /** The wallet that signed the request, or undefined when the signature does not hold up. */
   const signer = async (c: AppContext, purpose: Purpose, userId?: string) => {
     const body: unknown = await c.req.json().catch(() => undefined);
@@ -71,7 +87,7 @@ export function accountRoutes(chain: ChainReader) {
   const guards = [
     cors({
       origin: (origin, c: AppContext) => (appOrigins(c.env).includes(origin) ? origin : null),
-      allowMethods: ["GET", "POST", "DELETE"],
+      allowMethods: ["GET", "POST", "PUT", "DELETE"],
       allowHeaders: ["content-type"],
       credentials: true,
       maxAge: 600,
@@ -144,5 +160,46 @@ export function accountRoutes(chain: ChainReader) {
       if (result === "last-wallet")
         return c.json({ error: "Add another wallet before removing this one" }, 409);
       return c.json(await getAccount(db(c), chain, userId));
+    })
+    .get("/me/gods", async (c) => {
+      const userId = await currentUserId(c, db(c));
+      if (!userId) return signInFirst(c);
+      return c.json({ gods: (await myGods(db(c), userId)).map(godRecord) });
+    })
+    .put("/me/gods/:id{[0-9]{1,4}}", async (c) => {
+      const userId = await currentUserId(c, db(c));
+      if (!userId) return signInFirst(c);
+      const { success } = await c.env.SAVE_LIMIT.limit({ key: userId });
+      if (!success) return c.json({ error: "Too many changes. Try again in a minute." }, 429);
+      const body: unknown = await c.req.json().catch(() => undefined);
+      if (!isRecord(body) || !isRecord(body.parts)) {
+        return c.json({ error: "Send the parts to wear as { parts: { category: part } }" }, 400);
+      }
+      const tokenId = Number(c.req.param("id"));
+      const result = await saveLook({
+        db: db(c),
+        bucket: c.env.IMAGES,
+        chain,
+        images,
+        userId,
+        tokenId,
+        requested: body.parts,
+      });
+      switch (result.kind) {
+        case "not-found":
+          return c.json({ error: "Not found" }, 404);
+        case "not-yours":
+          return c.json({ error: "This god is not in your wallets" }, 403);
+        case "chain-down":
+          return c.json({ error: "Could not reach Ethereum to check the holder. Try again." }, 503);
+        case "invalid":
+          return c.json({ error: result.error }, 400);
+      }
+      if (result.changed) {
+        await later(c, forgetCached("/gods", "/gods/traits"));
+        const apiKey = c.env.OPENSEA_API_KEY;
+        if (apiKey) await later(c, refreshOpenSea(apiKey, tokenId));
+      }
+      return c.json(godRecord(result.god));
     });
 }

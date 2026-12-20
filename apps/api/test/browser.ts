@@ -4,6 +4,7 @@ import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { createSiweMessage } from "viem/siwe";
 import { createApp } from "../src/app.ts";
 import type { ChainReader } from "../src/chain.ts";
+import type { ImageMaker } from "../src/gods/images.ts";
 
 export const APP = "https://valhalla.gaia.cc";
 export const newWallet = () => privateKeyToAccount(generatePrivateKey());
@@ -12,8 +13,30 @@ export const newWallet = () => privateKeyToAccount(generatePrivateKey());
 export const fakeChain = (overrides: Partial<ChainReader> = {}): ChainReader => ({
   countGods: async () => 0,
   verifyContractSignature: async () => false,
+  ownerOf: async () => null,
+  safeBlock: async () => 0n,
+  transfers: async () => [],
   ...overrides,
 });
+
+/**
+ * A stand-in for the compositor: the "image" is the layers joined by "|", so a
+ * test can read which layers went in and in what order.
+ */
+export const fakeImages = () => {
+  const calls: string[][] = [];
+  const maker: ImageMaker = {
+    async compose(layers) {
+      const names = layers.map((layer) => new TextDecoder().decode(layer));
+      calls.push(names);
+      return {
+        png: new TextEncoder().encode(names.join("|")),
+        thumbnail: new TextEncoder().encode(`small ${names.join("|")}`),
+      };
+    },
+  };
+  return { maker, calls };
+};
 
 type MessageOverrides = Partial<Parameters<typeof createSiweMessage>[0]>;
 
@@ -26,8 +49,9 @@ export class Browser {
   constructor(
     chain: ChainReader = fakeChain(),
     readonly origin: string = APP,
+    images: ImageMaker = fakeImages().maker,
   ) {
-    this.app = createApp(chain);
+    this.app = createApp(chain, images);
   }
 
   async fetch(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {

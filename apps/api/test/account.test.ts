@@ -244,6 +244,15 @@ describe("several wallets on one account", () => {
     ).toBe(401);
   });
 
+  it("keeps each nonce to the purpose it was handed out for, even under the other wording", async () => {
+    const browser = new Browser();
+    await browser.signIn(newWallet());
+    const signed = await browser.sign(newWallet(), "link-wallet", {
+      statement: STATEMENTS["sign-in"],
+    });
+    expect((await browser.fetch("POST", "/auth/sign-in", signed)).status).toBe(401);
+  });
+
   it("needs a signed-in person", async () => {
     const response = await new Browser().fetch("POST", "/auth/nonce", { purpose: "link-wallet" });
     expect(response.status).toBe(401);

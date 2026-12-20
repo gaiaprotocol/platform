@@ -12,12 +12,14 @@
       "migrations_dir": "migrations",
     },
   ],
+  "r2_buckets": [{ "binding": "IMAGES", "bucket_name": "god-images" }],
   "vars": {
     "APP_ORIGINS": "https://gods.gaia.cc,https://names.gaia.cc,https://personas.gaia.cc,https://valhalla.gaia.cc",
   },
   "ratelimits": [
     { "name": "AUTH_LIMIT", "namespace_id": "1", "simple": { "limit": 30, "period": 60 } },
+    { "name": "SAVE_LIMIT", "namespace_id": "2", "simple": { "limit": 10, "period": 60 } },
   ],
-  "triggers": { "crons": ["17 3 * * *"] },
+  "triggers": { "crons": ["*/10 * * * *", "17 3 * * *"] },
   "observability": { "enabled": true },
 }

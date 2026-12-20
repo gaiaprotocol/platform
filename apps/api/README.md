@@ -28,12 +28,27 @@ Apps that may call these are listed in `APP_ORIGINS` in `wrangler.jsonc`. For lo
 
 ## The Gods data
 
-| Request                            | What it does                                |
-| ---------------------------------- | ------------------------------------------- |
-| `GET /god-metadata/{id}`           | NFT metadata. **The contract's token URI**  |
-| `GET /nft/gaia-protocol-gods/{id}` | The same god for the viewer on gods.gaia.cc |
+| Request                            | What it does                                                                     |
+| ---------------------------------- | -------------------------------------------------------------------------------- |
+| `GET /god-metadata/{id}`           | NFT metadata. **The contract's token URI**                                       |
+| `GET /nft/gaia-protocol-gods/{id}` | The same god in the format the old viewer read                                   |
+| `GET /gods`                        | Every god: `{ gods: [{ id, type, gender, parts, thumbnail, owner }], ownersAt }` |
+| `GET /gods/traits`                 | `{ total, traits }`: how many gods carry each trait value, for rarity            |
+| `GET /gods/{id}`                   | One god, with its full image and when its look last changed                      |
+| `GET /me/gods`                     | The gods held by the signed-in person's wallets                                  |
+| `PUT /me/gods/{id}`                | Changes a god's look: `{ "parts": { "Hair": "Pontiff", … } }`                    |
 
 The contract points at `/god-metadata/{id}` for good. Never move or remove it.
+
+`owner` is the holder's address in lowercase. A cron job copies holders from Ethereum every ten minutes by reading Transfer events 12 blocks behind the head; `ownersAt` says when it last ran. Changing a look asks the chain itself, so only the current holder can do it, and only with parts the catalog in `packages/gods` allows.
+
+Images live in the `god-images` bucket, served at god-images.gaia.cc:
+
+- `{id}/{uuid}.png`: a god's 1024×1024 image. A new look gets a new key; earlier images stay, because marketplaces and people may still link to them.
+- `{id}/{uuid}.jpg`: its 400×400 thumbnail.
+- `parts/{element}/…`: the layers that images are stacked from.
+
+Stacking the layers takes about 150 ms of CPU (photon, WebAssembly), more than the Workers Free plan's 10 ms.
 
 ## Working on it
 
@@ -41,4 +56,11 @@ The contract points at `/god-metadata/{id}` for good. Never move or remove it.
 pnpm test                         # runs inside the Workers runtime with a fresh database
 pnpm db:generate --name <change>  # after editing src/db/schema.ts
 pnpm wrangler d1 migrations apply gaia --remote   # before deploying code that needs it
+```
+
+The holder job needs a starting point. For a new database, take one from the chain:
+
+```bash
+node scripts/snapshot-owners.ts > owners.sql
+pnpm wrangler d1 execute gaia --remote --file owners.sql
 ```

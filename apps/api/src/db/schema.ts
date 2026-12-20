@@ -1,13 +1,29 @@
 import { index, integer, sqliteTable, text } from "drizzle-orm/sqlite-core";
 
 /** Look of each The Gods NFT. The token URI on chain resolves to this data. */
-export const gods = sqliteTable("gods", {
-  tokenId: integer("token_id").primaryKey(),
-  type: text().notNull(),
-  gender: text().notNull(),
-  parts: text({ mode: "json" }).$type<Record<string, string>>().notNull(),
-  /** Object key in the god-images bucket. */
-  image: text().notNull(),
+export const gods = sqliteTable(
+  "gods",
+  {
+    tokenId: integer("token_id").primaryKey(),
+    type: text().notNull(),
+    gender: text().notNull(),
+    parts: text({ mode: "json" }).$type<Record<string, string>>().notNull(),
+    /** Object key of the full image in the god-images bucket. Its thumbnail has the same key ending in .jpg. */
+    image: text().notNull(),
+    /** Lowercase holder address, copied from the chain every ten minutes. */
+    owner: text().$type<`0x${string}`>(),
+    /** When the holder last changed the look. */
+    changedAt: integer("changed_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [index("gods_owner").on(table.owner)],
+);
+
+/** Where repeating jobs got to. */
+export const jobs = sqliteTable("jobs", {
+  name: text().primaryKey(),
+  /** Last block the job has read, for jobs that follow the chain. */
+  block: integer(),
+  finishedAt: integer("finished_at", { mode: "timestamp_ms" }).notNull(),
 });
 
 /** A person. Holds nothing that identifies them beyond the wallets they signed in with. */

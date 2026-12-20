@@ -1,11 +1,12 @@
 import { Hono } from "hono";
 import { routePath } from "hono/route";
 import { accountRoutes } from "./account/routes.ts";
-import { type ChainReader, chainReader } from "./chain.ts";
+import type { ChainReader } from "./chain.ts";
 import type { Env } from "./env.ts";
+import type { ImageMaker } from "./gods/images.ts";
 import { godRoutes } from "./gods/routes.ts";
 
-export function createApp(chain: ChainReader = chainReader) {
+export function createApp(chain: ChainReader, images: ImageMaker) {
   return new Hono<{ Bindings: Env }>()
     .get("/", (c) =>
       c.json({
@@ -18,7 +19,7 @@ export function createApp(chain: ChainReader = chainReader) {
       return c.json({ ok: true });
     })
     .route("/", godRoutes)
-    .route("/", accountRoutes(chain))
+    .route("/", accountRoutes(chain, images))
     .notFound((c) => c.json({ error: "Not found" }, 404))
     .onError((error, c) => {
       // Log what failed and where, never the request body or headers.
