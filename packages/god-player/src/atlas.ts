@@ -100,6 +100,23 @@ export function parseAtlas(text: string): AtlasPage[] {
 }
 
 /**
+ * The region's packed rectangle in texture coordinates, half a texel inside its
+ * edges: smooth sampling clamped to it never blends in the padding around the
+ * region, which would draw a faint seam where two pieces of a picture meet.
+ */
+export function regionBounds(region: AtlasRegion): [number, number, number, number] {
+  const width = region.rotate ? region.h : region.w;
+  const height = region.rotate ? region.w : region.h;
+  const { width: pageWidth, height: pageHeight } = region.page;
+  return [
+    (region.x + 0.5) / pageWidth,
+    (region.y + 0.5) / pageHeight,
+    (region.x + Math.max(width - 0.5, 0.5)) / pageWidth,
+    (region.y + Math.max(height - 0.5, 0.5)) / pageHeight,
+  ];
+}
+
+/**
  * Texture coordinate on the page for a point of the original, untrimmed image
  * (s to the right and t downwards, both 0 to 1).
  */

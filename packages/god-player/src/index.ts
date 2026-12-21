@@ -2,7 +2,13 @@ import { type AtlasPage, parseAtlas } from "./atlas.ts";
 import { type Filter, Renderer, type View } from "./renderer.ts";
 import { Skeleton, type SkeletonData } from "./skeleton.ts";
 
-export { type AtlasPage, type AtlasRegion, parseAtlas, textureCoord } from "./atlas.ts";
+export {
+  type AtlasPage,
+  type AtlasRegion,
+  parseAtlas,
+  regionBounds,
+  textureCoord,
+} from "./atlas.ts";
 export { type Filter, Renderer, type View } from "./renderer.ts";
 export { bezier, sample, Skeleton, type SkeletonData } from "./skeleton.ts";
 
@@ -61,26 +67,39 @@ export interface PlayerOptions {
   /** What part of the world to show. The default is the square the collection's still images show. */
   view?: View;
   /**
-   * Side of the drawing buffer in pixels. The default draws one texel per pixel
-   * (the view's width times the atlas scale); the browser then scales the canvas
-   * smoothly to its size on the page.
+   * Width of the drawing buffer in pixels. By default the player draws at the
+   * size the canvas takes on the screen, in device pixels (at most
+   * MAX_RESOLUTION), and draws again at the new size whenever that changes.
+   * The canvas must get its size from CSS.
    */
   resolution?: number;
-  /**
-   * "sharp" by default, as the animation files ask: smooth sampling leaves faint
-   * seams where two meshes meet, such as across a face.
-   */
+  /** "smooth" by default. */
   filter?: Filter;
 }
 
 /** The 1024 × 1024 square around the origin that the still images of the collection were made from. */
 export const STILL_VIEW: View = { x: -512, y: -512, width: 1024, height: 1024 };
 
+/** Widest drawing buffer the player picks by itself, in pixels. */
+export const MAX_RESOLUTION = 2048;
+
+/**
+ * The drawing buffer for a canvas `width` device pixels wide that shows `view`:
+ * as wide as the canvas up to MAX_RESOLUTION, with the view's shape. Null for a
+ * canvas under one pixel wide, as it is while it is not laid out.
+ */
+export function bufferSize(width: number, view: View): { width: number; height: number } | null {
+  if (!(width >= 1)) return null;
+  const w = Math.min(MAX_RESOLUTION, Math.round(width));
+  return { width: w, height: Math.max(1, Math.round((w * view.height) / view.width)) };
+}
+
 /**
  * Plays a character in a canvas. Pauses while the canvas is off screen or the tab
  * is hidden, and shows a still pose to people who prefer reduced motion.
  */
 export class GodPlayer {
+  private readonly canvas: HTMLCanvasElement;
   private readonly skeleton: Skeleton;
   private readonly renderer: Renderer;
   private readonly idle: string;
@@ -99,19 +118,35 @@ export class GodPlayer {
     skins: string[],
     options: PlayerOptions = {},
   ) {
+    this.canvas = canvas;
     this.skeleton = new Skeleton(character.data, character.pages, skins);
     this.idle = options.idle ?? "animation";
     this.animation = this.idle;
     const touch = options.touch ?? "touched";
     this.touchAnimation = this.skeleton.animationNames.includes(touch) ? touch : undefined;
     this.view = options.view ?? STILL_VIEW;
-    const resolution = Math.round(
-      options.resolution ?? this.view.width * (character.pages[0]?.scale ?? 1),
-    );
-    canvas.width = resolution;
-    canvas.height = Math.round((resolution * this.view.height) / this.view.width);
     this.renderer = new Renderer(canvas);
-    this.renderer.setPages(character.images, options.filter ?? "sharp");
+    this.renderer.setPages(character.images, options.filter ?? "smooth");
+
+    if (options.resolution) {
+      this.resize(options.resolution);
+    } else {
+      // Until the canvas is laid out, one texel per pixel.
+      const onScreen = canvas.getBoundingClientRect().width * devicePixelRatio;
+      this.resize(onScreen || this.view.width * (character.pages[0]?.scale ?? 1));
+      const sizes = new ResizeObserver(([entry]) => {
+        if (!entry) return;
+        const box = entry.devicePixelContentBoxSize?.[0];
+        if (this.resize(box ? box.inlineSize : entry.contentRect.width * devicePixelRatio))
+          this.draw(performance.now());
+      });
+      try {
+        sizes.observe(canvas, { box: "device-pixel-content-box" });
+      } catch {
+        sizes.observe(canvas); // Safari has no device-pixel-content-box.
+      }
+      this.cleanups.push(() => sizes.disconnect());
+    }
 
     const intersection = new IntersectionObserver(([entry]) => {
       this.visible = entry?.isIntersecting ?? true;
@@ -146,6 +181,19 @@ export class GodPlayer {
     cancelAnimationFrame(this.frame);
     for (const cleanup of this.cleanups) cleanup();
     this.renderer.dispose();
+  }
+
+  /**
+   * Sizes the drawing buffer for a canvas `width` device pixels wide (see
+   * bufferSize). Returns whether the size changed; changing it clears the canvas.
+   */
+  private resize(width: number): boolean {
+    const size = bufferSize(width, this.view);
+    if (!size || (this.canvas.width === size.width && this.canvas.height === size.height))
+      return false;
+    this.canvas.width = size.width;
+    this.canvas.height = size.height;
+    return true;
   }
 
   private schedule() {

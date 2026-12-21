@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseAtlas, textureCoord } from "./atlas.ts";
+import { parseAtlas, regionBounds, textureCoord } from "./atlas.ts";
 import { bezier, Skeleton, type SkeletonData } from "./skeleton.ts";
 
 const ATLAS = `
@@ -63,6 +63,25 @@ describe("textureCoord", () => {
     // The 10×10 packed image sits 5 px from the left and at the bottom of a 20×20 original.
     near(textureCoord(region("trimmed"), 0.25, 0.5), [0, 0.2]);
     near(textureCoord(region("trimmed"), 0.75, 1), [0.1, 0.3]);
+  });
+});
+
+describe("regionBounds", () => {
+  const all = parseAtlas(`${ATLAS}\nthird.png\nsize:10,10\ndot\nbounds:3,4,1,1\n`);
+  const region = (name: string) =>
+    all.find((page) => page.regions.has(name))?.regions.get(name) ?? expect.fail(name);
+
+  it("keeps sampling half a texel inside the packed rectangle", () => {
+    near(regionBounds(region("straight")), [0.005, 0.005, 0.195, 0.095]);
+  });
+
+  it("swaps width and height for a region packed at 90°", () => {
+    // 20×10 turned on its side fills 10 texels across and 20 down.
+    near(regionBounds(region("turned")), [0.505, 0.505, 0.595, 0.695]);
+  });
+
+  it("narrows a one-texel region to that texel's center", () => {
+    near(regionBounds(region("dot")), [0.35, 0.45, 0.35, 0.45]);
   });
 });
 
@@ -204,6 +223,7 @@ describe("Skeleton", () => {
       -10, -5, -10, 5, 10, 5, 10, -5,
     ]);
     near(quad.uvs, [0, 0.1, 0, 0, 0.2, 0, 0.2, 0.1]);
+    near(quad.bounds, [0.005, 0.005, 0.195, 0.095]);
   });
 
   it("moves weighted mesh vertices with every bone that holds them", () => {
@@ -225,6 +245,7 @@ describe("Skeleton", () => {
     const mesh = skeleton.attachmentOf(body) ?? expect.fail("mesh");
     expect(mesh.weighted).toBe(true);
     near(Array.from(skeleton.worldVertices(body, mesh)), [5, 2.5]);
+    near(mesh.bounds, [0.005, 0.005, 0.195, 0.095]);
   });
 
   it("refuses files that use features it cannot draw", () => {

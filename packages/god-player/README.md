@@ -11,4 +11,10 @@ It is written from scratch and reads only the data, so it carries no third-party
 
 New animation files that use anything else make `Skeleton` throw instead of drawing something wrong. Extend it before using them.
 
-It draws the square the collection's still images show (1024 units around the origin) at one texel per pixel, 512 × 512 for these files, which are packed at half scale. Textures are sampled sharply, as the files ask, and the browser scales the canvas up smoothly. Sampling smoothly instead leaves faint seams where two meshes meet, for example across a face.
+Its poses match the official runtime's: across these files the world vertices of every drawn attachment differ by under one skeleton unit, where the official runtime approximates bezier curves with line segments.
+
+## Drawing
+
+The canvas gets its size from CSS, and the player draws at that size in device pixels (at most 2048 across), drawing again when the size changes. The atlases are packed at 0.4 to 0.5 of the skeleton's scale, so on most screens a texel covers more than one pixel. Drawing at fewer pixels and letting the browser scale the canvas up, as the first version did, blurred the pictures and widened every thin gap between two pieces into a visible crack.
+
+Textures are sampled smoothly, so a picture keeps its shape while bones move it by fractions of a texel. Each piece samples only inside its own packed rectangle (`regionBounds`): smooth sampling would otherwise blend in the transparent padding around it and draw a faint seam where two pieces meet, such as across a face or between tiles of a background.

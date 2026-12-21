@@ -1,4 +1,4 @@
-import { type AtlasPage, type AtlasRegion, textureCoord } from "./atlas.ts";
+import { type AtlasPage, type AtlasRegion, regionBounds, textureCoord } from "./atlas.ts";
 
 /* The parts of the exported JSON this player reads. */
 
@@ -109,6 +109,8 @@ export interface Attachment {
   weighted: boolean;
   uvs: number[];
   triangles: number[];
+  /** Where the attachment's region lies on its page; see `regionBounds`. */
+  bounds: [number, number, number, number];
 }
 
 interface Key {
@@ -383,7 +385,13 @@ export class Skeleton {
     const color = parseColor(raw.color);
     if (type === "region") {
       if (!region) return null;
-      return { page: region.page.index, color, ...regionGeometry(raw, region), weighted: false };
+      return {
+        page: region.page.index,
+        color,
+        ...regionGeometry(raw, region),
+        weighted: false,
+        bounds: regionBounds(region),
+      };
     }
     if (type !== "mesh" && type !== "linkedmesh") unsupported(`${type} attachments`);
     const mesh =
@@ -402,6 +410,7 @@ export class Skeleton {
       weighted: mesh.vertices.length > mesh.uvs.length,
       uvs,
       triangles: mesh.triangles,
+      bounds: regionBounds(region),
     };
   }
 }

@@ -8,32 +8,46 @@ export interface View {
   height: number;
 }
 
-/** "smooth" filters textures linearly; "sharp" takes the nearest texel, as the animation files ask for. */
+/**
+ * "smooth" blends neighbouring texels, so pictures keep their shape while
+ * bones move them by fractions of a texel; "sharp" takes the nearest texel.
+ */
 export type Filter = "smooth" | "sharp";
 
 const VERTEX_SHADER = `
 attribute vec2 position;
 attribute vec2 uv;
 attribute vec4 color;
+attribute vec4 bounds;
 uniform vec4 view;
 varying vec2 vUv;
 varying vec4 vColor;
+varying vec4 vBounds;
 void main() {
   vUv = uv;
+  vBounds = bounds;
   vColor = vec4(color.rgb * color.a, color.a);
   gl_Position = vec4((position - view.xy) / view.zw * 2.0 - 1.0, 0.0, 1.0);
 }`;
 
+// Texture coordinates on a 2048-texel page need more precision than mediump
+// gives on phones, or pictures wobble as they move.
 const FRAGMENT_SHADER = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float;
+#else
 precision mediump float;
+#endif
 uniform sampler2D page;
 varying vec2 vUv;
 varying vec4 vColor;
+varying vec4 vBounds;
 void main() {
-  gl_FragColor = texture2D(page, vUv) * vColor;
+  gl_FragColor = texture2D(page, clamp(vUv, vBounds.xy, vBounds.zw)) * vColor;
 }`;
 
-const FLOATS_PER_VERTEX = 8;
+/** Position (2), texture coordinate (2), color (4) and region bounds (4). */
+const FLOATS_PER_VERTEX = 12;
 
 /** Draws a posed skeleton with WebGL 1. Textures are premultiplied on upload. */
 export class Renderer {
@@ -45,7 +59,14 @@ export class Renderer {
   private world: number[] = [];
 
   constructor(canvas: HTMLCanvasElement) {
-    const gl = canvas.getContext("webgl", { premultipliedAlpha: true, antialias: true });
+    // The picture is opaque, so the canvas needs no alpha, depth or stencil.
+    const gl = canvas.getContext("webgl", {
+      alpha: false,
+      antialias: true,
+      depth: false,
+      stencil: false,
+      premultipliedAlpha: true,
+    });
     if (!gl) throw new Error("WebGL is not available");
     this.gl = gl;
     const compile = (type: number, source: string) => {
@@ -73,6 +94,7 @@ export class Renderer {
       ["position", 2, 0],
       ["uv", 2, 8],
       ["color", 4, 16],
+      ["bounds", 4, 32],
     ] as const) {
       const location = gl.getAttribLocation(program, name);
       gl.enableVertexAttribArray(location);
@@ -145,6 +167,7 @@ export class Renderer {
       }
       this.reserve(vertexCount + count, indexCount + attachment.triangles.length);
       const world = skeleton.worldVertices(slot, attachment, this.world);
+      const [u0, v0, u1, v1] = attachment.bounds;
       for (let i = 0; i < count; i++) {
         const o = (vertexCount + i) * FLOATS_PER_VERTEX;
         this.vertices.set(
@@ -157,6 +180,10 @@ export class Renderer {
             g,
             b,
             a,
+            u0,
+            v0,
+            u1,
+            v1,
           ],
           o,
         );
