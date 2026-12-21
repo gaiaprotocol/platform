@@ -6,8 +6,7 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
-  // The preview address. It moves to gods.gaia.cc once the new site is approved.
-  "routes": [{ "pattern": "gods-next.gaia.cc", "custom_domain": true }],
+  "routes": [{ "pattern": "gods.gaia.cc", "custom_domain": true }],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

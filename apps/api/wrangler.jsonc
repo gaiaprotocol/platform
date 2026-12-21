@@ -17,8 +17,7 @@
   // Workers Free plan allows a Worker 10 ms of CPU, too little to do it itself.
   "images": { "binding": "IMAGES" },
   "vars": {
-    // gods-next is the preview of the new The Gods site; remove it once gods.gaia.cc serves that site.
-    "APP_ORIGINS": "https://gods.gaia.cc,https://gods-next.gaia.cc,https://names.gaia.cc,https://personas.gaia.cc,https://valhalla.gaia.cc",
+    "APP_ORIGINS": "https://gods.gaia.cc,https://names.gaia.cc,https://personas.gaia.cc,https://valhalla.gaia.cc",
   },
   "ratelimits": [
     { "name": "AUTH_LIMIT", "namespace_id": "1", "simple": { "limit": 30, "period": 60 } },
