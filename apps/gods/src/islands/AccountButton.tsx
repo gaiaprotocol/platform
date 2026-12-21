@@ -1,4 +1,4 @@
-import { ChevronDown, LogOut, Sparkles, Wallet } from "lucide-react";
+import { ChevronDown, LogOut, Smartphone, Sparkles, Wallet } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { type Connector, useConnectors } from "wagmi";
 import { shortAddress } from "../lib/format.ts";
@@ -83,21 +83,37 @@ function Account() {
 const rejected = (error: unknown) =>
   error instanceof Error && /reject|denied|cancel/i.test(`${error.name} ${error.message}`);
 
+/** Browser wallets first, then wallet apps on phones, then Base Account. */
+const rank = (connector: Connector) =>
+  connector.id === "walletConnect" ? 1 : connector.id === "baseAccount" ? 2 : 0;
+
+const notes: Record<string, string> = {
+  baseAccount: "Passkey wallet, no extension needed",
+  walletConnect: "Use a wallet app on your phone",
+};
+
 function SignInDialog({ dialog }: { dialog: React.RefObject<HTMLDialogElement | null> }) {
   const connectors = useConnectors();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const wallets = [...connectors].sort(
-    (a, b) => Number(a.id === "baseAccount") - Number(b.id === "baseAccount"),
-  );
+  const wallets = [...connectors].sort((a, b) => rank(a) - rank(b));
 
   async function choose(connector: Connector) {
+    // WalletConnect opens a dialog of its own. This one is modal, which keeps it on top
+    // and the rest of the page out of reach, so it steps aside until the wallet is
+    // connected and comes back while the wallet signs.
+    const stepAside = connector.id === "walletConnect";
+    const comeBack = () => {
+      if (!dialog.current?.open) dialog.current?.showModal();
+    };
     setBusy(connector.uid);
     setError(null);
+    if (stepAside) dialog.current?.close();
     try {
-      signedIn(await signInWith(connector));
+      signedIn(await signInWith(connector, stepAside ? comeBack : undefined));
       dialog.current?.close();
     } catch (failure) {
+      if (stepAside) comeBack();
       setError(
         rejected(failure)
           ? "The wallet did not sign. Nothing was shared."
@@ -136,15 +152,15 @@ function SignInDialog({ dialog }: { dialog: React.RefObject<HTMLDialogElement | 
               >
                 {connector.icon ? (
                   <img src={connector.icon} alt="" className="size-7" />
+                ) : connector.id === "walletConnect" ? (
+                  <Smartphone className="size-7 p-1 text-accent" aria-hidden="true" />
                 ) : (
                   <Wallet className="size-7 p-1 text-accent" aria-hidden="true" />
                 )}
                 <span className="flex-1">
                   {connector.id === "baseAccount" ? "Base Account" : connector.name}
-                  {connector.id === "baseAccount" && (
-                    <span className="block text-xs text-muted">
-                      Passkey wallet, no extension needed
-                    </span>
+                  {notes[connector.id] && (
+                    <span className="block text-xs text-muted">{notes[connector.id]}</span>
                   )}
                 </span>
                 {busy === connector.uid && (
@@ -154,10 +170,10 @@ function SignInDialog({ dialog }: { dialog: React.RefObject<HTMLDialogElement | 
             </li>
           ))}
         </ul>
-        {wallets.length < 2 && (
+        {!wallets.some((connector) => connector.type === "injected") && (
           <p className="mt-3 text-xs leading-relaxed text-muted">
-            No browser wallet found. Install one such as MetaMask or Rabby, or open this page in
-            your wallet app's browser.
+            No browser wallet found. Use WalletConnect with a wallet app on your phone, or install
+            one such as MetaMask or Rabby.
           </p>
         )}
         {error && (

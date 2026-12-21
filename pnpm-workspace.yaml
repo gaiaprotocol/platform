@@ -14,8 +14,10 @@ catalogs:
   astro:
     typescript: ^6.0.3
 
-# Install scripts are blocked unless listed here. Both packages ship a prebuilt
-# binary; their scripts only swap or re-check it.
+# Install scripts are blocked unless listed here. esbuild and workerd ship a
+# prebuilt binary; their scripts only swap or re-check it. The AppKit script only
+# warns when its sibling packages are on different versions.
 allowBuilds:
+  "@reown/appkit": false
   esbuild: false
   workerd: false
