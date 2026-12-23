@@ -200,6 +200,10 @@ catalogs:
       specifier: ^4.170.0
       version: 4.176.0
 
+overrides:
+  es-toolkit@<1.53.1: ^1.53.1
+  semver@>=7 <7.8.6: ^7.8.6
+
 importers:
 
   .:
@@ -3599,11 +3603,8 @@ packages:
     resolution: {integrity: sha512-j6vWzfrGVfyXxge+O0x5sh6cvxAog0a/4Rdd2K36zCMV5eJ+/+tOAngRO8cODMNWbVRdVlmGZQL2YS3yR8bIUA==}
     engines: {node: '>= 0.4'}
 
-  es-toolkit@1.44.0:
-    resolution: {integrity: sha512-6penXeZalaV88MM3cGkFZZfOoLGWshWWfdy0tWw/RlVVyhvMaWSBTOvXNeiW3e5FwdS5ePW0LGEu17zT139ktg==}
-
-  es-toolkit@1.45.1:
-    resolution: {integrity: sha512-/jhoOj/Fx+A+IIyDNOvO3TItGmlMKhtX8ISAHKE90c4b/k1tqaqEZ+uUqfpU8DMnW5cgNJv606zS55jGvza0Xw==}
+  es-toolkit@1.54.0:
+    resolution: {integrity: sha512-FJGi3boRWj37yPXkjLxSJnz0NZoDrBZbmWFz1EBu4bi57oeiOubUrucPwm4TEF4z5G4RIfD28utqMrXa/evTNQ==}
 
   esbuild@0.18.20:
     resolution: {integrity: sha512-ceqxoedUrcayh7Y7ZX6NdbbDzGROiyVBgC4PriJThBKSVPWnnFHZAkfI1lJT8QFkOwH4qOS2SJkS4wvpGl8BpA==}
@@ -4328,11 +4329,6 @@ packages:
 
   scheduler@0.28.0:
     resolution: {integrity: sha512-juorfCmIkIw8tT+p5BXSm6PJjQF/ycEYmKyzURCIt/RaZIhL+PulbQ9Yu2z1HdOJDdqDTlxA1+xKBmHXJsczAw==}
-
-  semver@7.7.2:
-    resolution: {integrity: sha512-RF0Fw+rO5AMf9MAyaRXI4AV0Ulj5lMHqVxxdSgiVbixSCXoEmmX/jk0CuJw4+3SqroYO9VoUh+HcuJivvtJemA==}
-    engines: {node: '>=10'}
-    hasBin: true
 
   semver@7.8.6:
     resolution: {integrity: sha512-9lpSSU4Mly3mrtruwLs1eLK6+gzbzqeBFwRNjIjE+9LuDpWdYctrQlQ3ej1Ilgi7gknpsTRnPoLP8DpCHqHIJw==}
@@ -6418,7 +6414,7 @@ snapshots:
       '@reown/appkit-wallet': 1.8.19(typescript@6.0.3)
       '@walletconnect/universal-provider': 2.23.7(typescript@6.0.3)(zod@4.6.7)
       bs58: 6.0.0
-      semver: 7.7.2
+      semver: 7.8.6
       valtio: 2.1.7(@types/react@19.3.4)(react@19.3.1)
       viem: 2.58.14(typescript@6.0.3)(zod@4.6.7)
     optionalDependencies:
@@ -7483,7 +7479,7 @@ snapshots:
       '@walletconnect/types': 2.23.7
       '@walletconnect/utils': 2.23.7(typescript@6.0.3)(zod@4.6.7)
       '@walletconnect/window-getters': 1.0.1
-      es-toolkit: 1.44.0
+      es-toolkit: 1.54.0
       events: 3.3.0
       uint8arrays: 3.1.1
     transitivePeerDependencies:
@@ -7527,7 +7523,7 @@ snapshots:
       '@walletconnect/types': 2.26.2
       '@walletconnect/utils': 2.26.2(typescript@6.0.3)(zod@4.6.7)
       '@walletconnect/window-getters': 1.0.1
-      es-toolkit: 1.45.1
+      es-toolkit: 1.54.0
       events: 3.3.0
       uint8arrays: 3.1.1
     transitivePeerDependencies:
@@ -7844,7 +7840,7 @@ snapshots:
       '@walletconnect/sign-client': 2.23.7(typescript@6.0.3)(zod@4.6.7)
       '@walletconnect/types': 2.23.7
       '@walletconnect/utils': 2.23.7(typescript@6.0.3)(zod@4.6.7)
-      es-toolkit: 1.44.0
+      es-toolkit: 1.54.0
       events: 3.3.0
     transitivePeerDependencies:
       - '@azure/app-configuration'
@@ -7884,7 +7880,7 @@ snapshots:
       '@walletconnect/sign-client': 2.26.2(typescript@6.0.3)(zod@4.6.7)
       '@walletconnect/types': 2.26.2
       '@walletconnect/utils': 2.26.2(typescript@6.0.3)(zod@4.6.7)
-      es-toolkit: 1.45.1
+      es-toolkit: 1.54.0
       events: 3.3.0
     transitivePeerDependencies:
       - '@azure/app-configuration'
@@ -8448,9 +8444,7 @@ snapshots:
       has-tostringtag: 1.0.2
       hasown: 2.0.4
 
-  es-toolkit@1.44.0: {}
-
-  es-toolkit@1.45.1: {}
+  es-toolkit@1.54.0: {}
 
   esbuild@0.18.20:
     optionalDependencies:
@@ -9270,8 +9264,6 @@ snapshots:
   sax@1.6.1: {}
 
   scheduler@0.28.0: {}
-
-  semver@7.7.2: {}
 
   semver@7.8.6: {}
 

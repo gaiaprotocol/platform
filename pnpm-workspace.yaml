@@ -21,3 +21,10 @@ allowBuilds:
   "@reown/appkit": false
   esbuild: false
   workerd: false
+
+# WalletConnect and AppKit pin exact versions of these that have known security
+# holes. Only the affected versions are moved, so a line does nothing once they
+# ask for a fixed version themselves, and can then go.
+overrides:
+  "es-toolkit@<1.53.1": ^1.53.1
+  "semver@>=7 <7.8.6": ^7.8.6
