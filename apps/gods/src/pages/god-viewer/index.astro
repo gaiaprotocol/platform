@@ -2,7 +2,10 @@
 import Layout from "../../layouts/Layout.astro";
 /*
  * The animation_url of every NFT points here (/god-viewer/{id}). Marketplaces
- * show it in a frame, so it is only the god: no header, no React.
+ * show it in a frame, so it is only the god: no header, no React. OpenSea's frame
+ * has sandbox="allow-scripts", so the page has no origin there: whatever it loads
+ * from this site needs the CORS header in public/_headers, and storage and cookies
+ * are out of reach.
  */
 ---
 
@@ -13,7 +16,7 @@ import Layout from "../../layouts/Layout.astro";
 >
   <main class="grid h-dvh w-screen place-items-center overflow-hidden">
     <div class="relative aspect-square w-[min(100vw,100dvh)]">
-      <img id="still" alt="" class="absolute inset-0 hidden size-full object-cover" />
+      <img id="still" alt="" class="absolute inset-0 size-full object-cover" />
       <canvas
         id="god"
         role="img"
@@ -40,8 +43,7 @@ import Layout from "../../layouts/Layout.astro";
     const god = inPage
       ? (JSON.parse(inPage) as God)
       : ((await fetch(`${API}/gods/${id}`).then((r) => r.json())) as God);
-    still.src = god.thumbnail;
-    still.classList.remove("hidden");
+    if (!still.src) still.src = god.thumbnail; // The Worker puts it in the page; astro dev has none.
     canvas.setAttribute("aria-label", `God #${god.id}, animated. Click to make it react.`);
     const player = new GodPlayer(canvas, await character(god.type, god.gender), skinsOf(god));
     canvas.classList.remove("opacity-0");

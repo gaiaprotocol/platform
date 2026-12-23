@@ -13,6 +13,7 @@ interface God {
   type: string;
   gender: string;
   image: string;
+  thumbnail: string;
 }
 
 const GOD_PAGE = /^\/(god|god-viewer)\/(\d{1,4})\/?$/;
@@ -54,6 +55,8 @@ export default {
       .on('meta[property="og:url"]', set("content", canonical))
       .on('meta[property="og:image"]', set("content", god.image))
       .on('link[rel="canonical"]', set("href", canonical))
+      // The viewer's still image. In the page itself, it shows even where scripts cannot run.
+      .on("img#still", set("src", god.thumbnail))
       .on("body", {
         element: (element) =>
           void element.append(
@@ -70,11 +73,11 @@ export default {
     headers.set("permissions-policy", "camera=(), geolocation=(), microphone=()");
     headers.set("referrer-policy", "strict-origin-when-cross-origin");
     headers.set("x-content-type-options", "nosniff");
-    // Marketplaces show the viewer inside their own pages; nothing else may be framed.
-    headers.set(
-      "content-security-policy",
-      `frame-ancestors ${page === "god-viewer" ? "*" : "'none'"}`,
-    );
+    // Marketplaces and wallet apps show the viewer inside their own pages; nothing else may
+    // be framed. The viewer gets no rule at all, because `frame-ancestors *` still shuts out
+    // apps whose page has no web address.
+    if (page === "god-viewer") headers.delete("content-security-policy");
+    else headers.set("content-security-policy", "frame-ancestors 'none'");
     return new Response(page_.body, { status: 200, headers });
   },
 } satisfies ExportedHandler<Env>;

@@ -4,10 +4,15 @@
   Referrer-Policy: strict-origin-when-cross-origin
   X-Content-Type-Options: nosniff
 
+# Marketplaces show /god-viewer/{id} in a frame with sandbox="allow-scripts". A page
+# there has no origin, so browsers load its scripts and animation files only if
+# those are open to every origin.
 /_astro/*
+  Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=31536000, immutable
 
 /animations/*
+  Access-Control-Allow-Origin: *
   Cache-Control: public, max-age=86400
 
 /parts/*

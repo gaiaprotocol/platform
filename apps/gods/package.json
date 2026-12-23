@@ -9,7 +9,8 @@
     "dev": "astro dev",
     "build": "astro build && wrangler deploy --dry-run --outdir dist-worker",
     "preview": "astro preview",
-    "typecheck": "astro check && tsc -p worker"
+    "typecheck": "astro check && tsc -p worker",
+    "test": "astro build && vitest run"
   },
   "dependencies": {
     "@astrojs/react": "^7.1.10",
@@ -37,6 +38,7 @@
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "typescript": "catalog:astro",
+    "vitest": "catalog:",
     "wrangler": "catalog:"
   }
 }
