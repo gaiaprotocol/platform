@@ -22,9 +22,18 @@ allowBuilds:
   esbuild: false
   workerd: false
 
-# WalletConnect and AppKit pin exact versions of these that have known security
-# holes. Only the affected versions are moved, so a line does nothing once they
-# ask for a fixed version themselves, and can then go.
+# Packages we use still ask for versions of these that have known security holes.
+# Only the affected versions are moved, so a line does nothing once a package asks
+# for a fixed version itself, and can then go. A fix that is a new major version goes
+# only to the package named before the ">", which was tested with it.
 overrides:
   "es-toolkit@<1.53.1": ^1.53.1
   "semver@>=7 <7.8.6": ^7.8.6
+  # svgo comes with Astro. css-select 7 brings the fixed domutils 4 along.
+  "svgo>css-select@<7": ^7.0.0
+  "svgo>css-what@<8.1.0": ^8.1.0
+  # Only AppKit's email and social sign-in calls zod, and we use neither. Test that
+  # sign-in before using it: zod 4 refuses messages that leave out a z.any() key.
+  "@reown/appkit-wallet>zod@<4.6.6": ^4.6.6
+  # drizzle-kit still lists this old loader, but no longer calls it.
+  "@esbuild-kit/core-utils>esbuild@<0.25.0": ^0.25.0
