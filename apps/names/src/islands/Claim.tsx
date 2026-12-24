@@ -1,10 +1,14 @@
-import { askToSignIn, checkSession, shortAddress, useSession } from "@gaiaprotocol/wallet";
+import { askToSignIn, checkSession, sameAddress, useSession } from "@gaiaprotocol/wallet";
 import { type ReactNode, useState } from "react";
 import { api } from "../lib/api.ts";
-import { longDate, messageOf } from "../lib/format.ts";
+import { ensNameOf } from "../lib/ens.ts";
+import { longDate, messageOf, timeOfDay } from "../lib/format.ts";
 import { links } from "../lib/links.ts";
 import { type Address, type MyName, type NameRecord, pathOf } from "../lib/names.ts";
+import { PutOnEns } from "./PutOnEns.tsx";
+import { useEnsRecord, useMyEns } from "./useEns.ts";
 import { useMyNames, useNamesChanged } from "./useMyNames.ts";
+import { Wallet } from "./Wallet.tsx";
 
 /**
  * Says whether a name can be had, and registers it. `replacing` is the name it will
@@ -25,9 +29,11 @@ export function Claim({
   const { status: signIn, account } = useSession();
   const mine = useMyNames();
   const changed = useNamesChanged();
+  const { name, holder } = record;
+  const onEns = useEnsRecord(name, record.ens);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { name, holder } = record;
+  const [takingOver, setTakingOver] = useState(false);
   const full = <strong className="font-medium text-fg">{name}.gaia</strong>;
 
   if (mine.data?.names.some((own) => own.name === name)) {
@@ -75,6 +81,27 @@ export function Claim({
       </Answer>
     );
   }
+  if (record.reason === "claiming" && !mine.data?.claiming.includes(name)) {
+    return (
+      <Answer>
+        Someone may be putting {full} on ENS right now.
+        {record.freeAt && ` If they do not, it is free again at ${timeOfDay(record.freeAt)}.`}
+      </Answer>
+    );
+  }
+  /** Someone else's record there. */
+  const left =
+    onEns.data && !account?.wallets.some((wallet) => sameAddress(wallet, onEns.data?.holder))
+      ? onEns.data
+      : null;
+  if (record.reason === "on-ens" && (left || !(onEns.data || gaveItUp))) {
+    return (
+      <Answer>
+        {full} was given up here, but {left ? <Wallet address={left.holder} /> : "its last holder"}{" "}
+        still has it on ENS, and a god to go with it.
+      </Answer>
+    );
+  }
 
   const current = replacing ?? mine.data?.names[0];
   const pointsTo = current?.address ?? account?.wallets[0];
@@ -82,6 +109,10 @@ export function Claim({
   async function register() {
     if (signIn !== "signed-in") {
       askToSignIn();
+      return;
+    }
+    if (left) {
+      setTakingOver(true);
       return;
     }
     setBusy(true);
@@ -92,6 +123,7 @@ export function Claim({
       await changed(answer);
     } catch (failure) {
       setError(messageOf(failure));
+      if (record.ens) void onEns.refetch();
     } finally {
       setBusy(false);
     }
@@ -105,7 +137,10 @@ export function Claim({
         {gaveItUp ? (
           <>
             You gave {full} up
-            {record.freeAt && `. Until ${longDate(record.freeAt)}, only you can take it back`}.
+            {resting &&
+              record.freeAt &&
+              `. Until ${longDate(record.freeAt)}, only you can take it back`}
+            .
           </>
         ) : holder ? (
           <>
@@ -115,23 +150,51 @@ export function Claim({
         ) : (
           <>{full} is free.</>
         )}
+        {left && (
+          <>
+            {" "}
+            It is still on ENS from before, so it has to change hands there first. That takes a
+            transaction.
+          </>
+        )}
       </Answer>
-      <button
-        type="button"
-        className="btn btn-action mt-5"
-        disabled={busy || signIn === "checking" || (signIn === "signed-in" && mine.isPending)}
-        onClick={() => void register()}
-      >
-        {busy
-          ? "Registering…"
-          : signIn === "signed-out"
-            ? "Sign in to register"
-            : current
-              ? `Change ${current.name}.gaia to ${name}.gaia`
-              : gaveItUp
-                ? "Take it back"
-                : `Register ${name}.gaia`}
-      </button>
+      {takingOver && left && account && pointsTo ? (
+        <TakeOver
+          name={name}
+          target={pointsTo}
+          wallets={account.wallets}
+          register={async () => {
+            const answer = await insist(name, () => api.register(name, replacing?.address));
+            onRegistered(name);
+            await changed(answer);
+          }}
+          onNo={() => setTakingOver(false)}
+        />
+      ) : (
+        <button
+          type="button"
+          className="btn btn-action mt-5"
+          disabled={
+            busy ||
+            onEns.isLoading ||
+            signIn === "checking" ||
+            (signIn === "signed-in" && mine.isPending)
+          }
+          onClick={() => void register()}
+        >
+          {busy
+            ? "Registering…"
+            : signIn === "signed-out"
+              ? "Sign in to register"
+              : left
+                ? `Take ${name}.gaia over`
+                : current
+                  ? `Change ${current.name}.gaia to ${name}.gaia`
+                  : gaveItUp
+                    ? "Take it back"
+                    : `Register ${name}.gaia`}
+        </button>
+      )}
       {error && (
         <p role="alert" className="mx-auto mt-4 max-w-prose text-sm text-error">
           {error}
@@ -154,19 +217,62 @@ export function Claim({
           <p>For 30 days after that, only you can take {current.name}.gaia back.</p>
         ) : pointsTo ? (
           <p>
-            It will point to <Wallet address={pointsTo} />. It costs nothing.
+            It will point to <Wallet address={pointsTo} />.{!left && " It costs nothing."}
           </p>
         ) : (
-          <p>For anyone whose wallet holds one of The Gods. It costs nothing.</p>
+          <p>
+            For anyone whose wallet holds one of The Gods.
+            {!left && " It costs nothing to register."}
+          </p>
         )}
       </div>
     </>
   );
 }
 
-const Wallet = ({ address }: { address: Address }) => (
-  <span className="font-mono whitespace-nowrap">{shortAddress(address)}</span>
-);
+/** Takes a name over on ENS from someone without a god, and registers it here right after. */
+function TakeOver({
+  name,
+  target,
+  wallets,
+  register,
+  onNo,
+}: {
+  name: string;
+  target: Address;
+  wallets: Address[];
+  register: () => Promise<void>;
+  onNo: () => void;
+}) {
+  const { data, isError } = useMyEns(wallets, []);
+  if (data)
+    return (
+      <PutOnEns name={name} target={target} wallets={data.wallets} then={register} onNo={onNo} />
+    );
+  return (
+    <p className="mt-5 text-muted">
+      {isError ? "We could not ask Ethereum. Reload the page to try again." : "Asking Ethereum…"}
+    </p>
+  );
+}
+
+const TRIES = 6;
+const PAUSE_MS = 2500;
+
+/** Our API may learn a little later than this page that a name changed hands on Ethereum. */
+async function insist<T>(name: string, ask: () => Promise<T>): Promise<T> {
+  for (let tries = 1; ; tries++) {
+    try {
+      return await ask();
+    } catch {
+      if (tries === TRIES)
+        throw new Error(
+          `${ensNameOf(name)} is yours. Until ${name}.gaia follows, it can take ten more minutes.`,
+        );
+      await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
+    }
+  }
+}
 
 const Answer = ({ children }: { children: ReactNode }) => (
   <p className="mx-auto max-w-prose text-lg text-muted">{children}</p>

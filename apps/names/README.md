@@ -4,9 +4,11 @@ The site where someone in God Mode registers a `.gaia` name, and where anyone ca
 
 - **Home**: type a name on the stone to see whether it is free, and register it.
 - **Name pages** (`/{name}.gaia`): the wallet a name points to, since when, and the gods in that wallet. The first Gaia Names had the same addresses, so keep them.
-- **My name** (`/my`): change the name or give it up, choose the wallet it points to, and add or remove wallets.
+- **My name** (`/my`): change the name or give it up, choose the wallet it points to, put it on ENS, and add or remove wallets.
 
 Who can have which name is decided by [apps/api](../api/README.md#names). People sign in with a wallet, through [`@gaiaprotocol/wallet`](../../packages/wallet).
+
+On ENS, `athena.gaia` is `athena.gaiaprotocol.eth`. A name gets there with a transaction from its holder's wallet to the [GaiaNames contract](../../contracts/README.md#gaia-names). The browser reads from Ethereum itself what a name answers there (`src/lib/ens.ts`). It does not ask the API, which only knows which names may be there.
 
 `wrangler.jsonc` puts the site on names-next.gaia.cc, to try it out. names.gaia.cc still shows the notice in `apps/closed`.
 
@@ -29,4 +31,4 @@ pnpm build   # static pages, then a dry run of the Worker
 pnpm wrangler deploy
 ```
 
-`PUBLIC_GAIA_API` points a build at another API, such as `http://localhost:8787`.
+`PUBLIC_GAIA_API` points a build at another API, such as `http://localhost:8787`, and `PUBLIC_ETHEREUM_RPC_URL` at another Ethereum, such as a copy that runs on your machine.

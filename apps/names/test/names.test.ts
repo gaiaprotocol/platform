@@ -59,6 +59,8 @@ describe("the page of a name", () => {
     ["nike", "drawn", "Nobody has nike.gaia yet. Holders of The Gods can register it."],
     ["gaia", "bare", "gaia.gaia is reserved."],
     ["selene", "bare", "selene.gaia was given up a short while ago and is not free yet."],
+    ["luna", "bare", "luna.gaia was given up, but is still on ENS."],
+    ["ares", "bare", "Someone may be registering ares.gaia right now."],
   ])("stays out of search results while nobody has %s", async (name, lettering, description) => {
     const page = await open(`/${name}.gaia`);
     expect(page.status).toBe(200);
