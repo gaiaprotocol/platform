@@ -104,6 +104,20 @@ export const givenUpNames = sqliteTable("given_up_names", {
   freeAt: integer("free_at", { mode: "timestamp_ms" }).notNull(),
 });
 
+/**
+ * Names that are on ENS, or could be soon. A name gets there with a voucher from us, so one
+ * that is not in this table is not on ENS either, and there is no need to ask Ethereum.
+ */
+export const ensNames = sqliteTable("ens_names", {
+  name: text().primaryKey(),
+  /** The wallet that got the last voucher. Who has the name on ENS is for Ethereum to say. */
+  wallet: text().$type<`0x${string}`>().notNull(),
+  /** Until when that voucher can be used. Null once it ran out and we saw what came of it. */
+  voucherUntil: integer("voucher_until", { mode: "timestamp_ms" }),
+  /** Whether the name was not theirs yet, so that it becomes theirs here once they have it on ENS. */
+  takesOver: integer("takes_over", { mode: "boolean" }).notNull(),
+});
+
 /** One-time numbers that go into the message a wallet signs. */
 export const nonces = sqliteTable("nonces", {
   nonce: text().primaryKey(),

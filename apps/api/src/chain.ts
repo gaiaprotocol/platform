@@ -1,4 +1,5 @@
 import { contracts } from "@gaiaprotocol/chains";
+import { ensNodeOf, gaiaNamesAbi } from "@gaiaprotocol/chains/ens";
 import {
   type Address,
   BaseError,
@@ -9,6 +10,7 @@ import {
   type Hex,
   http,
   parseAbiItem,
+  zeroAddress,
 } from "viem";
 import { base, mainnet } from "viem/chains";
 
@@ -41,6 +43,14 @@ export interface Transfer {
   to: Address;
 }
 
+/** Who has a name on ENS. */
+export interface EnsRecord {
+  /** The wallet that put it there, in lowercase. */
+  holder: Address;
+  /** Whether that wallet has a god. Without one the name answers nothing. */
+  live: boolean;
+}
+
 export type LoginChainId = keyof typeof clients;
 export const isLoginChain = (id: number | undefined): id is LoginChainId =>
   id !== undefined && id in clients;
@@ -58,6 +68,8 @@ export interface ChainReader {
   countGods(addresses: Address[]): Promise<number>;
   /** Who holds a god right now; null when the token does not exist. */
   ownerOf(tokenId: number): Promise<Address | null>;
+  /** What ENS has for each of these names; null for a name that is not there. */
+  ensRecords(names: string[]): Promise<(EnsRecord | null)[]>;
   /** The newest block that has enough confirmations to rely on. */
   safeBlock(): Promise<bigint>;
   /** Transfers of The Gods in these blocks, oldest first. */
@@ -96,6 +108,20 @@ export const chainReader: ChainReader = {
       if (reverted) return null;
       throw error;
     }
+  },
+  async ensRecords(names) {
+    const records = await ethereum.multicall({
+      allowFailure: false,
+      contracts: names.map((name) => ({
+        address: contracts.names.address,
+        abi: gaiaNamesAbi,
+        functionName: "recordOf" as const,
+        args: [ensNodeOf(name)] as const,
+      })),
+    });
+    return records.map(([holder, , live]) =>
+      holder === zeroAddress ? null : { holder: holder.toLowerCase() as Address, live },
+    );
   },
   safeBlock: async () => (await ethereum.getBlockNumber()) - CONFIRMATIONS,
   async transfers(fromBlock, toBlock) {

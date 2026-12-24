@@ -14,6 +14,7 @@ export const fakeChain = (overrides: Partial<ChainReader> = {}): ChainReader => 
   countGods: async () => 0,
   verifyContractSignature: async () => false,
   ownerOf: async () => null,
+  ensRecords: async (names) => names.map(() => null),
   safeBlock: async () => 0n,
   transfers: async () => [],
   ...overrides,

@@ -1,4 +1,5 @@
 import type { RateLimit } from "@cloudflare/workers-types";
+import type { Hex } from "viem";
 
 export interface Env {
   DB: D1Database;
@@ -12,6 +13,8 @@ export interface Env {
   SAVE_LIMIT: RateLimit;
   /** Origins of the Gaia apps that may sign people in, separated by commas. */
   APP_ORIGINS: string;
+  /** Secret: the private key that signs vouchers for ENS. Without it, names cannot be put on ENS. */
+  NAMES_SIGNER_KEY?: Hex;
   /** Optional secret. When set, OpenSea is asked to reload a god's metadata after its look changes. */
   OPENSEA_API_KEY?: string;
 }

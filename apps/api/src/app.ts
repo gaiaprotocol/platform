@@ -21,7 +21,7 @@ export function createApp(chain: ChainReader, imagesFor: (env: Env) => ImageMake
       return c.json({ ok: true });
     })
     .route("/", godRoutes)
-    .route("/", nameRoutes)
+    .route("/", nameRoutes(chain))
     .route("/", accountRoutes(chain, imagesFor))
     .notFound((c) => c.json({ error: "Not found" }, 404))
     .onError((error, c) => {

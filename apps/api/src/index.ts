@@ -8,6 +8,7 @@ import { givenUpNames, lookCounts, nonces, sessions } from "./db/schema.ts";
 import type { Env } from "./env.ts";
 import { cloudflareImages } from "./gods/cloudflare-images.ts";
 import { followTransfers } from "./gods/owners.ts";
+import { followEns } from "./names/ens.ts";
 
 /*
  * Checking or making a signature needs a table that takes over 20 ms to build. A request may use
@@ -33,8 +34,9 @@ export default {
         db.delete(lookCounts).where(lt(lookCounts.period, now.toISOString().slice(0, 7))),
       ]);
     } else {
-      // Every ten minutes: copy new holders from the chain.
+      // Every ten minutes: copy new holders from the chain, and names that changed hands on ENS.
       await followTransfers(env.DB, chainReader);
+      await followEns(db, chainReader);
     }
   },
 } satisfies ExportedHandler<Env>;

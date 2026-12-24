@@ -109,6 +109,7 @@ describe("taking a name", () => {
       available: true,
       reason: null,
       freeAt: null,
+      ens: false,
       holder: null,
     });
     const response = await take(browser, "Artemis.gaia");
@@ -119,6 +120,7 @@ describe("taking a name", () => {
       available: false,
       reason: "taken",
       freeAt: null,
+      ens: false,
       holder: {
         address: wallet.address,
         since: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
@@ -223,6 +225,7 @@ describe("one name per person", () => {
     expect(await myNames(person.browser)).toEqual({
       names: [],
       givenUp: [{ name: "hecate", freeAt: expect.any(String) }],
+      claiming: [],
     });
     expect((await myNames(other.browser)).givenUp).toEqual([]);
     await take(person.browser, "hecate");

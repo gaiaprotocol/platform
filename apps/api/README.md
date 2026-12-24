@@ -56,19 +56,32 @@ Cloudflare Images stacks the layers, through the Worker's Images binding. The Wo
 
 Someone in God Mode can register one `.gaia` name, for Gaia apps to show in place of a wallet address.
 
-| Request                   | What it does                                                                                                        |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `GET /names/{name}`       | `{ name, available, reason, freeAt, holder }`: who holds a name, and whether it can be registered                   |
-| `GET /names?q={text}`     | `{ names }`: up to 20 names with this text in them                                                                  |
-| `GET /me/names`           | `{ names, givenUp }`: the signed-in person's names, and those kept for them after they gave them up                 |
-| `PUT /me/names/{name}`    | Registers a name in place of the one they have. `{ "address": "0x…" }` points it at another wallet on their account |
-| `DELETE /me/names/{name}` | Gives a name up                                                                                                     |
+| Request                     | What it does                                                                                                                                        |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /names/{name}`         | `{ name, available, reason, freeAt, ens, holder }`: who holds a name, and whether it can be registered                                              |
+| `GET /names?q={text}`       | `{ names }`: up to 20 names with this text in them                                                                                                  |
+| `GET /me/names`             | `{ names, givenUp, claiming }`: the signed-in person's names, those kept for them after they gave them up, and those they may be taking over on ENS |
+| `PUT /me/names/{name}`      | Registers a name in place of the one they have. `{ "address": "0x…" }` points it at another wallet on their account                                 |
+| `DELETE /me/names/{name}`   | Gives a name up                                                                                                                                     |
+| `POST /me/names/{name}/ens` | A voucher to put a name on ENS: `{ "wallet": "0x…" }` is the wallet that will send the transaction                                                  |
 
 - **Letters.** Names follow the rules of ENS (ENSIP-15): capitals become small, and look-alike letters from different scripts do not mix. A name has no dots and at most 32 characters. Words that would pass for Gaia itself are reserved (`src/names/rules.ts`).
 - **One each.** A new name replaces the one someone has. An account has more than one only when wallets that already had names joined it.
 - **Without a god.** A name is safe while any wallet on its holder's account has a god. When none does, anyone in God Mode can take the name at once. The API asks Ethereum at that moment, and if Ethereum does not answer, the name stays where it is.
 - **Given up.** A name that was given up or replaced rests for 30 days. Until then only the person who had it can take it back, for as long as they have a god.
 - **Wallets.** A name belongs to a wallet, not to an account, because the names of the first Gaia Names came with a wallet and nothing else. When its wallet leaves the account, the name moves to another wallet there that has none. If all of them have names, it goes with the wallet.
+
+### On ENS
+
+Other wallets and apps can find `athena.gaia` as `athena.gaiaprotocol.eth`, if its holder puts it there. What a name answers on ENS stands in a [contract on Ethereum](../../contracts/README.md#gaia-names), and only the wallet that put it there can change it. This API cannot. It signs a voucher (EIP-712) that lets one wallet claim one name within the hour, and the wallet sends that to the contract itself.
+
+A name should never mean one person here and another on ENS. So before anyone gets a name that may be on ENS (`ens_names` lists those), the API asks Ethereum:
+
+- **Someone with a god has it there.** Then nobody else can have it here either, even after its holder gave it up here.
+- **Someone may be putting it there.** While a voucher can still be used, only the person who got it can have the name.
+- **Someone without a god left it there.** Then it has to be taken over on ENS first, with a voucher and a transaction. After that it is theirs here too. If their browser does not come back to say so, the job that runs every ten minutes sees it on Ethereum.
+
+The key that signs is the secret `NAMES_SIGNER_KEY`. Without it the API gives no vouchers, and everything else works. For local development put any key in `.dev.vars`. What to do when it gets out is in the [contracts README](../../contracts/README.md#when-the-apis-key-gets-out).
 
 ## Working on it
 
