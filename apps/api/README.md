@@ -1,12 +1,14 @@
 # Gaia API
 
-[api.gaia.cc](https://api.gaia.cc): accounts and The Gods data for every Gaia app. Hono on Cloudflare Workers with a D1 database.
+[api.gaia.cc](https://api.gaia.cc): accounts, The Gods data and `.gaia` names for every Gaia app. Hono on Cloudflare Workers with a D1 database.
 
 ## Signing in
 
 People sign in with a wallet and nothing else. There is no email and no password, and we store no personal data: an account is a random id and the wallets that belong to it.
 
-1. Connect a wallet in the app (wagmi: browser wallets, WalletConnect, Coinbase Wallet).
+[`@gaiaprotocol/wallet`](../../packages/wallet) does this for our apps:
+
+1. Connect a wallet (browser wallets, WalletConnect, Base Account).
 2. `POST /auth/nonce` and put the `nonce` and `statement` from the answer into a [Sign-In with Ethereum](https://eips.ethereum.org/EIPS/eip-4361) message. `domain` and `uri` are the app's own, `chainId` is 1 or 8453.
 3. Have the wallet sign it, then `POST /auth/sign-in` with `{ message, signature }`.
 
@@ -49,6 +51,24 @@ Images live in the `god-images` bucket, served at god-images.gaia.cc:
 - `parts/{element}/…`: the layers that images are stacked from.
 
 Cloudflare Images stacks the layers, through the Worker's Images binding. The Workers Free plan gives a Worker 10 ms of CPU a request, far too little to do it in the Worker. Each new look costs two transformations, the image and its thumbnail. 5,000 are free a month; past them new ones fail with error 9422 until the month ends, and nothing is charged. So that they last, a god's look can change 10 times a UTC day, and all gods together 2,400 times a UTC month; `look_counts` keeps the counts. Locally and in tests the binding cannot stack layers, so tests use a stand-in.
+
+## Names
+
+Someone in God Mode can register one `.gaia` name, for Gaia apps to show in place of a wallet address.
+
+| Request                   | What it does                                                                                                        |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `GET /names/{name}`       | `{ name, available, reason, freeAt, holder }`: who holds a name, and whether it can be registered                   |
+| `GET /names?q={text}`     | `{ names }`: up to 20 names with this text in them                                                                  |
+| `GET /me/names`           | `{ names, givenUp }`: the signed-in person's names, and those kept for them after they gave them up                 |
+| `PUT /me/names/{name}`    | Registers a name in place of the one they have. `{ "address": "0x…" }` points it at another wallet on their account |
+| `DELETE /me/names/{name}` | Gives a name up                                                                                                     |
+
+- **Letters.** Names follow the rules of ENS (ENSIP-15): capitals become small, and look-alike letters from different scripts do not mix. A name has no dots and at most 32 characters. Words that would pass for Gaia itself are reserved (`src/names/rules.ts`).
+- **One each.** A new name replaces the one someone has. An account has more than one only when wallets that already had names joined it.
+- **Without a god.** A name is safe while any wallet on its holder's account has a god. When none does, anyone in God Mode can take the name at once. The API asks Ethereum at that moment, and if Ethereum does not answer, the name stays where it is.
+- **Given up.** A name that was given up or replaced rests for 30 days. Until then only the person who had it can take it back, for as long as they have a god.
+- **Wallets.** A name belongs to a wallet, not to an account, because the names of the first Gaia Names came with a wallet and nothing else. When its wallet leaves the account, the name moves to another wallet there that has none. If all of them have names, it goes with the wallet.
 
 ## Working on it
 

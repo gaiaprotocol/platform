@@ -1,5 +1,4 @@
-import { drizzle } from "drizzle-orm/d1";
-import { type Context, Hono } from "hono";
+import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { createMiddleware } from "hono/factory";
 import { isAddress, isHex } from "viem";
@@ -12,9 +11,9 @@ import { forgetCached } from "../cache.ts";
 import type { ImageMaker } from "../gods/images.ts";
 import { myGods, refreshOpenSea, saveLook } from "../gods/looks.ts";
 import { godRecord } from "../gods/routes.ts";
+import { type AppContext, db, isRecord, signInFirst } from "../http.ts";
+import { myNameRoutes } from "../names/routes.ts";
 import { addWallet, findOrCreateUser, getAccount, removeWallet } from "./accounts.ts";
-
-type AppContext = Context<{ Bindings: Env }>;
 
 const appOrigins = (env: Env) => env.APP_ORIGINS.split(",").map((origin) => origin.trim());
 
@@ -43,12 +42,6 @@ const later = async (c: AppContext, work: Promise<unknown>) => {
     await work;
   }
 };
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
-
-const db = (c: AppContext) => drizzle(c.env.DB);
-const signInFirst = (c: AppContext) => c.json({ error: "Sign in first" }, 401);
 
 /** Sign-in, sign-out and the signed-in person's own account. See apps/api/README.md. */
 export function accountRoutes(chain: ChainReader, imagesFor: (env: Env) => ImageMaker) {
@@ -161,6 +154,7 @@ export function accountRoutes(chain: ChainReader, imagesFor: (env: Env) => Image
         return c.json({ error: "Add another wallet before removing this one" }, 409);
       return c.json(await getAccount(db(c), chain, userId));
     })
+    .route("/me/names", myNameRoutes(chain))
     .get("/me/gods", async (c) => {
       const userId = await currentUserId(c, db(c));
       if (!userId) return signInFirst(c);

@@ -2,7 +2,7 @@ import { lt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { createApp } from "./app.ts";
 import { chainReader } from "./chain.ts";
-import { lookCounts, nonces, sessions } from "./db/schema.ts";
+import { givenUpNames, lookCounts, nonces, sessions } from "./db/schema.ts";
 import type { Env } from "./env.ts";
 import { cloudflareImages } from "./gods/cloudflare-images.ts";
 import { followTransfers } from "./gods/owners.ts";
@@ -15,11 +15,13 @@ export default {
   async scheduled(controller, env) {
     const db = drizzle(env.DB);
     if (controller.cron === DAILY) {
-      // Drop sessions and nonces that have expired, and look counts of earlier months.
+      // Drop what has expired: sessions, nonces, the rest of given-up names, and look counts
+      // of earlier months.
       const now = new Date();
       await db.batch([
         db.delete(sessions).where(lt(sessions.expiresAt, now)),
         db.delete(nonces).where(lt(nonces.expiresAt, now)),
+        db.delete(givenUpNames).where(lt(givenUpNames.freeAt, now)),
         db.delete(lookCounts).where(lt(lookCounts.period, now.toISOString().slice(0, 7))),
       ]);
     } else {

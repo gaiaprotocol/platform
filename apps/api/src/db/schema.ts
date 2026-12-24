@@ -81,6 +81,29 @@ export const sessions = sqliteTable(
   ],
 );
 
+/**
+ * A .gaia name. It belongs to a wallet rather than to an account, because the names
+ * of the first Gaia Names came with a wallet and nothing else.
+ */
+export const names = sqliteTable("names", {
+  /** Without .gaia, in the form that names/rules.ts gives it. */
+  name: text().primaryKey(),
+  /** The wallet the name points to, in lowercase. A wallet has at most one name. */
+  address: text().$type<`0x${string}`>().notNull().unique(),
+  /** When this holder took the name. */
+  createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
+  /** When the name went straight from a holder who had no god left to this one. */
+  takenOverAt: integer("taken_over_at", { mode: "timestamp_ms" }),
+});
+
+/** Names that their holder gave up. Others can take one only after it has rested. */
+export const givenUpNames = sqliteTable("given_up_names", {
+  name: text().primaryKey(),
+  /** The wallet that gave it up. Its owner can take the name back any time. */
+  address: text().$type<`0x${string}`>().notNull(),
+  freeAt: integer("free_at", { mode: "timestamp_ms" }).notNull(),
+});
+
 /** One-time numbers that go into the message a wallet signs. */
 export const nonces = sqliteTable("nonces", {
   nonce: text().primaryKey(),

@@ -1,16 +1,15 @@
 import { eq } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { Hono } from "hono";
-import { cors } from "hono/cors";
 import { cachedJson } from "../cache.ts";
 import { gods } from "../db/schema.ts";
 import type { Env } from "../env.ts";
-import { thumbnailKey } from "./images.ts";
+import { readableAnywhere } from "../http.ts";
+import { IMAGES, thumbnailUrl } from "./images.ts";
 import { OWNERS_JOB } from "./owners.ts";
 
 export type God = typeof gods.$inferSelect;
 
-export const IMAGES = "https://god-images.gaia.cc";
 const SITE = "https://gods.gaia.cc";
 const API = "https://api.gaia.cc";
 
@@ -54,7 +53,7 @@ export const godRecord = (god: God) => ({
   gender: god.gender,
   parts: god.parts,
   image: imageUrl(god),
-  thumbnail: `${IMAGES}/${thumbnailKey(god.image)}`,
+  thumbnail: thumbnailUrl(god.image),
   owner: god.owner,
   changedAt: god.changedAt?.toISOString() ?? null,
   metadata: `${API}/god-metadata/${god.tokenId}`,
@@ -95,8 +94,6 @@ async function traitCounts(db: D1Database) {
   const total = Object.values(counts.Type ?? {}).reduce((sum, n) => sum + n, 0);
   return JSON.stringify({ total, traits: counts });
 }
-
-const readableAnywhere = cors({ origin: "*", allowMethods: ["GET"] });
 
 /**
  * Public, read-only NFT data. The Gods contract points every token URI at

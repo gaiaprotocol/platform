@@ -12,3 +12,8 @@ export const THUMBNAIL_QUALITY = 80;
 
 /** Object key of the thumbnail that belongs to an image. */
 export const thumbnailKey = (imageKey: string) => imageKey.replace(/\.png$/, ".jpg");
+
+/** Where the god-images bucket is served. */
+export const IMAGES = "https://god-images.gaia.cc";
+
+export const thumbnailUrl = (imageKey: string) => `${IMAGES}/${thumbnailKey(imageKey)}`;
