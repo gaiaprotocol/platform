@@ -1,0 +1,20 @@
+// The Gaia Names site: static pages, plus a small Worker that serves the page of
+// each name (/{name}.gaia) and puts what we know about the name in it.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gaia-names",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  // names.gaia.cc still shows the closed notice (apps/closed). This moves there once
+  // the new site has been tried out.
+  "routes": [{ "pattern": "names-next.gaia.cc", "custom_domain": true }],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/*.gaia"],
+  },
+  "services": [{ "binding": "API", "service": "gaia-api" }],
+  "observability": { "enabled": true },
+}

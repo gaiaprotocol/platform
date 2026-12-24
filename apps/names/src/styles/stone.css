@@ -1,0 +1,230 @@
+/*
+ * The stone a name is written on: a marble tabula ansata, the plate with a handle on
+ * either side that Romans nailed to walls. Its letters come in three kinds, see
+ * Lettering in lib/names.ts.
+ */
+@layer components {
+  .stone {
+    --ansa: clamp(1rem, 6cqi, 2.875rem);
+    --shape: polygon(
+      0 20%,
+      var(--ansa) 40%,
+      var(--ansa) 0,
+      calc(100% - var(--ansa)) 0,
+      calc(100% - var(--ansa)) 40%,
+      100% 20%,
+      100% 80%,
+      calc(100% - var(--ansa)) 60%,
+      calc(100% - var(--ansa)) 100%,
+      var(--ansa) 100%,
+      var(--ansa) 60%,
+      0 80%
+    );
+
+    display: block;
+    container-type: inline-size;
+    filter: drop-shadow(0 1rem 1.5rem rgb(0 0 0 / 0.6));
+  }
+
+  .stone-edge,
+  .stone-face {
+    display: block;
+    clip-path: var(--shape);
+  }
+
+  .stone-edge {
+    padding: 3px;
+    background: linear-gradient(165deg, #fffdf6 0%, #d9cfbb 40%, #8b7c62 78%, #5f5340 100%);
+  }
+
+  .stone-face {
+    position: relative;
+    display: grid;
+    place-items: center;
+    min-height: clamp(8.5rem, 27cqi, 13.5rem);
+    padding: 2.25rem calc(var(--ansa) + 1.75rem);
+    background:
+      /* The two nails. */
+      radial-gradient(circle closest-side, #c9a063, #7a5a3a 55%, #33240f 88%, transparent)
+        calc(var(--ansa) * 0.42 - 0.3rem) 50% / 0.6rem 0.6rem no-repeat,
+      radial-gradient(circle closest-side, #c9a063, #7a5a3a 55%, #33240f 88%, transparent)
+        calc(100% - var(--ansa) * 0.42 + 0.3rem) 50% / 0.6rem 0.6rem no-repeat,
+      url("../assets/marble.webp") center / cover,
+      #e8e0d2;
+
+    /* A frame cut around the name. */
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 0.875rem calc(var(--ansa) + 0.75rem);
+      border: 1px solid rgb(84 68 44 / 0.5);
+      box-shadow:
+        0 1px 0 rgb(255 255 255 / 0.75),
+        inset 0 1px 0 rgb(255 255 255 / 0.6);
+      pointer-events: none;
+    }
+  }
+
+  .stone-line {
+    /* As large as the width of the stone allows. --width is the name's, in em. */
+    font-size: clamp(
+      1.375rem,
+      calc((100cqi - 2 * var(--ansa) - 4rem) / var(--width, 8)),
+      var(--letter-max, 4.25rem)
+    );
+    font-family:
+      "Cinzel", "Gowun Batang", "Hiragino Mincho ProN", "Yu Mincho", "Songti SC", "SimSun", serif;
+    font-weight: 600;
+    line-height: 1.3;
+    letter-spacing: 0.04em;
+    text-align: center;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+  }
+
+  /* Letters: never a transparent color, which would make emoji vanish. */
+  .stone {
+    --cut-color: #4a3a27;
+    --cut-shadow:
+      0 1px 0 rgb(255 255 255 / 0.85), 1px 1px 1px rgb(255 255 255 / 0.55),
+      0 -1px 1px rgb(30 20 8 / 0.6);
+    --drawn-color: rgb(72 58 40 / 0.62);
+    --painted-color: #93301c;
+  }
+
+  .stone-line {
+    color: var(--cut-color);
+    text-shadow: var(--cut-shadow);
+  }
+
+  [data-lettering="painted"] .stone-name {
+    color: var(--painted-color);
+  }
+
+  [data-lettering="drawn"] .stone-line {
+    color: var(--drawn-color);
+    font-weight: 500;
+    text-shadow: none;
+  }
+
+  .stone-guides {
+    display: inline-block;
+    max-width: 100%;
+  }
+
+  /* The guide lines the letters are drawn between, on every line of a long name. */
+  [data-lettering="drawn"] .stone-guides {
+    --guide: rgb(178 61 39 / 0.42);
+
+    background: linear-gradient(
+        transparent 0.375em,
+        var(--guide) 0 calc(0.375em + 1px),
+        transparent 0 0.965em,
+        var(--guide) 0 calc(0.965em + 1px),
+        transparent 0
+      )
+      0 0 / 100% 1.3em repeat-y;
+  }
+
+  /* A name that was just registered is cut letter by letter, then painted. */
+  .stone-letter {
+    animation: cut 1.1s ease-out calc(var(--index) * 90ms) both;
+  }
+
+  .stone-suffix .stone-letter {
+    animation-name: cut-bare;
+  }
+
+  @keyframes cut {
+    0% {
+      color: var(--drawn-color);
+      text-shadow: none;
+    }
+    30%,
+    55% {
+      color: var(--cut-color);
+      text-shadow: var(--cut-shadow);
+    }
+    100% {
+      color: var(--painted-color);
+      text-shadow: var(--cut-shadow);
+    }
+  }
+
+  @keyframes cut-bare {
+    0% {
+      color: var(--drawn-color);
+      text-shadow: none;
+    }
+    30%,
+    100% {
+      color: var(--cut-color);
+      text-shadow: var(--cut-shadow);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .stone-letter {
+      animation: none;
+    }
+  }
+
+  /* The stone as a text field. */
+  .stone-field {
+    cursor: text;
+
+    .stone-face {
+      transition: filter 200ms;
+    }
+
+    &:focus-within .stone-face::before {
+      border: 2px solid #5f4526;
+    }
+
+    .stone-line,
+    .stone-guides {
+      display: flex;
+      align-items: baseline;
+      min-width: 0;
+      max-width: 100%;
+    }
+  }
+
+  /* The input is as wide as the text in it: a hidden copy of the text sets the width. */
+  .stone-cell {
+    display: grid;
+    min-width: 1ch;
+    overflow: hidden;
+
+    > * {
+      grid-area: 1 / 1;
+    }
+  }
+
+  .stone-copy {
+    visibility: hidden;
+    overflow: hidden;
+    white-space: pre;
+    text-transform: lowercase;
+  }
+
+  .stone-input {
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: none;
+    outline: none;
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+    text-shadow: inherit;
+    text-transform: lowercase;
+    caret-color: var(--color-action);
+
+    &::placeholder {
+      color: rgb(72 58 40 / 0.34);
+      opacity: 1;
+    }
+  }
+}

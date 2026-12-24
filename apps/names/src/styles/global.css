@@ -1,0 +1,68 @@
+@import "tailwindcss";
+@import "@gaiaprotocol/ui/theme.css";
+@import "@gaiaprotocol/wallet/styles.css";
+@import "@fontsource/cinzel/latin-500.css";
+@import "@fontsource/cinzel/latin-600.css";
+@import "@fontsource-variable/inter/index.css";
+@import "./stone.css";
+
+@theme {
+  /* Terracotta, light enough to read on obsidian. */
+  --color-error: #e58a75;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-bg);
+    color: var(--color-fg);
+    color-scheme: dark;
+    scroll-padding-top: 5rem;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 500;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 3px;
+  }
+
+  ::selection {
+    background-color: var(--color-accent);
+    color: var(--color-obsidian);
+  }
+}
+
+/* The stone hangs on a dark wall. The warm light on it is centered --light below the top. */
+@utility wall {
+  background-image: radial-gradient(
+    ellipse 62rem 30rem at 50% var(--light, 16rem),
+    color-mix(in srgb, var(--color-accent) 13%, transparent),
+    transparent 70%
+  );
+  background-repeat: no-repeat;
+}
+
+@utility link {
+  text-decoration-line: underline;
+  text-decoration-color: color-mix(in srgb, var(--color-accent) 60%, transparent);
+  text-underline-offset: 4px;
+
+  &:hover {
+    text-decoration-color: var(--color-accent);
+  }
+}

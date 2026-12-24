@@ -1,0 +1,19 @@
+---
+import NamePage from "../../islands/NamePage.tsx";
+import { Stone } from "../../islands/Stone.tsx";
+import Layout from "../../layouts/Layout.astro";
+/*
+ * The shell of every /{name}.gaia page. The Worker serves it for each name and fills
+ * in the stone, the title and what we know about the name.
+ */
+---
+
+<Layout title="A name · Gaia Names" description="A .gaia name on Gaia Protocol.">
+  <section class="wall">
+    <div class="mx-auto w-full max-w-4xl px-5 pt-14 pb-20 sm:px-8 sm:pt-20">
+      <NamePage client:only="react">
+        <Stone slot="fallback" id="stone" name="name" lettering="bare" heading />
+      </NamePage>
+    </div>
+  </section>
+</Layout>

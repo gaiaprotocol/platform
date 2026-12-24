@@ -1,0 +1,40 @@
+{
+  "name": "@gaiaprotocol/names-site",
+  "version": "0.0.0",
+  "private": true,
+  "description": "names.gaia.cc",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build && wrangler deploy --dry-run --outdir dist-worker",
+    "preview": "astro preview",
+    "typecheck": "astro check && tsc -p worker",
+    "test": "astro build && vitest run"
+  },
+  "dependencies": {
+    "@astrojs/react": "^7.1.10",
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource/cinzel": "^5.3.0",
+    "@fontsource/gowun-batang": "^5.3.0",
+    "@gaiaprotocol/chains": "workspace:*",
+    "@gaiaprotocol/ui": "workspace:*",
+    "@gaiaprotocol/wallet": "workspace:*",
+    "@tailwindcss/vite": "^4.3.0",
+    "@tanstack/react-query": "^5.108.9",
+    "astro": "^7.5.0",
+    "lucide-react": "^1.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^4.3.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@cloudflare/workers-types": "^5.20261201.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "typescript": "catalog:astro",
+    "vitest": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

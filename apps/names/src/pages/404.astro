@@ -1,0 +1,19 @@
+---
+import { Stone } from "../islands/Stone.tsx";
+import Layout from "../layouts/Layout.astro";
+---
+
+<Layout title="Not found · Gaia Names" description="This page does not exist.">
+  <section class="wall flex flex-1 flex-col justify-center">
+    <div class="mx-auto w-full max-w-2xl px-5 py-20 text-center sm:px-8">
+      <Stone name="404" lettering="bare" suffix={false} />
+      <h1 class="mt-10 text-2xl">Nothing is written here</h1>
+      <p class="mt-3 text-muted">
+        The address may have a typo, or a character that names cannot have.
+      </p>
+      <a href="/" class="btn btn-line mt-8">
+        Find a name
+      </a>
+    </div>
+  </section>
+</Layout>

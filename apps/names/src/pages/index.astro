@@ -1,0 +1,57 @@
+---
+import NameSearch from "../islands/NameSearch.tsx";
+import Layout from "../layouts/Layout.astro";
+
+const rules = [
+  {
+    title: "Hold a god, have a name",
+    body: "Everyone whose wallet holds one of The Gods can register one name. It costs nothing: your wallet signs in, and no transaction is sent.",
+  },
+  {
+    title: "Sell your gods, and it is free",
+    body: "The name is yours while a wallet on your account holds a god. Once none does, anyone in God Mode can register it right away.",
+  },
+  {
+    title: "Before you move a god",
+    body: "Add its new wallet to your account first. A god in a wallet we do not know as yours does not keep your name.",
+  },
+  {
+    title: "Change it when you like",
+    body: "The old name rests for 30 days, so that nobody can pose as you. Until then, only you can take it back.",
+  },
+];
+---
+
+<Layout
+  title="Gaia Names"
+  description="One .gaia name for everyone who holds one of The Gods, Gaia Protocol's 3,333 NFTs on Ethereum."
+>
+  <section class="wall [--light:27rem]">
+    <div class="mx-auto w-full max-w-4xl px-5 pt-14 pb-16 sm:px-8 sm:pt-20">
+      <h1 class="text-center text-4xl sm:text-5xl">Choose your .gaia name</h1>
+      <p class="mx-auto mt-4 max-w-xl text-center text-lg leading-relaxed text-muted">
+        One name for everyone in God Mode. Gaia's apps are being rebuilt, and will show it instead
+        of your wallet address.
+      </p>
+      <div class="mt-12">
+        <NameSearch client:load />
+      </div>
+    </div>
+  </section>
+
+  <section aria-labelledby="rules-title" class="border-t border-line">
+    <div class="mx-auto max-w-7xl px-5 py-14 sm:px-8">
+      <h2 id="rules-title" class="text-3xl">
+        How a name stays yours
+      </h2>
+      <dl class="mt-8 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+        {rules.map((rule) => (
+          <div class="border-t border-accent/40 pt-5">
+            <dt class="font-display text-lg">{rule.title}</dt>
+            <dd class="mt-2 leading-relaxed text-muted">{rule.body}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  </section>
+</Layout>

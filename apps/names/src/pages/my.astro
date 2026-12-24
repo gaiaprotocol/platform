@@ -1,0 +1,13 @@
+---
+import MyName from "../islands/MyName.tsx";
+import Layout from "../layouts/Layout.astro";
+---
+
+<Layout title="My name · Gaia Names" description="Your .gaia name and the wallets behind it.">
+  <section class="mx-auto w-full max-w-4xl px-5 py-12 sm:px-8">
+    <h1 class="text-4xl">My name</h1>
+    <MyName client:only="react">
+      <div slot="fallback" class="h-64"></div>
+    </MyName>
+  </section>
+</Layout>

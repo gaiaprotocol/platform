@@ -1,0 +1,2 @@
+/* A stone letter for Hangul. Loads only with a name that has some: its many @font-face rules are 14 KB. */
+@import "@fontsource/gowun-batang/700.css";
