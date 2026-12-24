@@ -1,11 +1,19 @@
 import { lt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
+import { numberToHex } from "viem";
+import { privateKeyToAccount } from "viem/accounts";
 import { createApp } from "./app.ts";
 import { chainReader } from "./chain.ts";
 import { givenUpNames, lookCounts, nonces, sessions } from "./db/schema.ts";
 import type { Env } from "./env.ts";
 import { cloudflareImages } from "./gods/cloudflare-images.ts";
 import { followTransfers } from "./gods/owners.ts";
+
+/*
+ * Checking or making a signature needs a table that takes over 20 ms to build. A request may use
+ * 10 ms of CPU on the Workers Free plan, while starting up has a second of its own: build it then.
+ */
+privateKeyToAccount(numberToHex(1, { size: 32 }));
 
 const app = createApp(chainReader, (env) => cloudflareImages(env.IMAGES));
 const DAILY = "17 3 * * *";
