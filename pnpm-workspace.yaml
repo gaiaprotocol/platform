@@ -4,7 +4,7 @@ packages:
 
 # One version per dependency across the workspace. Refer to them as "catalog:".
 catalog:
-  typescript: ^7.1.2
+  typescript: ^7.0.2
   viem: ^2.0.0
   vitest: ^5.1.2
   wrangler: ^4.170.0
