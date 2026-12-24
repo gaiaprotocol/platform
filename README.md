@@ -11,8 +11,9 @@ The monorepo behind [Gaia Protocol](https://gaiaprotocol.com): its apps, shared 
 | `apps/names`          | The next names.gaia.cc: `.gaia` names for everyone in God Mode          |
 | `apps/api`            | api.gaia.cc on Cloudflare Workers, D1 and Hono                          |
 | `apps/closed`         | Notice on the addresses of apps we are rebuilding                       |
+| `contracts`           | Smart contracts: the ENS resolver behind `.gaia` names                  |
 | `packages/ui`         | Design tokens and shared styles for every Gaia app (Tailwind CSS 4)     |
-| `packages/wallet`     | Signing in to Gaia apps with a wallet                                   |
+| `packages/wallet`     | Signing in to Gaia apps with a wallet, and sending transactions         |
 | `packages/chains`     | Networks and deployed contract addresses, with checks on every address  |
 | `packages/gods`       | The Gods' parts catalog and the rules for changing a god's look         |
 | `packages/god-player` | Our own WebGL player for the animated gods                              |

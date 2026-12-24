@@ -1,5 +1,6 @@
 packages:
   - apps/*
+  - contracts
   - packages/*
 
 # One version per dependency across the workspace. Refer to them as "catalog:".
@@ -14,10 +15,12 @@ catalogs:
   astro:
     typescript: ^6.0.3
 
-# Install scripts are blocked unless listed here. esbuild and workerd ship a
+# Install scripts are blocked unless listed here. esbuild, workerd and Foundry ship a
 # prebuilt binary; their scripts only swap or re-check it. The AppKit script only
 # warns when its sibling packages are on different versions.
 allowBuilds:
+  "@foundry-rs/anvil": false
+  "@foundry-rs/forge": false
   "@reown/appkit": false
   esbuild: false
   workerd: false
