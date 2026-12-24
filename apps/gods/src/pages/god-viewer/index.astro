@@ -30,7 +30,8 @@ import Layout from "../../layouts/Layout.astro";
 <script>
   import { GodPlayer } from "@gaiaprotocol/god-player";
   import { skinsOf } from "@gaiaprotocol/gods";
-  import { API, type God } from "../../lib/api.ts";
+  import { API } from "@gaiaprotocol/wallet/api";
+  import type { God } from "../../lib/api.ts";
   import { character } from "../../lib/characters.ts";
   import { godIdFromLocation } from "../../lib/format.ts";
 

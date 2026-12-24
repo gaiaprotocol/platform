@@ -1,5 +1,6 @@
 @import "tailwindcss";
 @import "@gaiaprotocol/ui/theme.css";
+@import "@gaiaprotocol/wallet/styles.css";
 @import "@fontsource/cinzel/latin-500.css";
 @import "@fontsource/cinzel/latin-600.css";
 @import "@fontsource-variable/inter/index.css";

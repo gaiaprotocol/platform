@@ -1,0 +1,17 @@
+# @gaiaprotocol/wallet
+
+Signing in to Gaia apps with a wallet: the account button and its dialog, the session, and adding wallets to an account. The other side of it is [apps/api](../../apps/api/README.md).
+
+Wallets are browser wallets through EIP-6963, wallet apps on phones through WalletConnect, and Base Account. The SDKs of the last two are large, so they load only when someone picks them.
+
+## Using it in an app
+
+1. Make a config with `createWalletConfig` (see `apps/names/src/lib/wallet.ts`) and wrap every island in `Providers`. Islands share one session and one query client.
+2. Put `AccountButton` in the header. Other islands call `askToSignIn()` to open its dialog, and read the session with `useSession()`.
+3. Import `@gaiaprotocol/wallet/styles.css` after Tailwind, so that it finds the classes used here.
+4. In `astro.config.mjs`, add `appkitViem` to the Vite plugins and `contentSecurityPolicy()` to `security.csp`, both from `@gaiaprotocol/wallet/astro`.
+5. Add the app's origin to `APP_ORIGINS` in `apps/api/wrangler.jsonc`. The session cookie belongs to api.gaia.cc, so signing in works only on addresses under gaia.cc.
+
+Why `appkitViem`: AppKit, the dialog that WalletConnect opens, loads viem with a dynamic import of the whole package, which would put all of viem into the first JS of every page. The plugin points that import at `src/viem-for-appkit.ts`, which exports only the three functions AppKit uses.
+
+`PUBLIC_GAIA_API` points a build at another API, such as `http://localhost:8787`.

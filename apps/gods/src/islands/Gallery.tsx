@@ -1,10 +1,10 @@
 import { ELEMENTS, GENDERS, type Element, type Gender } from "@gaiaprotocol/gods";
+import { sameAddress, shortAddress, useSession } from "@gaiaprotocol/wallet";
 import { useQuery } from "@tanstack/react-query";
 import { Search, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, type GodSummary } from "../lib/api.ts";
-import { sameAddress, shortAddress } from "../lib/format.ts";
-import { holds, useSession } from "../lib/session.ts";
+import { holds } from "../lib/session.ts";
 import { ElementMark } from "./ElementMark.tsx";
 import { GodCard } from "./GodCard.tsx";
 import { Providers } from "./Providers.tsx";

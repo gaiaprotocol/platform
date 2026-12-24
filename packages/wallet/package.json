@@ -1,0 +1,34 @@
+{
+  "name": "@gaiaprotocol/wallet",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Signing in to Gaia apps with a wallet: the account button, the session and the wallets on an account",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./api": "./src/api.ts",
+    "./astro": "./src/astro.ts",
+    "./styles.css": "./src/styles.css"
+  },
+  "scripts": {
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "@base-org/account": "^2.6.0",
+    "@tanstack/react-query": "^5.108.9",
+    "@walletconnect/ethereum-provider": "^2.26.2",
+    "lucide-react": "^1.0.0",
+    "viem": "catalog:",
+    "wagmi": "^3.7.12"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "react": "^19.3.1",
+    "typescript": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1"
+  }
+}

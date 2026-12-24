@@ -3,7 +3,8 @@ import Laurel from "../components/Laurel.astro";
 import Gallery from "../islands/Gallery.tsx";
 import HeroGod from "../islands/HeroGod.tsx";
 import Layout from "../layouts/Layout.astro";
-import { API, type God } from "../lib/api.ts";
+import { API } from "@gaiaprotocol/wallet/api";
+import type { God } from "../lib/api.ts";
 import { links } from "../lib/links.ts";
 
 /* Three gods to open with, one per element. Their current looks are read at build time. */

@@ -1,0 +1,2 @@
+/* Has Tailwind read the class names in this package's components. */
+@source "./**/*.tsx";

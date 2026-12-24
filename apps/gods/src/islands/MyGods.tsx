@@ -1,9 +1,9 @@
+import { askToSignIn, useSession } from "@gaiaprotocol/wallet";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "../lib/api.ts";
 import { links } from "../lib/links.ts";
-import { useSession } from "../lib/session.ts";
 import { GodCard } from "./GodCard.tsx";
-import { askToSignIn, Providers } from "./Providers.tsx";
+import { Providers } from "./Providers.tsx";
 
 export default function MyGods() {
   return (

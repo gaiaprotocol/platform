@@ -1,15 +1,16 @@
 import { categoriesOf, shownParts } from "@gaiaprotocol/gods";
+import { ApiError, askToSignIn, shortAddress, useSession } from "@gaiaprotocol/wallet";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download, ExternalLink, Paintbrush } from "lucide-react";
 import { useMemo, useState } from "react";
-import { api, ApiError, type God } from "../lib/api.ts";
-import { godIdFromLocation, shortAddress, share } from "../lib/format.ts";
+import { api, type God } from "../lib/api.ts";
+import { godIdFromLocation, share } from "../lib/format.ts";
 import { openseaAccount, openseaItem } from "../lib/links.ts";
-import { holds, useSession } from "../lib/session.ts";
+import { holds } from "../lib/session.ts";
 import { Customizer } from "./Customizer.tsx";
 import { ElementMark } from "./ElementMark.tsx";
 import { Player } from "./Player.tsx";
-import { askToSignIn, Providers } from "./Providers.tsx";
+import { Providers } from "./Providers.tsx";
 
 /** The Worker puts the god into the page, so that it shows without waiting for the API. */
 function godInPage(id: number): God | undefined {
