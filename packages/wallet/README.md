@@ -1,6 +1,6 @@
 # @gaiaprotocol/wallet
 
-Signing in to Gaia apps with a wallet: the account button and its dialog, the session, and adding wallets to an account. The other side of it is [apps/api](../../apps/api/README.md).
+Signing in to Gaia apps with a wallet: the account button and its dialog, the session, and adding wallets to an account. The other side of it is [apps/api](../../apps/api/README.md). It also sends transactions.
 
 Wallets are browser wallets through EIP-6963, wallet apps on phones through WalletConnect, and Base Account. The SDKs of the last two are large, so they load only when someone picks them.
 
@@ -14,4 +14,15 @@ Wallets are browser wallets through EIP-6963, wallet apps on phones through Wall
 
 Why `appkitViem`: AppKit, the dialog that WalletConnect opens, loads viem with a dynamic import of the whole package, which would put all of viem into the first JS of every page. The plugin points that import at `src/viem-for-appkit.ts`, which exports only the three functions AppKit uses.
 
-`PUBLIC_GAIA_API` points a build at another API, such as `http://localhost:8787`.
+`PUBLIC_GAIA_API` points a build at another API, such as `http://localhost:8787`, and `PUBLIC_ETHEREUM_RPC_URL` at another Ethereum, such as a copy that runs on your machine.
+
+## Sending a transaction
+
+A session says whose wallet it is, but does not keep that wallet connected. So get the wallet ready first:
+
+1. `const { ready, dialog } = useWallet()`, and put `dialog` somewhere on the page.
+2. `await ready(wallet)` connects this one wallet of the account. It opens the dialog only when the wallet app does not come back by itself, and answers false when the person closes it.
+3. `await transact(config, wallet, call)` tries the call out, has the wallet send it on Ethereum, and waits until it is in a block.
+4. When that throws, `whyNot(error, reasons)` says why, in words for the person. `reasons` has yours for the contract's own errors.
+
+`apps/names/src/islands/useEns.ts` does all of this.

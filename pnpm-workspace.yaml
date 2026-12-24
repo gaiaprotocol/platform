@@ -11,7 +11,9 @@ catalog:
   wrangler: ^4.170.0
 
 catalogs:
-  # astro check still needs the TypeScript 6 language service.
+  # astro check still needs the TypeScript 6 language service. packages/wallet is on it
+  # too: with another version it would get a wagmi of its own, and the sites could not
+  # use the wallet that it connected.
   astro:
     typescript: ^6.0.3
 
