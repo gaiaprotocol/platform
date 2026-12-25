@@ -473,7 +473,32 @@ contract GaiaNamesTest is Setup {
         assertEq(names.owner(), ares);
     }
 
-    // Any label
+    // Anything at all
+
+    function testFuzz_NoOtherSignatureCounts(bytes calldata junk, uint256 otherKey, uint256 bit)
+        public
+    {
+        otherKey = boundPrivateKey(otherKey);
+        vm.assume(otherKey != apiKey);
+        uint256 deadline = block.timestamp;
+        bytes memory changed = voucherBy(apiKey, "athena", athena, deadline);
+        bit = bound(bit, 0, changed.length * 8 - 1);
+        changed[bit / 8] ^= bytes1(uint8(1 << (bit % 8)));
+        bytes[3] memory forged =
+            [bytes(junk), voucherBy(otherKey, "athena", athena, deadline), changed];
+        for (uint256 i; i < forged.length; i++) {
+            vm.expectRevert();
+            vm.prank(athena);
+            names.claim("athena", athena, deadline, forged[i]);
+        }
+    }
+
+    function testFuzz_OnlyNamesThatAreThereAnswer(bytes32 node, uint256 coinType) public {
+        vm.assume(node != root && node != nodeOf("athena"));
+        claimAs(athena, "athena");
+        assertEq(names.addr(node), address(0));
+        assertEq(names.addr(node, coinType), "");
+    }
 
     function testFuzz_AnyLabel(string calldata label, address target) public {
         vm.assume(bytes(label).length > 0 && bytes(label).length < 256 && target != address(0));
