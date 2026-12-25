@@ -102,20 +102,25 @@ contract World is Setup {
         names.claim(label, target, deadline, voucher);
     }
 
-    function point(uint256 who, uint256 where) external leavesOthersAlone(wallets[who % 4]) {
+    function point(uint256 who, uint256 which, uint256 where)
+        external
+        leavesOthersAlone(wallets[who % 4])
+    {
         address wallet = wallets[who % 4];
-        if (bytes(labelOf[wallet]).length == 0) vm.expectRevert(GaiaNames.NoName.selector);
-        else targetOf[labelOf[wallet]] = wallets[where % 4];
+        string memory label = labels[which % 4];
+        if (holderOf[label] != wallet) vm.expectRevert(GaiaNames.NotYourName.selector);
+        else targetOf[label] = wallets[where % 4];
         vm.prank(wallet);
-        names.point(wallets[where % 4]);
+        names.point(label, wallets[where % 4]);
     }
 
-    function release(uint256 who) external leavesOthersAlone(wallets[who % 4]) {
+    function release(uint256 who, uint256 which) external leavesOthersAlone(wallets[who % 4]) {
         address wallet = wallets[who % 4];
-        if (bytes(labelOf[wallet]).length == 0) vm.expectRevert(GaiaNames.NoName.selector);
+        string memory label = labels[which % 4];
+        if (holderOf[label] != wallet) vm.expectRevert(GaiaNames.NotYourName.selector);
         else forget(wallet);
         vm.prank(wallet);
-        names.release();
+        names.release(label);
     }
 
     function sellGod(uint256 god, uint256 to) external {

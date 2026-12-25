@@ -9,18 +9,18 @@ Gaia's smart contracts, built with [Foundry](https://getfoundry.sh) and [OpenZep
 A `.gaia` name is registered for free in [apps/api](../apps/api/README.md#names). Putting it on ENS is up to its holder and takes a transaction:
 
 - A wallet with a god claims the name, with a voucher that the API signed for this name and this wallet. A wallet has one name here.
-- Only that wallet can change where the name points, or take it off again.
+- Only that wallet can change where the name points, or take it off again. It says which name it means each time, so its owner sees that before signing.
 - The name answers for as long as that wallet has a god. The contract asks The Gods every time, so a sale counts at once.
 - Once it has none, another wallet with a god and a voucher can claim the name.
 
 ### Who can do what
 
-| Who                           | Can                                                                          | Cannot                                         |
-| ----------------------------- | ---------------------------------------------------------------------------- | ---------------------------------------------- |
-| The holder of a name          | point it somewhere, take it off, or claim another name in its place          |                                                |
-| The API, with its key         | let a wallet with a god claim a name that no other wallet with a god has     | change or remove a name whose holder has a god |
-| The owner of the contract     | give the API another key, or stop new claims                                 | change or remove any name                      |
-| The owner of gaiaprotocol.eth | have another contract answer for every name, and for gaiaprotocol.eth itself |                                                |
+| Who                           | Can                                                                                      | Cannot                                         |
+| ----------------------------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| The holder of a name          | point it somewhere, take it off, or claim another name in its place                      |                                                |
+| The API, with its key         | let a wallet with a god claim a name that no other wallet with a god has                 | change or remove a name whose holder has a god |
+| The owner of the contract     | give the API another key, or stop new claims                                             | change or remove a name whose holder has a god |
+| The owner of gaiaprotocol.eth | have another contract answer for every name, or for one, and for gaiaprotocol.eth itself |                                                |
 
 ENS gives the last one that power, and no contract of ours can take it away. Whoever gets hold of that wallet can send money meant for any of the names elsewhere, so keep its key in a hardware wallet.
 
@@ -30,23 +30,29 @@ Nobody outside Gaia has audited this contract.
 
 `deploy/names.ts` makes the transactions. A maintainer reads and signs them.
 
-1. Make a key for the API and store it as its secret `NAMES_SIGNER_KEY`. Only the address of the key is needed from here on.
-2. `deployNames(client, signer)` gives the first transaction and the address that the contract will have. That address follows from the code, the signer, and who owns gaiaprotocol.eth and what answers for it now, so change none of them in between.
-3. Enter the address in `packages/chains`, run `pnpm check` and `pnpm test:fork`, and send the transaction. Any wallet can. Nothing uses the contract yet.
-4. Read `gods`, `rootNode`, `rootResolver`, `signer` and `owner` back from the contract.
-5. Send `answerWith(address)` from the wallet that owns gaiaprotocol.eth. From then on, names answer.
-6. Deploy the API, then the site.
+1. Decide which wallet keeps gaiaprotocol.eth, and move the name there first. The contract gets the same owner, and does not follow when the name moves later.
+2. Make a key for the API and store it as its secret `NAMES_SIGNER_KEY`. Only the address of the key is needed from here on.
+3. Run `pnpm exec forge build`. `deployNames(client, signer)` then gives the first transaction and the address that the contract will have. That address follows from the code, the signer, and who owns gaiaprotocol.eth and what answers for it now, so change none of them in between.
+4. Enter the address in `packages/chains`, run `pnpm check` and `pnpm test:fork`, and send the transaction. Any wallet can. Nothing uses the contract yet.
+5. Read `gods`, `rootNode`, `rootResolver`, `signer` and `owner` back from the contract.
+6. Send `answerWith(address)` from the wallet that owns gaiaprotocol.eth. From then on, names answer.
+7. Deploy the API, then the site.
 
 To undo it, send `answerWith` with the resolver from before, which the contract keeps as `rootResolver`. The names stop answering, and their records stay in the contract.
 
+### Keeping it working
+
+- **Do not upgrade gaiaprotocol.eth to ENSv2 without a plan.** With another resolver than this contract, every name stops answering, and `answerWith` no longer works. With this contract as the resolver the names stay, but apps that use ethers v5 find neither them nor gaiaprotocol.eth.
+- Renew gaiaprotocol.eth, which is paid for until 3 August 2033. The names end with it.
+- When gaiaprotocol.eth moves to another wallet, move the contract too: `transferOwnership` from the old wallet, then `acceptOwnership` from the new one. Until then the old wallet can still change whose vouchers count.
+
 ### When the API's key gets out
 
-Whoever has it can put names on ENS that are not there yet, or whose holder has no god, with a wallet that has one. They cannot touch the others.
+Whoever has it can put names on ENS that are not there yet, or whose holder has no god at that moment, with a wallet that has one. They cannot touch the others.
 
 1. Send `setSigner` from the wallet that owns the contract, with the address of a new key. The zero address stops all new claims until there is one.
 2. Store the new key as `NAMES_SIGNER_KEY`.
-
-A name that they claimed stays theirs until that wallet has no god.
+3. A name that they claimed stays theirs until that wallet has no god. The owner of gaiaprotocol.eth can turn off a single name: `setSubnodeRecord` in the ENS registry, with the resolver from before, has that one answer for the name instead of this contract. It has nothing to say about it.
 
 ## Working on it
 

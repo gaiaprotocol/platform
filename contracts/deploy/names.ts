@@ -2,7 +2,9 @@ import { contracts } from "@gaiaprotocol/chains";
 import { ENS_PARENT, ensRegistry } from "@gaiaprotocol/chains/ens";
 import {
   type Address,
+  BaseError,
   concat,
+  ContractFunctionRevertedError,
   encodeDeployData,
   encodeFunctionData,
   getCreate2Address,
@@ -43,15 +45,38 @@ export async function ensState(client: PublicClient) {
 }
 
 /**
+ * What has the records of gaiaprotocol.eth itself, when this resolver answers for it. A GaiaNames
+ * from before only passes them on.
+ */
+async function rootResolverOf(client: PublicClient, resolver: Address): Promise<Address> {
+  try {
+    return await client.readContract({
+      address: resolver,
+      abi: parseAbi(["function rootResolver() view returns (address)"]),
+      functionName: "rootResolver",
+    });
+  } catch (error) {
+    // Other resolvers do not know the question. Anything else is the network.
+    if (
+      error instanceof BaseError &&
+      error.walk((cause) => cause instanceof ContractFunctionRevertedError)
+    )
+      return resolver;
+    throw error;
+  }
+}
+
+/**
  * The first transaction: puts the contract on Ethereum. Any wallet can send it, and nothing
  * uses the contract yet. The owner of gaiaprotocol.eth becomes the owner of the contract.
  * @param signer The address of the key that Gaia's API signs vouchers with.
  */
 export async function deployNames(client: PublicClient, signer: Address) {
   const { owner, resolver } = await ensState(client);
+  const rootResolver = await rootResolverOf(client, resolver);
   const bytecode = encodeDeployData({
     ...compiled("GaiaNames"),
-    args: [contracts.gods.address, root, resolver, signer, owner],
+    args: [contracts.gods.address, root, rootResolver, signer, owner],
   });
   return {
     address: getCreate2Address({ from: DEPLOYER, salt: zeroHash, bytecode }),

@@ -197,6 +197,19 @@ describe("Gaia Names on the real ENS", { timeout: 120_000 }, () => {
     expect(result.toLowerCase()).toContain(wallet.address.slice(2).toLowerCase());
   });
 
+  it("can make way for a next version, which passes on the same records", async () => {
+    const next = await deployNames(chain.client, owner);
+    expect(next.address).not.toBe(names);
+    await sign(next.transaction);
+    expect(
+      await chain.client.readContract({
+        address: next.address,
+        abi: parseAbi(["function rootResolver() view returns (address)"]),
+        functionName: "rootResolver",
+      }),
+    ).toBe(before);
+  });
+
   it("can be undone", async () => {
     await sign(answerWith(before));
     expect(await addressOf(ENS_PARENT)).toBe(owner);

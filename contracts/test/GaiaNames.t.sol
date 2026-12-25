@@ -130,7 +130,7 @@ contract GaiaNamesTest is Setup {
         names.claim("athena", address(0), deadline, voucher);
         names.claim("athena", athena, deadline, voucher);
         vm.expectRevert(GaiaNames.NoTarget.selector);
-        names.point(address(0));
+        names.point("athena", address(0));
     }
 
     // Holding
@@ -149,30 +149,41 @@ contract GaiaNamesTest is Setup {
     function test_OnlyTheHolderChangesTheName() public {
         claimAs(athena, "athena");
         claimAs(ares, "ares");
-        // Another holder changes their own name, and those without one change nothing.
-        vm.startPrank(ares);
-        names.point(elsewhere);
-        names.release();
-        vm.stopPrank();
+        // Not another holder, nor those who run the contract and the API.
         address[3] memory others = [ares, gaia, api];
         for (uint256 i; i < others.length; i++) {
             vm.startPrank(others[i]);
-            vm.expectRevert(GaiaNames.NoName.selector);
-            names.point(elsewhere);
-            vm.expectRevert(GaiaNames.NoName.selector);
-            names.release();
+            vm.expectRevert(GaiaNames.NotYourName.selector);
+            names.point("athena", elsewhere);
+            vm.expectRevert(GaiaNames.NotYourName.selector);
+            names.release("athena");
             vm.stopPrank();
         }
         assertEq(answer("athena"), athena);
+        assertEq(answer("ares"), ares);
 
         vm.expectEmit(address(names));
         emit IAddrResolver.AddrChanged(nodeOf("athena"), elsewhere);
         vm.prank(athena);
-        names.point(elsewhere);
+        names.point("athena", elsewhere);
         assertEq(answer("athena"), elsewhere);
         vm.prank(athena);
-        names.point(athena);
+        names.point("athena", athena);
         assertEq(answer("athena"), athena);
+    }
+
+    function test_AStaleChangeDoesNotReachTheNextName() public {
+        claimAs(athena, "athena");
+        claimAs(athena, "minerva");
+        string[3] memory wrong = ["athena", "nobody", ""];
+        vm.startPrank(athena);
+        for (uint256 i; i < wrong.length; i++) {
+            vm.expectRevert(GaiaNames.NotYourName.selector);
+            names.point(wrong[i], elsewhere);
+            vm.expectRevert(GaiaNames.NotYourName.selector);
+            names.release(wrong[i]);
+        }
+        assertEq(answer("minerva"), athena);
     }
 
     function test_AWalletHasOneName() public {
@@ -202,7 +213,7 @@ contract GaiaNamesTest is Setup {
         vm.expectEmit(address(names));
         emit IAddrResolver.AddrChanged(nodeOf("athena"), address(0));
         vm.prank(athena);
-        names.release();
+        names.release("athena");
         assertEq(answer("athena"), address(0));
         assertEq(names.labelOf(athena), "");
         (address holder, address target, bool live) = names.recordOf(nodeOf("athena"));
@@ -243,10 +254,10 @@ contract GaiaNamesTest is Setup {
         gods.mint(athena);
         assertEq(answer("athena"), ares);
         vm.startPrank(athena);
-        vm.expectRevert(GaiaNames.NoName.selector);
-        names.point(athena);
-        vm.expectRevert(GaiaNames.NoName.selector);
-        names.release();
+        vm.expectRevert(GaiaNames.NotYourName.selector);
+        names.point("athena", athena);
+        vm.expectRevert(GaiaNames.NotYourName.selector);
+        names.release("athena");
     }
 
     function test_NameComesBackWithAGodWhenNobodyClaimedIt() public {
@@ -412,7 +423,7 @@ contract GaiaNamesTest is Setup {
         assertEq(answer(label), target);
         assertEq(names.labelOf(athena), label);
         vm.prank(athena);
-        names.release();
+        names.release(label);
         assertEq(answer(label), address(0));
         assertEq(names.labelOf(athena), "");
         // Nothing of it stays in storage.

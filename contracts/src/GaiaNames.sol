@@ -69,7 +69,7 @@ contract GaiaNames is
     error EmptyLabel();
     error NoGod();
     error NameHeld(address holder);
-    error NoName();
+    error NotYourName();
     error NoTarget();
     error UnsupportedResolverProfile(bytes4 selector);
 
@@ -119,16 +119,18 @@ contract GaiaNames is
         _point(node, target);
     }
 
+    // A wallet has one name here, but says which one it means. So its owner sees that before they
+    // sign, and a page that was left open cannot change the name that came after.
+
     /// @notice Points the caller's name at another address.
-    function point(address target) external {
-        string memory label = _labels[msg.sender];
-        if (bytes(label).length == 0) revert NoName();
-        _point(_nodeOf(label), target);
+    function point(string calldata label, address target) external {
+        _point(_callersNode(label), target);
     }
 
     /// @notice Takes the caller's name off ENS.
-    function release() external {
-        if (!_release(msg.sender)) revert NoName();
+    function release(string calldata label) external {
+        _callersNode(label);
+        _release(msg.sender);
     }
 
     // For the owner
@@ -205,16 +207,21 @@ contract GaiaNames is
         emit AddrChanged(node, target);
     }
 
-    /// @return Whether the wallet had a name.
-    function _release(address holder) private returns (bool) {
+    /// @dev Does nothing when the wallet has no name.
+    function _release(address holder) private {
         string memory label = _labels[holder];
-        if (bytes(label).length == 0) return false;
+        if (bytes(label).length == 0) return;
         bytes32 node = _nodeOf(label);
         delete _labels[holder];
         delete _records[node];
         emit Released(node, holder, label);
         emit AddrChanged(node, address(0));
-        return true;
+    }
+
+    /// @dev Refuses names that the caller does not have.
+    function _callersNode(string memory label) private view returns (bytes32 node) {
+        node = _nodeOf(label);
+        if (_records[node].holder != msg.sender) revert NotYourName();
     }
 
     function _nodeOf(string memory label) private view returns (bytes32) {
@@ -234,7 +241,9 @@ contract GaiaNames is
     }
 
     /// @dev Someone with the key of a wallet has the same address on every EVM chain. A contract
-    /// may not be theirs elsewhere, so a name that points to one answers for Ethereum only.
+    /// may not be theirs elsewhere, so a name that points to one answers for Ethereum only. A
+    /// contract that is only on another chain cannot be told from a wallet here; the site warns
+    /// those who are about to point a name to one.
     function _addressOn(bytes32 node, uint256 coinType) private view returns (bytes memory) {
         address target = _targetOf(node);
         // ENSIP-11: EVM chains are 0x80000000 plus the chain ID. ENSIP-19: plus 0 for any of them.
