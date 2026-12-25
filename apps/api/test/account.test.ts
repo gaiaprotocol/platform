@@ -258,6 +258,31 @@ describe("several wallets on one account", () => {
     expect(response.status).toBe(401);
   });
 
+  it("has a limit", async () => {
+    const browser = new Browser();
+    await browser.signIn(newWallet());
+    for (let i = 1; i < 20; i++) {
+      expect((await browser.linkWallet(newWallet())).status).toBe(200);
+      // Attempts are counted per address.
+      if (i % 5 === 0) browser.moveOn();
+    }
+    browser.moveOn();
+    expect((await browser.linkWallet(newWallet())).status).toBe(409);
+    expect((await browser.me())?.wallets).toHaveLength(20);
+  });
+
+  it("never loses its last wallet, even when all are removed at once", async () => {
+    const browser = new Browser();
+    const both = [newWallet(), newWallet()];
+    await browser.signIn(both[0]!);
+    await browser.linkWallet(both[1]!);
+    const answers = await Promise.all(
+      both.map(({ address }) => browser.fetch("DELETE", `/me/wallets/${address}`)),
+    );
+    expect(answers.map((answer) => answer.status).toSorted()).toEqual([200, 409]);
+    expect((await browser.me())?.wallets).toHaveLength(1);
+  });
+
   it("removes a wallet but never the last one", async () => {
     const [main, second] = [newWallet(), newWallet()];
     const browser = new Browser();

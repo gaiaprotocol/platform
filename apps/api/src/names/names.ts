@@ -1,22 +1,26 @@
 import { and, asc, count, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { type Address, getAddress } from "viem";
-import { askGodMode } from "../account/accounts.ts";
+import { rememberGodMode } from "../account/accounts.ts";
 import type { ChainReader } from "../chain.ts";
-import { ensNames, givenUpNames, gods, names, wallets } from "../db/schema.ts";
+import { ensVouchers, givenUpNames, gods, names, wallets } from "../db/schema.ts";
 import { thumbnailUrl } from "../gods/images.ts";
 import { isReserved } from "./rules.ts";
 import {
+  ask,
+  type Asked,
   brokeRule,
   claimedUntil,
   find,
   type Found,
   handOver,
+  namesOf,
   type Refusal,
   rest,
-  rowsOf,
+  RESTING,
   walletsBehind,
   walletsOf,
+  walletsOn,
   whatStops,
 } from "./store.ts";
 
@@ -51,8 +55,10 @@ export interface NameRecord {
 export interface MyNames {
   /** Oldest first. There is one, unless wallets that already had names joined the same account. */
   names: { name: string; address: Address; since: string }[];
-  /** Names this person gave up. Until freeAt, only they can take them. */
+  /** Names this person gave up, the last one first. Until freeAt, only they can take them. */
   givenUp: { name: string; freeAt: string }[];
+  /** The one of those that others can have as soon as this person gives up one more, if any. */
+  makesWay: string | null;
   /** Names they have a voucher for and may be taking over on ENS right now. */
   claiming: string[];
 }
@@ -65,11 +71,11 @@ export async function readName(
 ): Promise<NameRecord> {
   const found = await find(db, name);
   const { held, givenUp } = found;
-  const ens = found.ens !== undefined;
+  const ens = found.vouchers.length > 0;
   const nobody = { name, ens, holder: null };
   if (!held) {
     if (isReserved(name)) return { ...nobody, available: false, reason: "reserved", freeAt: null };
-    const there = await freeUnlessOnEns(chain, name, found.ens);
+    const there = await freeUnlessOnEns(chain, name, found.vouchers);
     // On ENS it stays theirs for as long as they like, not just while it rests here.
     if (there.reason === "on-ens") return { ...nobody, ...there };
     if (givenUp && (await holdsGod(db, await walletsBehind(db, givenUp.address)))) {
@@ -95,7 +101,7 @@ export async function readName(
     ens,
     ...(godMode || isReserved(name)
       ? { available: false, reason: "taken" as const, freeAt: null }
-      : await freeUnlessOnEns(chain, name, found.ens)),
+      : await freeUnlessOnEns(chain, name, found.vouchers)),
     holder: {
       address: getAddress(held.address),
       since: held.createdAt.toISOString(),
@@ -110,18 +116,18 @@ export async function readName(
 async function freeUnlessOnEns(
   chain: ChainReader,
   name: string,
-  ens: Found["ens"],
+  vouchers: Found["vouchers"],
 ): Promise<Pick<NameRecord, "available" | "reason" | "freeAt">> {
   const free = { available: true, reason: null, freeAt: null };
-  if (!ens) return free;
-  const until = claimedUntil(ens, []);
+  if (!vouchers.length) return free;
+  const until = claimedUntil(vouchers, []);
   const now = until
     ? { available: false, reason: "claiming" as const, freeAt: until.toISOString() }
     : free;
   // Whoever takes it over there has it here too in a moment.
-  if (until && ens.takesOver) return now;
+  if (until && vouchers.some((row) => row.takesOver)) return now;
   try {
-    const [record] = await chain.ensRecords([name]);
+    const [record] = (await chain.readNow({ names: [name] })).records;
     return record?.live ? { available: false, reason: "on-ens", freeAt: null } : now;
   } catch {
     // Whoever takes the name will hear it then. This is only what we know now.
@@ -153,7 +159,7 @@ export async function searchNames(db: DrizzleD1Database, text: string): Promise<
 export async function myNames(db: DrizzleD1Database, userId: string): Promise<MyNames> {
   const now = new Date();
   const [held, givenUp, claiming] = await db.batch([
-    rowsOf(db, userId),
+    namesOf(db, walletsOn(userId)),
     db
       .select({ name: givenUpNames.name, freeAt: givenUpNames.freeAt })
       .from(givenUpNames)
@@ -161,14 +167,14 @@ export async function myNames(db: DrizzleD1Database, userId: string): Promise<My
       .where(and(eq(wallets.userId, userId), gt(givenUpNames.freeAt, now)))
       .orderBy(desc(givenUpNames.freeAt)),
     db
-      .select({ name: ensNames.name })
-      .from(ensNames)
-      .innerJoin(wallets, eq(wallets.address, ensNames.wallet))
+      .selectDistinct({ name: ensVouchers.name })
+      .from(ensVouchers)
+      .innerJoin(wallets, eq(wallets.address, ensVouchers.wallet))
       .where(
         and(
           eq(wallets.userId, userId),
-          eq(ensNames.takesOver, true),
-          gt(ensNames.voucherUntil, now),
+          eq(ensVouchers.takesOver, true),
+          gt(ensVouchers.until, now),
         ),
       ),
   ]);
@@ -179,6 +185,7 @@ export async function myNames(db: DrizzleD1Database, userId: string): Promise<My
       since: row.createdAt.toISOString(),
     })),
     givenUp: givenUp.map((row) => ({ name: row.name, freeAt: row.freeAt.toISOString() })),
+    makesWay: (givenUp.length >= RESTING && givenUp.at(-1)?.name) || null,
     claiming: claiming.map((row) => row.name),
   };
 }
@@ -214,16 +221,21 @@ export async function takeName(args: {
       : { kind: "saved" };
   if (isReserved(name)) return { kind: "reserved" };
 
+  let asked: Asked;
   try {
-    if (!(await askGodMode(db, chain, userId, mine))) return { kind: "no-god" };
-    const refusal = await whatStops({ db, chain, name, mine, found });
-    if (refusal) return refusal;
+    asked = await ask({ db, chain, name, found, mine, wallets: mine });
   } catch {
     return { kind: "chain-down" };
   }
+  await rememberGodMode(db, userId, asked.godMode);
+  if (!asked.godMode) return { kind: "no-god" };
+  const refusal = whatStops(found, mine, asked);
+  if (refusal) return refusal;
+
   const before = held ?? givenUp;
   const takenOver = before !== undefined && !mine.includes(before.address);
-  const done = await handOver({ db, userId, name, held, takenOver, wanted, otherwise });
+  const theirs = walletsOn(userId);
+  const done = await handOver({ db, name, theirs, held, takenOver, wanted, otherwise });
   return done ? { kind: "saved" } : { kind: "changed-meanwhile" };
 }
 
@@ -253,11 +265,12 @@ async function pointName(
 
 /** Lets go of a name. Answers false when it is not on this account. */
 export async function dropName(db: DrizzleD1Database, userId: string, name: string) {
-  const row = (await rowsOf(db, userId)).find((mine) => mine.name === name);
+  const theirs = walletsOn(userId);
+  const row = (await namesOf(db, theirs)).find((mine) => mine.name === name);
   if (!row) return false;
   await db.batch([
     db.delete(names).where(and(eq(names.name, name), eq(names.address, row.address))),
-    rest(db, name, row.address),
+    ...rest(db, row, theirs),
   ]);
   return true;
 }

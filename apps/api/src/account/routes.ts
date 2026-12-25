@@ -136,9 +136,11 @@ export function accountRoutes(chain: ChainReader, imagesFor: (env: Env) => Image
       if (!userId) return signInFirst(c);
       const address = await signer(c, "link-wallet", userId);
       if (!address) return rejected(c);
-      if (!(await addWallet(db(c), userId, address))) {
+      const result = await addWallet(db(c), userId, address);
+      if (result === "someone-elses")
         return c.json({ error: "This wallet already belongs to another account" }, 409);
-      }
+      if (result === "too-many")
+        return c.json({ error: "Your account has as many wallets as it can have" }, 409);
       return c.json(await getAccount(db(c), chain, userId));
     })
     .delete("/me/wallets/:address", async (c) => {

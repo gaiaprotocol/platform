@@ -15,9 +15,14 @@ const DAY = 24 * 60 * 60 * 1000;
 /** The gods of the stand-in chain: token ID to holder. Our own copy in the gods table follows it. */
 const holders = new Map<number, string>();
 let chainIsUp = true;
+/** What happens while the next request waits for the chain. */
+let meanwhile: (() => Promise<unknown>) | undefined;
 const chain = fakeChain({
   countGods: async (addresses) => {
     if (!chainIsUp) throw new Error("down");
+    const something = meanwhile;
+    meanwhile = undefined;
+    await something?.();
     const asked = new Set(addresses.map((address) => address.toLowerCase()));
     return [...holders.values()].filter((holder) => asked.has(holder)).length;
   },
@@ -209,6 +214,30 @@ describe("one name per person", () => {
     expect((await take(other.browser, "selene")).status).toBe(200);
   });
 
+  it("keeps the last five names that someone gave up, not all of them", async () => {
+    const [person, other] = [await godModePerson(), await godModePerson()];
+    for (let i = 0; i < 5; i++) await take(person.browser, `hydra-${i}`);
+    expect((await myNames(person.browser)).makesWay).toBeNull();
+    for (let i = 5; i < 7; i++) await take(person.browser, `hydra-${i}`);
+    const { givenUp, makesWay } = await myNames(person.browser);
+    expect(givenUp.map(({ name }) => name)).toEqual([5, 4, 3, 2, 1].map((i) => `hydra-${i}`));
+    expect(makesWay).toBe("hydra-1");
+    expect((await take(other.browser, "hydra-1")).status).toBe(409);
+    expect((await take(other.browser, "hydra-0")).status).toBe(200);
+    await giveUp(person.browser, "hydra-6");
+    expect((await lookUp("hydra-1")).available).toBe(true);
+  });
+
+  it("is not given up by someone who presses the button twice", async () => {
+    const { browser } = await godModePerson();
+    await take(browser, "chaos");
+    meanwhile = () => take(browser, "gyges");
+    expect((await take(browser, "gyges")).status).toBe(200);
+    const { names: held, givenUp } = await myNames(browser);
+    expect(held.map(({ name }) => name)).toEqual(["gyges"]);
+    expect(givenUp.map(({ name }) => name)).toEqual(["chaos"]);
+  });
+
   it("lets someone take back the name they gave up", async () => {
     const { browser, wallet } = await godModePerson();
     await take(browser, "eos");
@@ -225,6 +254,7 @@ describe("one name per person", () => {
     expect(await myNames(person.browser)).toEqual({
       names: [],
       givenUp: [{ name: "hecate", freeAt: expect.any(String) }],
+      makesWay: null,
       claiming: [],
     });
     expect((await myNames(other.browser)).givenUp).toEqual([]);

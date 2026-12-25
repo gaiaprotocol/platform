@@ -5,7 +5,9 @@ import { drizzle } from "drizzle-orm/d1";
 import { type Address, type Hex, recoverTypedDataAddress } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { ensNames, gods } from "../src/db/schema.ts";
+import { ensVouchers, gods } from "../src/db/schema.ts";
+import worker from "../src/index.ts";
+import { chainReader } from "../src/chain.ts";
 import { followEns } from "../src/names/ens.ts";
 import type { MyNames, NameRecord } from "../src/names/names.ts";
 import { Browser, fakeChain, newWallet } from "./browser.ts";
@@ -20,6 +22,8 @@ class Ethereum {
   up = true;
   private readonly gods = new Map<number, Address>();
   readonly onEns = new Map<string, Address>();
+  /** What was on ENS a minute ago, for as long as the nodes we ask are behind. */
+  private before: Map<string, Address> | undefined;
   readonly reader = fakeChain({
     countGods: async (addresses) => {
       if (!this.up) throw new Error("down");
@@ -28,11 +32,19 @@ class Ethereum {
     ensRecords: async (names) => {
       if (!this.up) throw new Error("down");
       return names.map((name) => {
-        const holder = this.onEns.get(name);
+        const holder = (this.before ?? this.onEns).get(name);
         return holder ? { holder, live: this.godsOf(holder) > 0 } : null;
       });
     },
   });
+
+  fallBehind() {
+    this.before = new Map(this.onEns);
+  }
+
+  catchUp() {
+    this.before = undefined;
+  }
 
   godsOf(address: Address) {
     return [...this.gods.values()].filter((holder) => holder === lower(address)).length;
@@ -88,6 +100,7 @@ async function person() {
   await browser.signIn(wallet);
   return {
     browser,
+    account: wallet,
     wallet: wallet.address,
     sellGod: () => ethereum.moveGod(god, newWallet().address),
     buyGod: () => ethereum.moveGod(god, wallet.address),
@@ -123,12 +136,17 @@ async function holderOf(name: string) {
   return holder;
 }
 
+const leave = ({ browser, wallet }: Person) => browser.fetch("DELETE", `/me/wallets/${wallet}`);
+/** The wallet that has the name here. */
+const holderHere = async (name: string) => (await lookUp(name)).holder?.address;
+
 const pass = (ms: number) => vi.setSystemTime(Date.now() + ms);
 
 beforeEach(async () => {
   ethereum.up = true;
+  ethereum.catchUp();
   vi.useFakeTimers({ toFake: ["Date"] });
-  await db.delete(ensNames);
+  await db.delete(ensVouchers);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -154,7 +172,7 @@ describe("a voucher for ENS", () => {
     expect((await ask(other, "artemis")).status).toBe(409);
     expect((await ask(other, "support")).status).toBe(403);
     expect((await ask(other, "a b")).status).toBe(400);
-    expect(await db.select().from(ensNames)).toEqual([]);
+    expect(await db.select().from(ensVouchers)).toEqual([]);
   });
 
   it("goes to a wallet on the account that has a god itself", async () => {
@@ -185,6 +203,34 @@ describe("a voucher for ENS", () => {
     expect(await refused.json()).toMatchObject({ holder: holder.wallet });
     ethereum.release(holder.wallet);
     expect((await ask(holder, "rhea", second.address)).status).toBe(200);
+  });
+});
+
+describe("vouchers", () => {
+  it("are for up to three names of a wallet at once", async () => {
+    const holder = await person();
+    for (const name of ["io", "ino", "ida"]) {
+      await take(holder, name);
+      expect((await ask(holder, name)).status).toBe(200);
+      pass(MINUTE);
+    }
+    // Again for the same name is fine.
+    expect((await ask(holder, "ida")).status).toBe(200);
+    await take(holder, "isis");
+    const refused = await ask(holder, "isis");
+    expect(refused.status).toBe(409);
+    const { freeAt } = (await refused.json()) as { freeAt: string };
+    vi.setSystemTime(new Date(freeAt));
+    expect((await ask(holder, "isis")).status).toBe(200);
+  });
+
+  it("are not for names that many apps cannot find", async () => {
+    const holder = await person();
+    const [fits, tooLong] = ["신".repeat(21), "신".repeat(22)];
+    await take(holder, tooLong);
+    expect((await ask(holder, tooLong)).status).toBe(400);
+    await take(holder, fits);
+    expect((await ask(holder, fits)).status).toBe(200);
   });
 });
 
@@ -254,6 +300,97 @@ describe("a holder who took another name here", () => {
   });
 });
 
+describe("a name that someone put on ENS with a stolen key", () => {
+  /** Without a voucher from us. */
+  const forge = (name: string, { wallet }: Person) => ethereum.onEns.set(name, lower(wallet));
+
+  it("is nobody else's here either, for as long as they have a god", async () => {
+    const [thief, other] = [await person(), await person()];
+    forge("nyx", thief);
+    const refused = await take(other, "nyx");
+    expect(refused.status).toBe(409);
+    expect(await refused.json()).toMatchObject({ holder: thief.wallet });
+    await thief.sellGod();
+    expect(await (await take(other, "nyx")).json()).toMatchObject({ onEns: true });
+    await putOnEns(other, "nyx");
+    expect((await take(other, "nyx")).status).toBe(200);
+  });
+
+  it("does not become theirs here", async () => {
+    const [holder, thief] = [await person(), await person()];
+    await take(holder, "erebus");
+    expect((await ask(holder, "erebus")).status).toBe(200);
+    forge("erebus", thief);
+    const alarm = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await followEns(db, ethereum.reader);
+    pass(66 * MINUTE);
+    await followEns(db, ethereum.reader);
+    expect(alarm).toHaveBeenCalledWith(expect.stringContaining("without a voucher"));
+    alarm.mockRestore();
+    expect(await holderHere("erebus")).toBe(holder.wallet);
+  });
+});
+
+describe("a wallet that leaves its account", () => {
+  it("takes along the name it has on ENS", async () => {
+    const holder = await holderOf("daphne");
+    await holder.browser.linkWallet(newWallet());
+    pass(66 * MINUTE);
+    await followEns(db, ethereum.reader);
+    // At any time, also when Ethereum does not answer.
+    ethereum.up = false;
+    expect((await leave(holder)).status).toBe(200);
+    ethereum.up = true;
+    expect(await mine(holder)).toEqual(["daphne"]);
+    pass(6 * MINUTE);
+    await followEns(db, ethereum.reader);
+    expect(await mine(holder)).toEqual([]);
+    expect(await holderHere("daphne")).toBe(holder.wallet);
+    const itself = { ...holder, browser: new Browser(ethereum.reader) };
+    await itself.browser.signIn(holder.account);
+    expect(await mine(itself)).toEqual(["daphne"]);
+  });
+
+  it("leaves the name when it took it off ENS, even if our node has not seen that yet", async () => {
+    const holder = await holderOf("clio");
+    await holder.browser.linkWallet(newWallet());
+    pass(66 * MINUTE);
+    await followEns(db, ethereum.reader);
+    ethereum.fallBehind();
+    ethereum.release(holder.wallet);
+    await leave(holder);
+    await followEns(db, ethereum.reader);
+    ethereum.catchUp();
+    pass(6 * MINUTE);
+    await followEns(db, ethereum.reader);
+    expect(await mine(holder)).toEqual(["clio"]);
+    expect((await lookUp("clio")).ens).toBe(false);
+  });
+
+  it("takes along a name that it puts on ENS after that", async () => {
+    const holder = await person();
+    await take(holder, "thalia");
+    const voucher = (await (await ask(holder, "thalia")).json()) as Voucher;
+    await holder.browser.linkWallet(newWallet());
+    await leave(holder);
+    await ethereum.claim(voucher);
+    pass(66 * MINUTE);
+    await followEns(db, ethereum.reader);
+    expect(await mine(holder)).toEqual([]);
+    expect(await holderHere("thalia")).toBe(holder.wallet);
+  });
+
+  it("does not get back a name that was given up here", async () => {
+    const holder = await holderOf("erato");
+    await holder.browser.linkWallet(newWallet());
+    await holder.browser.fetch("DELETE", "/me/names/erato");
+    await leave(holder);
+    pass(6 * MINUTE);
+    await followEns(db, ethereum.reader);
+    expect(await lookUp("erato")).toMatchObject({ holder: null, reason: "on-ens" });
+  });
+});
+
 describe("a name on ENS whose holder sold every god", () => {
   it("is taken over on ENS first, and only then here", async () => {
     const [seller, buyer] = [await holderOf("ares"), await person()];
@@ -291,6 +428,85 @@ describe("a name on ENS whose holder sold every god", () => {
     await followEns(db, ethereum.reader);
     expect(await myNames(buyer)).toMatchObject({ names: [{ name: "eris" }], claiming: [] });
     expect(await mine(seller)).toEqual([]);
+  });
+
+  it("follows Ethereum when the wallet has left the account by then", async () => {
+    const [seller, buyer] = [await holderOf("metis"), await person()];
+    await seller.sellGod();
+    pass(66 * MINUTE);
+    const second = newWallet();
+    await buyer.browser.linkWallet(second);
+    await ethereum.moveGod(nextGod++, second.address);
+    // Two wallets can use a voucher now, and it is the first that does.
+    const voucher = (await (await ask(buyer, "metis")).json()) as Voucher;
+    expect((await ask(buyer, "metis", second.address)).status).toBe(200);
+    expect((await leave(buyer)).status).toBe(200);
+    await ethereum.claim(voucher);
+    await seller.buyGod();
+    await followEns(db, ethereum.reader);
+    expect(await holderHere("metis")).toBe(buyer.wallet);
+    expect(await mine(seller)).toEqual([]);
+    expect(await mine(buyer)).toEqual([]);
+  });
+
+  it("follows Ethereum when the seller has given it up here as well", async () => {
+    const [seller, buyer] = [await holderOf("maia"), await person()];
+    await seller.sellGod();
+    await seller.browser.fetch("DELETE", "/me/names/maia");
+    pass(66 * MINUTE);
+    await putOnEns(buyer, "maia");
+    await followEns(db, ethereum.reader);
+    expect(await mine(buyer)).toEqual(["maia"]);
+  });
+
+  it("does not wait behind vouchers that came to nothing", async () => {
+    const [seller, buyer] = [await holderOf("styx"), await person()];
+    await seller.sellGod();
+    pass(66 * MINUTE);
+    const until = new Date(Date.now() - 10 * MINUTE);
+    const wallet = lower(seller.wallet);
+    for (let i = 0; i < 60; i++)
+      await db.insert(ensVouchers).values({ name: `unused-${i}`, wallet, until, takesOver: false });
+    await putOnEns(buyer, "styx");
+    await followEns(db, ethereum.reader);
+    expect(await mine(buyer)).toEqual(["styx"]);
+    for (let run = 0; run < 3; run++) await followEns(db, ethereum.reader);
+    expect(await db.select().from(ensVouchers)).toHaveLength(1);
+  });
+
+  it("follows Ethereum for a few at a time, because one run can make 50 queries", async () => {
+    const buyers: Person[] = [];
+    for (const name of ["a1", "a2", "a3", "a4"]) {
+      const [seller, buyer] = [await holderOf(name), await person()];
+      await take(buyer, `was-${name}`);
+      await seller.sellGod();
+      buyers.push(buyer);
+    }
+    pass(66 * MINUTE);
+    for (const [i, buyer] of buyers.entries()) await putOnEns(buyer, `a${i + 1}`);
+    const query = vi.spyOn(env.DB, "prepare");
+    await followEns(db, ethereum.reader);
+    // The same run copies the holders of the gods with a few queries more.
+    expect(query.mock.calls.length).toBeLessThanOrEqual(40);
+    query.mockRestore();
+    const followed = async () =>
+      (await Promise.all(buyers.map(mine))).filter(([name]) => !name?.startsWith("was")).length;
+    expect(await followed()).toBe(3);
+    await followEns(db, ethereum.reader);
+    expect(await followed()).toBe(4);
+  });
+
+  it("follows Ethereum even when the copy of the holders does not", async () => {
+    const [seller, buyer] = [await holderOf("tethys"), await person()];
+    await seller.sellGod();
+    pass(66 * MINUTE);
+    await putOnEns(buyer, "tethys");
+    const readNow = vi.spyOn(chainReader, "readNow").mockImplementation(ethereum.reader.readNow);
+    const controller = { cron: "*/10 * * * *", scheduledTime: Date.now(), noRetry() {} };
+    // There is no block to start from in this database.
+    await expect(worker.scheduled(controller, env)).rejects.toThrow();
+    readNow.mockRestore();
+    expect(await mine(buyer)).toEqual(["tethys"]);
   });
 
   it("goes to the one who took it over, even if the seller buys a god in the meantime", async () => {

@@ -1,35 +1,37 @@
 import { contracts } from "@gaiaprotocol/chains";
-import { type Claim, claimVoucher } from "@gaiaprotocol/chains/ens";
-import { and, asc, eq, lt, or, sql } from "drizzle-orm";
+import { type Claim, claimVoucher, fitsOnEns } from "@gaiaprotocol/chains/ens";
+import { and, asc, eq, gt, inArray, isNotNull, lte, ne, or, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import type { Address, Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import type { ChainReader } from "../chain.ts";
-import { ensNames, wallets } from "../db/schema.ts";
+import { ensVouchers, names, wallets } from "../db/schema.ts";
 import { isReserved } from "./rules.ts";
 import {
+  ask,
+  type Asked,
   claimedUntil,
   find,
   handOver,
   type Refusal,
-  walletsBehind,
   walletsOf,
+  walletsWith,
   whatStops,
 } from "./store.ts";
 
 /*
  * A name goes on ENS with a transaction of its holder's own wallet, which the GaiaNames
  * contract lets through when it comes with a voucher from us. From then on only that wallet
- * can change what the name answers. We cannot, so we ask Ethereum before we let anyone else
- * have a name that may be there: a name never means one person here and another on ENS.
+ * can change what the name answers, and we cannot. So that a name never means one person here
+ * and another on ENS, we ask Ethereum before anyone gets it here, and follow what it says.
  */
 
 /** How long a wallet has to send its transaction. */
 const VOUCHER_MS = 60 * 60 * 1000;
 /** Time for a transaction of the last minute to be seen by every node that we may ask. */
 const MARGIN_MS = 5 * 60 * 1000;
-/** Vouchers looked at in one run of the job. Each takes a few queries, and a run can make 50. */
-const PER_RUN = 5;
+/** Names that one wallet can be putting on ENS at once. Nobody else can have them meanwhile. */
+const VOUCHERS = 3;
 
 /** The contract checks this signature. It counts for one name, one wallet and one hour. */
 export const signVoucher = (key: Hex, claim: Claim): Promise<Hex> =>
@@ -47,29 +49,48 @@ export async function allowOnEns(args: {
   /** The wallet that will send the transaction. It needs a god of its own. */
   wallet: Address;
 }): Promise<
-  { kind: "allowed"; deadline: Date } | { kind: "no-god-here" | "not-your-name" } | Refusal
+  | { kind: "allowed"; deadline: Date }
+  | { kind: "no-god-here" | "not-your-name" | "too-long" }
+  | { kind: "too-many"; freeAt: Date }
+  | Refusal
 > {
   const { db, chain, userId, name } = args;
   const wallet = args.wallet.toLowerCase() as Address;
   const mine = await walletsOf(db, userId);
   if (!mine.includes(wallet)) return { kind: "not-your-wallet" };
+  if (!fitsOnEns(name)) return { kind: "too-long" };
   const found = await find(db, name);
   const isMine = found.held !== undefined && mine.includes(found.held.address);
   if (!isMine && isReserved(name)) return { kind: "reserved" };
+  const others = await db
+    .select({ until: ensVouchers.until })
+    .from(ensVouchers)
+    .where(
+      and(
+        eq(ensVouchers.wallet, wallet),
+        ne(ensVouchers.name, name),
+        gt(ensVouchers.until, new Date()),
+      ),
+    )
+    .orderBy(asc(ensVouchers.until));
+  if (others.length >= VOUCHERS && others[0]?.until)
+    return { kind: "too-many", freeAt: others[0].until };
+
+  let asked: Asked;
   try {
-    if ((await chain.countGods([wallet])) === 0) return { kind: "no-god-here" };
-    if (isMine) {
-      const freeAt = claimedUntil(found.ens, mine);
-      if (freeAt) return { kind: "claiming", freeAt };
-      const record = found.ens && (await chain.ensRecords([name]))[0];
-      if (record?.live && record.holder !== wallet)
-        return { kind: "on-ens", holder: record.holder };
-    } else {
-      const refusal = await whatStops({ db, chain, name, mine, found });
-      if (refusal?.kind !== "replace-on-ens") return refusal ?? { kind: "not-your-name" };
-    }
+    asked = await ask({ db, chain, name, found, mine, wallets: [wallet] });
   } catch {
     return { kind: "chain-down" };
+  }
+  if (!asked.godMode) return { kind: "no-god-here" };
+  if (isMine) {
+    const freeAt = claimedUntil(found.vouchers, mine);
+    if (freeAt) return { kind: "claiming", freeAt };
+    const { record } = asked;
+    if (record?.live && record.holder !== wallet) return { kind: "on-ens", holder: record.holder };
+  } else {
+    const refusal = whatStops(found, mine, asked);
+    if (refusal?.kind !== "replace-on-ens") return refusal ?? { kind: "not-your-name" };
   }
 
   const now = Date.now();
@@ -77,64 +98,134 @@ export async function allowOnEns(args: {
   const seenHolder = found.held?.address ?? null;
   // Nothing is written if the name went to someone else since we looked.
   const saved = await db.run(sql`
-INSERT INTO ens_names (name, wallet, voucher_until, takes_over)
+INSERT INTO ens_vouchers (name, wallet, until, takes_over)
 SELECT ${name}, ${wallet}, ${deadline.getTime() + MARGIN_MS}, ${isMine ? 0 : 1}
 WHERE (SELECT user_id FROM wallets WHERE address = ${wallet}) = ${userId}
   AND (SELECT address FROM names WHERE name = ${name}) IS ${seenHolder}
   AND NOT EXISTS (
-    SELECT 1 FROM ens_names
-    WHERE name = ${name} AND voucher_until > ${now}
+    SELECT 1 FROM ens_vouchers
+    WHERE name = ${name} AND until > ${now}
       AND wallet NOT IN (SELECT address FROM wallets WHERE user_id = ${userId})
   )
-ON CONFLICT (name) DO UPDATE SET
-  wallet = excluded.wallet, voucher_until = excluded.voucher_until, takes_over = excluded.takes_over`);
+  AND (
+    SELECT count(*) FROM ens_vouchers WHERE wallet = ${wallet} AND name <> ${name} AND until > ${now}
+  ) < ${VOUCHERS}
+ON CONFLICT (name, wallet) DO UPDATE SET until = excluded.until, takes_over = excluded.takes_over`);
   return saved.meta.changes ? { kind: "allowed", deadline } : { kind: "changed-meanwhile" };
 }
 
 /**
- * Looks at what came of the vouchers. Someone who took a name over on ENS gets it here too,
- * in case their browser did not come back to say so. Names that never got there are forgotten.
+ * For when a wallet leaves its account: has the job look at the names it may have on ENS, and at
+ * those that leave with it. Not at once, so that nodes have caught up with what it did just now,
+ * such as taking a name off ENS to leave it with the account.
+ */
+export const watchAgain = (db: DrizzleD1Database, wallet: Address) => {
+  const soon = Date.now() + MARGIN_MS;
+  return db
+    .update(ensVouchers)
+    .set({ until: sql`max(coalesce(${ensVouchers.until}, 0), ${soon})` })
+    .where(
+      or(
+        eq(ensVouchers.wallet, wallet),
+        inArray(
+          ensVouchers.name,
+          db.select({ name: names.name }).from(names).where(eq(names.address, wallet)),
+        ),
+      ),
+    );
+};
+
+/*
+ * One run may use 10 ms of CPU and make 50 queries, some of which go to copying the holders of
+ * the gods.
+ */
+const NAMES_PER_RUN = 20;
+const HAND_OVERS_PER_RUN = 3;
+
+/**
+ * Looks at what became of the vouchers, and has our names follow. Someone who took a name over
+ * on ENS gets it here too, in case their browser did not come back to say so. And when a wallet
+ * left an account, the name it has on ENS goes with it.
  */
 export async function followEns(db: DrizzleD1Database, chain: ChainReader) {
   const now = new Date();
   const due = await db
-    .select()
-    .from(ensNames)
-    .where(or(eq(ensNames.takesOver, true), lt(ensNames.voucherUntil, now)))
-    .orderBy(asc(ensNames.voucherUntil))
-    .limit(PER_RUN);
+    .select({ name: ensVouchers.name })
+    .from(ensVouchers)
+    .where(isNotNull(ensVouchers.until))
+    .groupBy(ensVouchers.name)
+    .orderBy(sql`max(${ensVouchers.takesOver}) DESC`, sql`min(${ensVouchers.until})`)
+    .limit(NAMES_PER_RUN);
   if (!due.length) return;
-  const records = await chain.ensRecords(due.map((row) => row.name));
-  for (const [i, row] of due.entries()) {
-    const record = records[i];
-    if (record && row.takesOver && (await takenOver(db, row, record.holder))) continue;
-    if (!row.voucherUntil || row.voucherUntil >= now) continue;
-    // Unless they got another voucher since.
-    const same = and(eq(ensNames.name, row.name), eq(ensNames.voucherUntil, row.voucherUntil));
-    await (record
-      ? db.update(ensNames).set({ voucherUntil: null, takesOver: false }).where(same)
-      : db.delete(ensNames).where(same));
-  }
-}
+  const watched = due.map((row) => row.name);
+  const { records } = await chain.readNow({ names: watched });
+  const onEns = records.flatMap((record) => (record ? [record.holder] : []));
+  const isWatched = inArray(names.name, watched);
+  const [held, vouchers, accounts] = await db.batch([
+    db.select().from(names).where(isWatched),
+    db.select().from(ensVouchers).where(inArray(ensVouchers.name, watched)),
+    db
+      .select({ address: wallets.address, userId: wallets.userId })
+      .from(wallets)
+      .where(
+        or(
+          inArray(wallets.address, onEns),
+          inArray(
+            wallets.address,
+            db.select({ address: names.address }).from(names).where(isWatched),
+          ),
+        ),
+      ),
+  ]);
+  const accountOf = new Map(accounts.map((wallet) => [wallet.address, wallet.userId]));
+  const isOnePerson = (one: Address, other: Address) =>
+    one === other || (accountOf.has(one) && accountOf.get(one) === accountOf.get(other));
 
-/** Whether the voucher was used, and the name is theirs here too now. */
-async function takenOver(
-  db: DrizzleD1Database,
-  row: { name: string; wallet: Address },
-  holder: Address,
-): Promise<boolean> {
-  const theirs = await walletsBehind(db, row.wallet);
-  if (!theirs.includes(holder)) return false;
-  const account = await db.select().from(wallets).where(eq(wallets.address, row.wallet)).get();
-  if (!account) return false;
-  const { held } = await find(db, row.name);
-  return handOver({
-    db,
-    userId: account.userId,
-    name: row.name,
-    held,
-    takenOver: true,
-    wanted: undefined,
-    otherwise: row.wallet,
-  });
+  /** Names that are the same person's here and there now, with their wallet on ENS. */
+  const settled: [name: string, holder: Address | null][] = [];
+  let handOvers = 0;
+  for (const [i, name] of watched.entries()) {
+    const holder = records[i]?.holder ?? null;
+    const here = held.find((row) => row.name === name);
+    const ours = vouchers.filter((row) => row.name === name);
+    const used = ours.find((row) => row.wallet === holder);
+    // A name that nobody has here was given up by whoever has it there, unless they just took it over.
+    const differs = holder && (here ? !isOnePerson(here.address, holder) : used?.takesOver);
+    if (differs && !used) {
+      // Not our doing, so it changes nothing here. Whoever has our key can do it.
+      console.error(`${holder} has a name on ENS without a voucher of ours. Is the key safe?`);
+    } else if (differs) {
+      // The name goes to a wallet that left. Whoever has it here can still get it back there first.
+      const isOver = ours.every((row) => !row.until || row.until <= now);
+      if (!used?.takesOver && !isOver) continue;
+      if (handOvers === HAND_OVERS_PER_RUN) continue;
+      handOvers += 1;
+      const done = await handOver({
+        db,
+        name,
+        theirs: walletsWith(holder),
+        held: here,
+        takenOver: true,
+        otherwise: holder,
+        isOnEns: true,
+      });
+      if (!done) continue;
+    }
+    settled.push([name, holder]);
+  }
+
+  const list = JSON.stringify(settled);
+  const isSettled = sql`name IN (SELECT json_extract(value, '$[0]') FROM json_each(${list}))`;
+  await db.batch([
+    // Nothing can come of these any more: nobody has the name on ENS, or another wallet does.
+    db.delete(ensVouchers).where(sql`${isSettled} AND (until IS NULL OR until <= ${now.getTime()})
+      AND wallet IS NOT (
+        SELECT json_extract(value, '$[1]') FROM json_each(${list})
+        WHERE json_extract(value, '$[0]') = ens_vouchers.name
+      )`),
+    db
+      .update(ensVouchers)
+      .set({ until: null, takesOver: false })
+      .where(and(isSettled, lte(ensVouchers.until, now))),
+  ]);
 }

@@ -85,7 +85,9 @@ export const myNameRoutes = (chain: ChainReader) =>
       return c.json(await myNames(db(c), userId));
     });
 
-function refusal(c: AppContext, result: Refusal | { kind: "no-god-here" | "not-your-name" }) {
+type VoucherRefusal = Exclude<Awaited<ReturnType<typeof allowOnEns>>, { kind: "allowed" }>;
+
+function refusal(c: AppContext, result: Refusal | VoucherRefusal) {
   switch (result.kind) {
     case "no-god":
       return c.json({ error: "None of the wallets on your account holds a god" }, 403);
@@ -95,6 +97,16 @@ function refusal(c: AppContext, result: Refusal | { kind: "no-god-here" | "not-y
       return c.json({ error: "This name is reserved" }, 403);
     case "taken":
       return c.json({ error: "Someone else holds this name" }, 409);
+    case "too-long":
+      return c.json({ error: "Many apps cannot find names this long on ENS" }, 400);
+    case "too-many":
+      return c.json(
+        {
+          error: "This wallet can put three other names on ENS already. Try again later.",
+          freeAt: result.freeAt.toISOString(),
+        },
+        409,
+      );
     case "not-your-name":
       return c.json({ error: "This name is not on your account" }, 409);
     case "resting":

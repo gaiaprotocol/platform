@@ -2,6 +2,7 @@ import { lt } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/d1";
 import { numberToHex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
+import { normalize } from "viem/ens";
 import { createApp } from "./app.ts";
 import { chainReader } from "./chain.ts";
 import { givenUpNames, lookCounts, nonces, sessions } from "./db/schema.ts";
@@ -11,10 +12,12 @@ import { followTransfers } from "./gods/owners.ts";
 import { followEns } from "./names/ens.ts";
 
 /*
- * Checking or making a signature needs a table that takes over 20 ms to build. A request may use
- * 10 ms of CPU on the Workers Free plan, while starting up has a second of its own: build it then.
+ * Two things take long the first time: checking or making a signature, and reading a name with
+ * more than plain letters. Both build large tables. A request may use 10 ms of CPU on the
+ * Workers Free plan, while starting up has a second of its own, so do them once now.
  */
 privateKeyToAccount(numberToHex(1, { size: 32 }));
+normalize("신");
 
 const app = createApp(chainReader, (env) => cloudflareImages(env.IMAGES));
 const DAILY = "17 3 * * *";
@@ -35,8 +38,10 @@ export default {
       ]);
     } else {
       // Every ten minutes: copy new holders from the chain, and names that changed hands on ENS.
-      await followTransfers(env.DB, chainReader);
-      await followEns(db, chainReader);
+      const jobs = [followTransfers(env.DB, chainReader), followEns(db, chainReader)];
+      // Neither waits for the other to work. Cloudflare counts the run as failed if one does not.
+      const failed = (await Promise.allSettled(jobs)).filter((job) => job.status === "rejected");
+      if (failed.length) throw new AggregateError(failed.map((job) => job.reason));
     }
   },
 } satisfies ExportedHandler<Env>;

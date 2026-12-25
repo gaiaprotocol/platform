@@ -1,16 +1,16 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "7fb9083b-95aa-4e81-a619-3f8347944b8d",
+  "id": "2a015b27-cd59-4af3-9dc7-e9dcdeba1003",
   "prevId": "1338b6c7-8392-4eda-8d6c-9c983dec71bf",
   "tables": {
-    "ens_names": {
-      "name": "ens_names",
+    "ens_vouchers": {
+      "name": "ens_vouchers",
       "columns": {
         "name": {
           "name": "name",
           "type": "text",
-          "primaryKey": true,
+          "primaryKey": false,
           "notNull": true,
           "autoincrement": false
         },
@@ -21,8 +21,8 @@
           "notNull": true,
           "autoincrement": false
         },
-        "voucher_until": {
-          "name": "voucher_until",
+        "until": {
+          "name": "until",
           "type": "integer",
           "primaryKey": false,
           "notNull": false,
@@ -36,9 +36,20 @@
           "autoincrement": false
         }
       },
-      "indexes": {},
+      "indexes": {
+        "ens_vouchers_wallet": {
+          "name": "ens_vouchers_wallet",
+          "columns": ["wallet"],
+          "isUnique": false
+        }
+      },
       "foreignKeys": {},
-      "compositePrimaryKeys": {},
+      "compositePrimaryKeys": {
+        "ens_vouchers_name_wallet_pk": {
+          "columns": ["name", "wallet"],
+          "name": "ens_vouchers_name_wallet_pk"
+        }
+      },
       "uniqueConstraints": {},
       "checkConstraints": {}
     },

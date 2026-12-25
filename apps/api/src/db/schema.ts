@@ -92,7 +92,7 @@ export const names = sqliteTable("names", {
   address: text().$type<`0x${string}`>().notNull().unique(),
   /** When this holder took the name. */
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-  /** When the name went straight from a holder who had no god left to this one. */
+  /** When the name came to this holder straight from another one, without a rest. */
   takenOverAt: integer("taken_over_at", { mode: "timestamp_ms" }),
 });
 
@@ -105,18 +105,26 @@ export const givenUpNames = sqliteTable("given_up_names", {
 });
 
 /**
- * Names that are on ENS, or could be soon. A name gets there with a voucher from us, so one
- * that is not in this table is not on ENS either, and there is no need to ask Ethereum.
+ * Vouchers we signed, each for one wallet to put one name on ENS. The one that was used stays
+ * for as long as its wallet has the name there. What became of the others is for the job in
+ * names/ens.ts to find out.
  */
-export const ensNames = sqliteTable("ens_names", {
-  name: text().primaryKey(),
-  /** The wallet that got the last voucher. Who has the name on ENS is for Ethereum to say. */
-  wallet: text().$type<`0x${string}`>().notNull(),
-  /** Until when that voucher can be used. Null once it ran out and we saw what came of it. */
-  voucherUntil: integer("voucher_until", { mode: "timestamp_ms" }),
-  /** Whether the name was not theirs yet, so that it becomes theirs here once they have it on ENS. */
-  takesOver: integer("takes_over", { mode: "boolean" }).notNull(),
-});
+export const ensVouchers = sqliteTable(
+  "ens_vouchers",
+  {
+    name: text().notNull(),
+    /** The wallet that can use it, in lowercase. */
+    wallet: text().$type<`0x${string}`>().notNull(),
+    /** Until when something may still come of it. Null once Ethereum told us what did. */
+    until: integer({ mode: "timestamp_ms" }),
+    /** Whether the name was not theirs yet, so that it becomes theirs here once they have it on ENS. */
+    takesOver: integer("takes_over", { mode: "boolean" }).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.name, table.wallet] }),
+    index("ens_vouchers_wallet").on(table.wallet),
+  ],
+);
 
 /** One-time numbers that go into the message a wallet signs. */
 export const nonces = sqliteTable("nonces", {
