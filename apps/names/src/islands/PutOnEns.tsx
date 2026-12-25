@@ -6,7 +6,7 @@ import type { Address } from "../lib/names.ts";
 import { Confirm } from "./Confirm.tsx";
 import { OutOfReach } from "./OutOfReach.tsx";
 import { Progress, waiting } from "./Transactions.tsx";
-import { useTransaction } from "./useEns.ts";
+import { useOnlyOnBase, useTransaction } from "./useEns.ts";
 import { Wallet } from "./Wallet.tsx";
 
 /**
@@ -17,6 +17,7 @@ export function PutOnEns({
   name,
   target,
   wallets,
+  instead,
   onDone,
   onNo,
 }: {
@@ -25,6 +26,8 @@ export function PutOnEns({
   target: Address;
   /** The person's wallets. */
   wallets: EnsWallet[];
+  /** The one whose name there should make way, if it is up to this person. */
+  instead?: Address | undefined;
   /** The name is there now. */
   onDone: () => void;
   onNo: () => void;
@@ -34,10 +37,13 @@ export function PutOnEns({
   const selectId = useId();
   const able = wallets.filter(({ gods }) => gods > 0);
   const sender =
-    able.find(({ address }) => address === chosen) ??
+    able.find(({ address }) => address === (chosen ?? instead)) ??
     able.find(({ address }) => sameAddress(address, target)) ??
     able.find((wallet) => wallet.name === null) ??
     able[0];
+  const leadsElsewhere = sender !== undefined && !sameAddress(sender.address, target);
+  const { isPending } = useOnlyOnBase(target, leadsElsewhere);
+  const isChecking = leadsElsewhere && isPending;
   if (!sender) return <p className="mt-6 text-muted">This takes a wallet with a god in it.</p>;
 
   async function put(from: Address) {
@@ -48,9 +54,10 @@ export function PutOnEns({
     <>
       <Confirm
         question={`Put ${name}.gaia on ENS as ${ensNameOf(name)}?`}
-        yes={step ? waiting[step.at] : "Put it on ENS"}
+        yes={step ? waiting[step.at] : isChecking ? "Checking that wallet…" : "Put it on ENS"}
         no="Not now"
         busy={step !== null}
+        wait={isChecking}
         onYes={() => void put(sender.address)}
         onNo={onNo}
       >
@@ -77,7 +84,7 @@ export function PutOnEns({
           fee. From then on, only that wallet can change the name there. The name answers while that
           wallet holds a god.
         </p>
-        {!sameAddress(sender.address, target) && (
+        {leadsElsewhere && (
           <>
             <p className="mt-2">
               It will lead to <Wallet address={target} />. Everyone can see on Ethereum that the two
@@ -93,7 +100,9 @@ export function PutOnEns({
           </p>
         )}
       </Confirm>
-      <Progress step={step} error={error} />
+      <Progress step={step} error={error}>
+        If others have to sign it too, as with a Safe, that has to be done within an hour.
+      </Progress>
       {dialog}
     </>
   );

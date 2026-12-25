@@ -1,5 +1,5 @@
 import type { ContractCall } from "@gaiaprotocol/wallet";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { transactionPage } from "../lib/links.ts";
 import type { Address } from "../lib/names.ts";
 import { type Step, useTransaction } from "./useEns.ts";
@@ -53,15 +53,41 @@ export function Transactions({
   );
 }
 
+/** After this long, a transaction may be waiting for something that this page cannot see. */
+const SLOW_MS = 2 * 60_000;
+
 /** What there is to say about a transaction besides the button. */
-export function Progress({ step, error }: { step: Step | null; error: string | null }) {
+export function Progress({
+  step,
+  error,
+  children,
+}: {
+  step: Step | null;
+  error: string | null;
+  /** What else to know when it takes long. */
+  children?: ReactNode;
+}) {
+  const hash = step?.at === "ethereum" ? step.hash : null;
+  const [isSlow, setIsSlow] = useState(false);
+  useEffect(() => {
+    setIsSlow(false);
+    if (!hash) return;
+    const timer = setTimeout(() => setIsSlow(true), SLOW_MS);
+    return () => clearTimeout(timer);
+  }, [hash]);
   return (
     <>
-      {step?.at === "ethereum" && (
+      {hash && (
         <p className="mt-4 text-sm text-muted">
-          <a href={transactionPage(step.hash)} className="link">
+          <a href={transactionPage(hash)} className="link">
             See it on Etherscan
           </a>
+        </p>
+      )}
+      {hash && isSlow && (
+        <p role="status" className="mt-2 max-w-prose text-sm text-muted">
+          This takes longer than usual. You can close this page: the transaction counts as soon as
+          Ethereum has it. {children}
         </p>
       )}
       {error && (

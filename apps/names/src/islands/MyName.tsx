@@ -12,6 +12,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.ts";
 import { ensNameOf, type EnsWallet, type MyEns } from "../lib/ens.ts";
 import { longDate, messageOf } from "../lib/format.ts";
+import { namesWithout } from "../lib/leaving.ts";
 import { type Address, type MyName as Name, type MyNames, pathOf } from "../lib/names.ts";
 import { MakesWay } from "./Claim.tsx";
 import { Confirm } from "./Confirm.tsx";
@@ -325,30 +326,6 @@ function Wallets({
   const changed = useNamesChanged();
   const nameOf = (wallet: Address) => names.find((own) => sameAddress(own.address, wallet));
 
-  /** What becomes of names when this wallet leaves the account. */
-  function namesWithout(wallet: Address): string {
-    const pointing = nameOf(wallet);
-    const onEns = ens?.wallets.find(({ address }) => sameAddress(address, wallet))?.name;
-    const isHereToo = names.some((own) => own.name === onEns);
-    const says: string[] = [];
-    if (onEns && isHereToo)
-      says.push(
-        `${onEns}.gaia goes with it, because this wallet has the name on ENS. That can take a quarter of an hour. To keep the name on this account, take it off ENS first.`,
-      );
-    if (pointing && pointing.name !== onEns)
-      says.push(
-        account.wallets.some((other) => !nameOf(other))
-          ? `${pointing.name}.gaia will point to another wallet of yours.`
-          : `${pointing.name}.gaia goes with it, because your other wallets have names already.`,
-      );
-    if (onEns && !isHereToo)
-      says.push(
-        `${ensNameOf(onEns)} stays with it, and can then not be changed from this account.`,
-      );
-    if (!ens) says.push("If it has a name of yours on ENS, that name goes with it.");
-    return says.join(" ");
-  }
-
   async function remove(wallet: Address) {
     setBusy(true);
     setError(null);
@@ -407,7 +384,7 @@ function Wallets({
                   onNo={() => setLeaving(null)}
                 >
                   Gods in it stop counting for you, and it can no longer sign in to this account.{" "}
-                  {namesWithout(wallet)}
+                  {namesWithout(wallet, { wallets: account.wallets, names, ens })}
                 </Confirm>
               )}
             </li>

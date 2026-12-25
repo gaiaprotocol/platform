@@ -14,7 +14,7 @@ import type { Address, MyName } from "../lib/names.ts";
 import { OutOfReach } from "./OutOfReach.tsx";
 import { PutOnEns } from "./PutOnEns.tsx";
 import { type Choice, Transactions } from "./Transactions.tsx";
-import { useShownName } from "./useEns.ts";
+import { useOnlyOnBase, useShownName } from "./useEns.ts";
 import { Wallet } from "./Wallet.tsx";
 
 /** What a name of yours does on ENS, and the ways to change that. */
@@ -77,9 +77,10 @@ function Standing({
   if (!fitsOnEns(name.name))
     return <Says>This name is too long for ENS. Many apps could not find it there.</Says>;
 
-  /** A name that was changed or given up here, but not there. */
+  /** A wallet whose name was changed or given up here, but still answers there. */
   const old = wallets.find(
-    (wallet) => wallet.name !== null && !names.some((own) => own.name === wallet.name),
+    (wallet) =>
+      wallet.name !== null && wallet.gods > 0 && !names.some((own) => own.name === wallet.name),
   );
   return (
     <>
@@ -97,8 +98,8 @@ function Standing({
         ) : old?.name ? (
           <>
             There, <Wallet address={old.address} /> still has{" "}
-            <strong className="font-medium text-fg">{ensNameOf(old.name)}</strong>.
-            {able && " Change it there too, if you like."}
+            <strong className="font-medium text-fg">{ensNameOf(old.name)}</strong>. Change it there
+            too, if you like.
           </>
         ) : (
           <>
@@ -116,6 +117,7 @@ function Standing({
           name={name.name}
           target={name.address}
           wallets={wallets}
+          instead={old?.address}
           onDone={() => setPutting(false)}
           onNo={() => setPutting(false)}
         />
@@ -139,9 +141,10 @@ function Answering({ name, record, full }: { name: MyName; record: EnsRecord; fu
   const upToDate = sameAddress(target, name.address);
   const { data: shown } = useShownName(target, upToDate);
   const isShown = shown === ensNameOf(name.name);
+  const { isPending: isChecking } = useOnlyOnBase(name.address, !upToDate);
 
   const choices: Choice[] = [];
-  if (!upToDate)
+  if (!upToDate && !isChecking)
     choices.push({
       label: `Have it lead to ${shortAddress(name.address)} too`,
       from: holder,

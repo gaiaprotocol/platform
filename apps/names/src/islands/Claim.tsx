@@ -161,7 +161,7 @@ export function Claim({
           <>
             {" "}
             It is still on ENS from before, so it has to change hands there first. That takes a
-            transaction.
+            transaction, and whoever is first gets the name.
           </>
         )}
         {!fitsOnEns(name) && " It is too long for ENS, though."}

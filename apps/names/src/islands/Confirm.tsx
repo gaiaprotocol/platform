@@ -7,6 +7,7 @@ export function Confirm({
   yes,
   no = "Keep it",
   busy,
+  wait = false,
   onYes,
   onNo,
 }: {
@@ -15,6 +16,8 @@ export function Confirm({
   yes: string;
   no?: string;
   busy: boolean;
+  /** Whether it is too early for a yes. */
+  wait?: boolean;
   onYes: () => void;
   onNo: () => void;
 }) {
@@ -23,7 +26,7 @@ export function Confirm({
       <p className="font-medium">{question}</p>
       <div className="mt-1 max-w-prose text-sm leading-relaxed text-muted">{children}</div>
       <div className="mt-4 flex flex-wrap gap-3">
-        <button type="button" className="btn btn-action" disabled={busy} onClick={onYes}>
+        <button type="button" className="btn btn-action" disabled={busy || wait} onClick={onYes}>
           {yes}
         </button>
         <button type="button" className="btn btn-line" disabled={busy} onClick={onNo}>

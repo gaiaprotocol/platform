@@ -10,7 +10,7 @@ export const api = {
   /** Registers a name, or points one you already have to another wallet of yours. */
   register: (name: string, address?: Address) =>
     call<MyNames>(`/me/names/${part(name)}`, send("PUT", address ? { address } : {})),
-  /** What a wallet needs to put a name on ENS. Nobody else can have the name for an hour. */
+  /** What a wallet needs to put a name on ENS within the hour. */
   voucher: (name: string, wallet: Address) =>
     call<Voucher>(`/me/names/${part(name)}/ens`, send("POST", { wallet })),
   giveUp: (name: string) =>

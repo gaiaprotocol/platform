@@ -48,13 +48,24 @@ export function useShownName(wallet: Address, enabled: boolean) {
   });
 }
 
+/** How long someone waits for this. After that the page says that it does not know. */
+const CHECK_MS = 10_000;
+
 /** Whether what people send to a wallet on Ethereum would be out of its reach. */
-export function useOnlyOnBase(wallet: Address) {
+export function useOnlyOnBase(wallet: Address, enabled = true) {
   const config = useConfig();
   return useQuery({
     queryKey: ["only-on-base", wallet],
-    queryFn: () => isOnlyOnBase(config, wallet),
+    queryFn: () =>
+      Promise.race([
+        isOnlyOnBase(config, wallet),
+        new Promise<never>((_, giveUp) => {
+          setTimeout(() => giveUp(new Error("No answer")), CHECK_MS);
+        }),
+      ]),
+    enabled,
     staleTime: Infinity,
+    retry: false,
   });
 }
 
