@@ -23,7 +23,7 @@ export const contracts = {
     name: "Gaia Names",
     description: "ENS resolver of gaiaprotocol.eth",
     chain: mainnet,
-    address: "0x1A4FB87b33888D98991feE84322faD59f260DCb5",
+    address: "0xd4e1e639B078DaE404771543045ADE2cD729a430",
   },
   personaFragments: {
     name: "Persona Fragments",
