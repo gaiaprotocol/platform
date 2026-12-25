@@ -1,7 +1,7 @@
 import { askToSignIn, checkSession, sameAddress, useSession } from "@gaiaprotocol/wallet";
 import { type ReactNode, useState } from "react";
 import { api } from "../lib/api.ts";
-import { ensNameOf } from "../lib/ens.ts";
+import { ensNameOf, fitsOnEns } from "../lib/ens.ts";
 import { longDate, messageOf, timeOfDay } from "../lib/format.ts";
 import { links } from "../lib/links.ts";
 import { type Address, type MyName, type MyNames, type NameRecord, pathOf } from "../lib/names.ts";
@@ -164,6 +164,7 @@ export function Claim({
             transaction.
           </>
         )}
+        {!fitsOnEns(name) && " It is too long for ENS, though."}
       </Answer>
       {takingOver && account && pointsTo ? (
         <TakeOver

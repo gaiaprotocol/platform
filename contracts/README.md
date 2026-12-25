@@ -10,7 +10,7 @@ A `.gaia` name is registered for free in [apps/api](../apps/api/README.md#names)
 
 - A wallet with a god claims the name, with a voucher that the API signed for this name and this wallet. A wallet has one name here.
 - Only that wallet can change where the name points, or take it off again. It says which name it means each time, so its owner sees that before signing.
-- The name answers for as long as that wallet has a god. The contract asks The Gods every time, so a sale counts at once.
+- The name answers for as long as that wallet has a god. The contract asks The Gods every time, so a sale counts at once. It has no event for that: an app that keeps a copy of the names has to follow the gods too.
 - Once it has none, another wallet with a god and a voucher can claim the name.
 
 ### Who can do what
@@ -45,6 +45,7 @@ To undo it, send `answerWith` with the resolver from before, which the contract 
 - **Do not upgrade gaiaprotocol.eth to ENSv2 without a plan.** With another resolver than this contract, every name stops answering, and `answerWith` no longer works. With this contract as the resolver the names stay, but apps that use ethers v5 find neither them nor gaiaprotocol.eth.
 - Renew gaiaprotocol.eth, which is paid for until 3 August 2033. The names end with it.
 - When gaiaprotocol.eth moves to another wallet, move the contract too: `transferOwnership` from the old wallet, then `acceptOwnership` from the new one. Until then the old wallet can still change whose vouchers count.
+- Never call `renounceOwnership`. Nobody could replace the API's key after that.
 
 ### When the API's key gets out
 

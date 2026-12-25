@@ -102,7 +102,7 @@ function refusal(c: AppContext, result: Refusal | VoucherRefusal) {
     case "too-many":
       return c.json(
         {
-          error: "This wallet can put three other names on ENS already. Try again later.",
+          error: "This wallet can put three other names on ENS already. Try again in an hour.",
           freeAt: result.freeAt.toISOString(),
         },
         409,
@@ -120,7 +120,7 @@ function refusal(c: AppContext, result: Refusal | VoucherRefusal) {
     case "claiming":
       return c.json(
         {
-          error: "Someone else may be putting this name on ENS right now. Try again later.",
+          error: "Someone else may be putting this name on ENS right now. Try again in an hour.",
           freeAt: result.freeAt.toISOString(),
         },
         409,

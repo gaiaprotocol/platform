@@ -79,6 +79,11 @@ describe("what a name's page says about getting it", () => {
     expect(text).toContain("It costs nothing.");
   });
 
+  it("free, but too long for ENS", () => {
+    expect(look({ name: "가".repeat(21) })).not.toContain("too long");
+    expect(look({ name: "가".repeat(22) })).toContain("It is too long for ENS, though.");
+  });
+
   it("free, with another name to give up for it", () => {
     const text = look({ mine: { names: [own("mars")] } });
     expect(text).toContain("[Change mars.gaia to ares.gaia]");
