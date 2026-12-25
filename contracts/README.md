@@ -43,6 +43,7 @@ To undo it, send `answerWith` with the resolver from before, which the contract 
 ### Keeping it working
 
 - **Do not upgrade gaiaprotocol.eth to ENSv2 without a plan.** With another resolver than this contract, every name stops answering, and `answerWith` no longer works. With this contract as the resolver the names stay, but apps that use ethers v5 find neither them nor gaiaprotocol.eth.
+- **Change the records of gaiaprotocol.eth itself in the resolver from before.** They are still there, and this contract only passes them on. Its `rootResolver` is the address to write to, as the owner of gaiaprotocol.eth, for example with `setText` on Etherscan. This contract takes no records. If an app offers to switch gaiaprotocol.eth to another resolver because of that, decline: no name answers after that, until the owner sends `answerWith(address)` with the address of this contract again.
 - Renew gaiaprotocol.eth, which is paid for until 3 August 2033. The names end with it.
 - When gaiaprotocol.eth moves to another wallet, move the contract too: `transferOwnership` from the old wallet, then `acceptOwnership` from the new one. Until then the old wallet can still change whose vouchers count.
 - Never call `renounceOwnership`. Nobody could replace the API's key after that.

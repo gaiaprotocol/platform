@@ -197,6 +197,22 @@ describe("Gaia Names on the real ENS", { timeout: 120_000 }, () => {
     expect(result.toLowerCase()).toContain(wallet.address.slice(2).toLowerCase());
   });
 
+  it("leaves the records of gaiaprotocol.eth where they were, for its owner to change", async () => {
+    const setText = (resolver: Address) =>
+      confirmed(
+        chain.client.writeContract({
+          account: owner,
+          address: resolver,
+          abi: parseAbi(["function setText(bytes32 node, string key, string value)"]),
+          functionName: "setText",
+          args: [namehash(ENS_PARENT), "url", "https://gaia.cc"],
+        }),
+      );
+    await expect(setText(names)).rejects.toThrow("reverted");
+    await setText(before);
+    expect(await chain.client.getEnsText({ name: ENS_PARENT, key: "url" })).toBe("https://gaia.cc");
+  });
+
   it("can make way for a next version, which passes on the same records", async () => {
     const next = await deployNames(chain.client, owner);
     expect(next.address).not.toBe(names);
