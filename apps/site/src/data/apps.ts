@@ -12,10 +12,10 @@ export const apps = [
   },
   {
     name: "Gaia Names",
-    description: "Claim a .gaia name and use it in every Gaia app.",
+    description: "Claim a .gaia name, and put it on ENS to use it outside Gaia.",
     icon: ScrollText,
-    url: undefined,
-    status: "Being rebuilt",
+    url: links.names,
+    status: undefined,
   },
   {
     name: "Personas",

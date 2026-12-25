@@ -4,6 +4,7 @@ const contract = contracts.gods.address.toLowerCase();
 
 export const links = {
   gaia: "https://gaiaprotocol.com",
+  names: "https://names.gaia.cc",
   github: "https://github.com/gaiaprotocol/platform",
   x: "https://x.com/gaia_protocol",
   opensea: "https://opensea.io/collection/gaia-protocol-gods",
