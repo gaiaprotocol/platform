@@ -22,7 +22,7 @@ A session says whose wallet it is, but does not keep that wallet connected. So g
 
 1. `const { ready, dialog } = useWallet()`, and put `dialog` somewhere on the page.
 2. `await ready(wallet)` connects this one wallet of the account. It opens the dialog only when the wallet app does not come back by itself, and answers false when the person closes it.
-3. `await transact(config, wallet, call)` tries the call out, has the wallet send it on Ethereum, and waits until it is in a block.
+3. `await transact(config, wallet, call)` tries the call out, has the wallet send it on Ethereum, and waits until it is in a block. Once it is sent, it waits for as long as the page is open, even when the connection is gone for a while.
 4. When that throws, `whyNot(error, reasons)` says why, in words for the person. `reasons` has yours for the contract's own errors.
 
 `apps/names/src/islands/useEns.ts` does all of this.

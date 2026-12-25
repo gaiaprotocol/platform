@@ -12,7 +12,8 @@
     "./styles.css": "./src/styles.css"
   },
   "scripts": {
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
   },
   "dependencies": {
     "@base-org/account": "^2.6.0",
@@ -26,7 +27,8 @@
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "react": "^19.3.1",
-    "typescript": "catalog:astro"
+    "typescript": "catalog:astro",
+    "vitest": "catalog:"
   },
   "peerDependencies": {
     "react": "^19.3.1"

@@ -53,6 +53,42 @@ export async function connectAs(config: Config, connector: Connector, wallet: Ad
 /** Something a contract on Ethereum is asked to do. */
 export type ContractCall = ContractFunctionParameters<Abi, "nonpayable">;
 
+/** For what the person has to agree to in their wallet. */
+async function inWallet<T>(asked: Promise<T>): Promise<T> {
+  try {
+    return await asked;
+  } catch (error) {
+    if (!declined(error)) throw error;
+    throw new Error("The wallet did not send it. Nothing has changed.", { cause: error });
+  }
+}
+
+/** When no node answers, how long until we ask again. */
+const RETRY_MS = 4_000;
+
+/**
+ * Waits until a transaction is in a block, for as long as the page is open. Once it is sent, only
+ * Ethereum can say what became of it, so a connection that is gone for a while changes nothing.
+ */
+async function untilInBlock(config: Config, hash: Hex) {
+  let replaced = false;
+  for (;;) {
+    try {
+      const receipt = await waitForTransactionReceipt(config.getClient({ chainId: mainnet.id }), {
+        hash,
+        timeout: 0,
+        // Wallets can speed a transaction up, which is fine, or cancel it with another one.
+        onReplaced: ({ reason }) => {
+          replaced = reason !== "repriced";
+        },
+      });
+      return { receipt, replaced };
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
+    }
+  }
+}
+
 /**
  * Has a connected wallet send a transaction on Ethereum, and waits until it is in a block.
  * It is tried out first, so that nobody is asked to pay for one that cannot work.
@@ -65,20 +101,11 @@ export async function transact(
   sent?: (hash: Hex) => void,
 ): Promise<TransactionReceipt> {
   const chainId = mainnet.id;
-  if (getConnection(config).chainId !== chainId) await switchChain(config, { chainId });
+  if (getConnection(config).chainId !== chainId) await inWallet(switchChain(config, { chainId }));
   const { request } = await simulateContract(config, { ...call, account: wallet, chainId });
-  const hash = await writeContract(config, request);
+  const hash = await inWallet(writeContract(config, request));
   sent?.(hash);
-  let replaced = false;
-  const receipt = await waitForTransactionReceipt(config.getClient({ chainId }), {
-    hash,
-    // For as long as the page is open.
-    timeout: 0,
-    // Wallets can speed a transaction up, which is fine, or cancel it with another one.
-    onReplaced: ({ reason }) => {
-      replaced = reason !== "repriced";
-    },
-  });
+  const { receipt, replaced } = await untilInBlock(config, hash);
   if (replaced) throw new Error("Your wallet canceled this transaction. Nothing has changed.");
   if (receipt.status === "reverted")
     throw new Error("The transaction failed on Ethereum. Nothing has changed but the fee.");
@@ -87,7 +114,6 @@ export async function transact(
 
 /** Why a transaction did not go through. `reasons` has words for the contract's own errors. */
 export function whyNot(error: unknown, reasons: Record<string, string> = {}): string {
-  if (declined(error)) return "The wallet did not send it. Nothing has changed.";
   if (!(error instanceof BaseError))
     return error instanceof Error ? error.message : "That did not work. Try again.";
   const refusal = error.walk((cause) => cause instanceof ContractFunctionRevertedError);
