@@ -1,7 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-  "id": "2a015b27-cd59-4af3-9dc7-e9dcdeba1003",
+  "id": "f1ef1ac3-00d5-44d8-a094-1614e6166891",
   "prevId": "1338b6c7-8392-4eda-8d6c-9c983dec71bf",
   "tables": {
     "ens_vouchers": {
@@ -25,7 +25,7 @@
           "name": "until",
           "type": "integer",
           "primaryKey": false,
-          "notNull": false,
+          "notNull": true,
           "autoincrement": false
         },
         "takes_over": {
@@ -33,6 +33,13 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": true,
+          "autoincrement": false
+        },
+        "check_at": {
+          "name": "check_at",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": false,
           "autoincrement": false
         }
       },

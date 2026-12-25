@@ -81,13 +81,9 @@ export const namesOf = (db: DrizzleD1Database, theirs: SQL) =>
 
 /** Until when a wallet that is not among these may still put the name on ENS. */
 export function claimedUntil(vouchers: Found["vouchers"], mine: Address[]): Date | undefined {
-  const now = Date.now();
-  const last = Math.max(
-    ...vouchers
-      .filter(({ wallet }) => !mine.includes(wallet))
-      .map(({ until }) => until?.getTime() ?? 0),
-  );
-  return last > now ? new Date(last) : undefined;
+  const others = vouchers.filter(({ wallet }) => !mine.includes(wallet));
+  const last = Math.max(...others.map(({ until }) => until.getTime()));
+  return last > Date.now() ? new Date(last) : undefined;
 }
 
 /** What Ethereum says about a name at the moment that someone wants it. */
@@ -119,47 +115,59 @@ export async function ask(args: {
   return { godMode: ours > 0, kept: theirs > 0, record: records[0] ?? null };
 }
 
+/**
+ * Whether a person was the first to take a name over on ENS that someone left there, so that it
+ * only has to become theirs here.
+ */
+export const wasFirst = ({ vouchers }: Found, mine: Address[], { record }: Asked): boolean =>
+  record !== null &&
+  mine.includes(record.holder) &&
+  vouchers.some((row) => row.takesOver && row.wallet === record.holder);
+
 /** What keeps a person from a name that is not theirs, if anything does. */
 export function whatStops(found: Found, mine: Address[], asked: Asked): Refusal | undefined {
   const { held, givenUp, vouchers } = found;
   const { kept, record } = asked;
-  const isTheirsOnEns = record !== null && mine.includes(record.holder);
-  // They took it over there already. They got the voucher because nobody with a god had it.
-  if (isTheirsOnEns && vouchers.some((row) => row.takesOver && row.wallet === record.holder))
-    return;
+  // They got the voucher because nobody with a god had it.
+  if (wasFirst(found, mine, asked)) return;
   if (kept)
     return held || !givenUp ? { kind: "taken" } : { kind: "resting", freeAt: givenUp.freeAt };
+  // What someone left there goes to whoever is first to take it over there.
+  if (record && !mine.includes(record.holder))
+    return record.live ? { kind: "on-ens", holder: record.holder } : { kind: "replace-on-ens" };
   const freeAt = claimedUntil(vouchers, mine);
   if (freeAt) return { kind: "claiming", freeAt };
-  if (record && !isTheirsOnEns)
-    return record.live ? { kind: "on-ens", holder: record.holder } : { kind: "replace-on-ens" };
 }
 
 /** SQLite refused a change because of a rule of the table, and the whole batch with it. */
 export const brokeRule = (error: unknown): boolean =>
   error instanceof Error && (/constraint failed/i.test(error.message) || brokeRule(error.cause));
 
-/** Lets a name rest for the person with these wallets, and lets go of what rests beyond the last few. */
-export function rest(
-  db: DrizzleD1Database,
-  { name, address }: { name: string; address: Address },
-  theirs: SQL,
-) {
-  const freeAt = new Date(Date.now() + REST_MS);
+/**
+ * Takes a name from the person with these wallets and lets it rest for them, if it is theirs when
+ * this runs. What rests for them beyond the last few becomes free.
+ */
+export function letGo(db: DrizzleD1Database, name: string, theirs: SQL) {
+  const isTheirs = sql`${names.name} = ${name} AND ${names.address} IN (${theirs})`;
   return [
     db
       .insert(givenUpNames)
-      .values({ name, address, freeAt })
-      .onConflictDoUpdate({ target: givenUpNames.name, set: { address, freeAt } }),
+      .select(sql`
+SELECT name, address, ${Date.now() + REST_MS} AS free_at FROM names WHERE ${isTheirs}`)
+      .onConflictDoUpdate({
+        target: givenUpNames.name,
+        set: { address: sql`excluded.address`, freeAt: sql`excluded.free_at` },
+      }),
     db.delete(givenUpNames).where(sql`${givenUpNames.address} IN (${theirs}) AND name NOT IN (
       SELECT name FROM given_up_names WHERE address IN (${theirs})
       ORDER BY free_at DESC LIMIT ${RESTING})`),
+    db.delete(names).where(isTheirs).returning({ name: names.name }),
   ] as const;
 }
 
 /**
- * Makes a name someone's, in place of the one they have. Whether they may have it has to be
- * settled before. Answers false when something changed in the meantime; then nothing happened.
+ * Makes a name someone's, mostly in place of the one they have. Whether they may have it has to
+ * be settled before. Answers false when something changed in the meantime; then nothing happened.
  */
 export async function handOver(args: {
   db: DrizzleD1Database;
@@ -174,12 +182,19 @@ export async function handOver(args: {
   wanted?: Address | undefined;
   /** The wallet it points to when they have no name yet. */
   otherwise: Address;
-  /** Whether they have it on ENS, so that nobody else's voucher stands in the way. */
-  isOnEns?: boolean;
+  /** Whether they keep the names they have, because one of their wallets came with this one. */
+  onTop?: boolean;
+  /** Their wallet that has it on ENS, if one does. */
+  onEnsWith?: Address | undefined;
+  /** Whether they were the first to take it over there. Then the vouchers of others are worthless. */
+  first?: boolean;
 }): Promise<boolean> {
-  const { db, name, theirs, held, takenOver, wanted, isOnEns = false } = args;
+  const { db, name, theirs, held, takenOver, wanted, onEnsWith } = args;
+  const { onTop = false, first = false } = args;
   const current = await namesOf(db, theirs);
-  const replaced = current.find((row) => row.address === wanted) ?? current[0];
+  const replaced = onTop
+    ? undefined
+    : (current.find((row) => row.address === wanted) ?? current[0]);
   const address = wanted ?? replaced?.address ?? args.otherwise;
   const others = current.length - (replaced ? 1 : 0);
   const now = Date.now();
@@ -189,27 +204,35 @@ export async function handOver(args: {
    * Everything happens or nothing does. If the account changed since we looked, such as
    * in another tab, the address below comes out as null, which the table refuses. That
    * is what keeps one person from ending up with two new names. The same goes for a name
-   * that someone else got a voucher for a moment ago.
+   * that someone else got a voucher for a moment ago, or that is on ENS with a wallet that
+   * just left.
    */
+  const isStillRight = and(
+    sql`${address} IN (${theirs})`,
+    sql`(SELECT count(*) FROM names WHERE address IN (${theirs})) = ${others}`,
+    onEnsWith ? sql`${onEnsWith} IN (${theirs})` : undefined,
+    first
+      ? undefined
+      : sql`NOT EXISTS (
+        SELECT 1 FROM ens_vouchers
+        WHERE name = ${name} AND until > ${now} AND wallet NOT IN (${theirs})
+      )`,
+  );
   const insert = db.insert(names).select(sql`
-SELECT ${name} AS name, CASE WHEN
-    ${address} IN (${theirs})
-    AND (SELECT count(*) FROM names WHERE address IN (${theirs})) = ${others}
-    AND (${isOnEns ? 1 : 0} OR NOT EXISTS (
-      SELECT 1 FROM ens_vouchers WHERE name = ${name} AND until > ${now} AND wallet NOT IN (${theirs})
-    ))
-  THEN ${address} END AS address, ${now} AS created_at, ${takenOver ? now : null} AS taken_over_at`);
+SELECT ${name} AS name, CASE WHEN ${isStillRight} THEN ${address} END AS address,
+  ${now} AS created_at, ${takenOver ? now : null} AS taken_over_at`);
   try {
     await db.batch([
       db.delete(givenUpNames).where(eq(givenUpNames.name, name)),
       ...(held ? [deleteRow(held)] : []),
-      ...(replaced ? [deleteRow(replaced)] : []),
       // It is the same name when another tab was faster.
-      ...(replaced && replaced.name !== name ? rest(db, replaced, theirs) : []),
+      ...(replaced?.name === name ? [deleteRow(replaced)] : []),
+      ...(replaced && replaced.name !== name ? letGo(db, replaced.name, theirs) : []),
       insert,
       // Those of others can no longer be used, and the name is not on ENS with their wallets.
-      db.delete(ensVouchers).where(sql`name = ${name} AND wallet NOT IN (${theirs})
-        AND (until IS NULL OR until <= ${now})`),
+      db
+        .delete(ensVouchers)
+        .where(sql`name = ${name} AND wallet NOT IN (${theirs}) AND until <= ${now}`),
       db
         .update(ensVouchers)
         .set({ takesOver: false })

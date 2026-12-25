@@ -14,13 +14,14 @@ import {
   find,
   type Found,
   handOver,
+  letGo,
   namesOf,
   type Refusal,
-  rest,
   RESTING,
   walletsBehind,
   walletsOf,
   walletsOn,
+  wasFirst,
   whatStops,
 } from "./store.ts";
 
@@ -32,8 +33,8 @@ export interface NameRecord {
   /** Whether someone in God Mode can take the name now. */
   available: boolean;
   /**
-   * Why they cannot. "claiming": someone may be putting it on ENS right now. "on-ens": its last
-   * holder gave it up here, but still has it on ENS, and a god.
+   * Why they cannot. "claiming": someone may be putting it on ENS right now. "on-ens": someone
+   * with a god has it there. That is mostly its last holder, who gave it up only here.
    */
   reason: "taken" | "resting" | "reserved" | "claiming" | "on-ens" | null;
   /** When a resting name becomes free, or when to look again at one that is being claimed. */
@@ -120,19 +121,14 @@ async function freeUnlessOnEns(
 ): Promise<Pick<NameRecord, "available" | "reason" | "freeAt">> {
   const free = { available: true, reason: null, freeAt: null };
   if (!vouchers.length) return free;
+  // If Ethereum does not answer, this is what we know. Whoever wants the name will hear the rest.
+  const { records } = await chain.readNow({ names: [name] }).catch(() => ({ records: [] }));
+  const record = records[0];
+  if (record?.live) return { available: false, reason: "on-ens", freeAt: null };
   const until = claimedUntil(vouchers, []);
-  const now = until
-    ? { available: false, reason: "claiming" as const, freeAt: until.toISOString() }
-    : free;
-  // Whoever takes it over there has it here too in a moment.
-  if (until && vouchers.some((row) => row.takesOver)) return now;
-  try {
-    const [record] = (await chain.readNow({ names: [name] })).records;
-    return record?.live ? { available: false, reason: "on-ens", freeAt: null } : now;
-  } catch {
-    // Whoever takes the name will hear it then. This is only what we know now.
-    return now;
-  }
+  // What someone left there is for anyone to take over, whoever else may be doing that.
+  if (record || !until) return free;
+  return { available: false, reason: "claiming", freeAt: until.toISOString() };
 }
 
 const holdsGod = async (db: DrizzleD1Database, addresses: Address[]) =>
@@ -234,8 +230,17 @@ export async function takeName(args: {
 
   const before = held ?? givenUp;
   const takenOver = before !== undefined && !mine.includes(before.address);
-  const theirs = walletsOn(userId);
-  const done = await handOver({ db, name, theirs, held, takenOver, wanted, otherwise });
+  const done = await handOver({
+    db,
+    name,
+    theirs: walletsOn(userId),
+    held,
+    takenOver,
+    wanted,
+    otherwise,
+    onEnsWith: asked.record?.holder,
+    first: wasFirst(found, mine, asked),
+  });
   return done ? { kind: "saved" } : { kind: "changed-meanwhile" };
 }
 
@@ -263,14 +268,8 @@ async function pointName(
   }
 }
 
-/** Lets go of a name. Answers false when it is not on this account. */
+/** Gives a name up. Answers false when it is not on this account. */
 export async function dropName(db: DrizzleD1Database, userId: string, name: string) {
-  const theirs = walletsOn(userId);
-  const row = (await namesOf(db, theirs)).find((mine) => mine.name === name);
-  if (!row) return false;
-  await db.batch([
-    db.delete(names).where(and(eq(names.name, name), eq(names.address, row.address))),
-    ...rest(db, row, theirs),
-  ]);
-  return true;
+  const [, , gone] = await db.batch(letGo(db, name, walletsOn(userId)));
+  return gone.length > 0;
 }

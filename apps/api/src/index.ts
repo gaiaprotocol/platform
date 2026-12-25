@@ -20,28 +20,37 @@ await signVoucher(numberToHex(1, { size: 32 }), { label: "", holder: zeroAddress
 normalize("신");
 
 const app = createApp(chainReader, (env) => cloudflareImages(env.IMAGES));
+
+/** The times in wrangler.jsonc. Each run has 10 ms of CPU, so every job has a time of its own. */
+const HOLDERS = "*/10 * * * *";
+const NAMES = "5,15,25,35,45,55 * * * *";
 const DAILY = "17 3 * * *";
 
 export default {
   fetch: app.fetch,
   async scheduled(controller, env) {
     const db = drizzle(env.DB);
-    if (controller.cron === DAILY) {
-      // Drop what has expired: sessions, nonces, the rest of given-up names, and look counts
-      // of earlier months.
-      const now = new Date();
-      await db.batch([
-        db.delete(sessions).where(lt(sessions.expiresAt, now)),
-        db.delete(nonces).where(lt(nonces.expiresAt, now)),
-        db.delete(givenUpNames).where(lt(givenUpNames.freeAt, now)),
-        db.delete(lookCounts).where(lt(lookCounts.period, now.toISOString().slice(0, 7))),
-      ]);
-    } else {
-      // Every ten minutes: copy new holders from the chain, and names that changed hands on ENS.
-      const jobs = [followTransfers(env.DB, chainReader), followEns(db, chainReader)];
-      // Neither waits for the other to work. Cloudflare counts the run as failed if one does not.
-      const failed = (await Promise.allSettled(jobs)).filter((job) => job.status === "rejected");
-      if (failed.length) throw new AggregateError(failed.map((job) => job.reason));
+    switch (controller.cron) {
+      case HOLDERS:
+        await followTransfers(env.DB, chainReader);
+        break;
+      case NAMES:
+        await followEns(db, chainReader);
+        break;
+      case DAILY: {
+        // Drop what has expired: sessions, nonces, the rest of given-up names, and look counts
+        // of earlier months.
+        const now = new Date();
+        await db.batch([
+          db.delete(sessions).where(lt(sessions.expiresAt, now)),
+          db.delete(nonces).where(lt(nonces.expiresAt, now)),
+          db.delete(givenUpNames).where(lt(givenUpNames.freeAt, now)),
+          db.delete(lookCounts).where(lt(lookCounts.period, now.toISOString().slice(0, 7))),
+        ]);
+        break;
+      }
+      default:
+        throw new Error(`No job runs at ${controller.cron}`);
     }
   },
 } satisfies ExportedHandler<Env>;

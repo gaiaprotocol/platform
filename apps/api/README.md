@@ -80,14 +80,16 @@ A wallet can have vouchers for three names at a time. Names of more than 63 byte
 A name should never mean one person here and another on ENS. So before anyone gets a name, the API asks Ethereum:
 
 - **Someone with a god has it there.** Then nobody else can have it here either, even after its holder gave it up here.
-- **Someone may be putting it there.** While a voucher can still be used, only the person who got it can have the name. `ens_vouchers` has a row for every name and wallet with a voucher.
-- **Someone without a god left it there.** Then it has to be taken over on ENS first, with a voucher and a transaction. After that it is theirs here too.
+- **Someone without a god left it there.** Then it has to be taken over on ENS first, with a voucher and a transaction. Any wallet with a god can get a voucher, and the name goes to whoever is first to use one, there and then here. We keep it for nobody in the meantime. Otherwise someone could keep it from everyone by asking for vouchers and never using them.
+- **Nobody has it there, but someone may be putting it there.** While a voucher can still be used, only the person who got it can have the name. `ens_vouchers` has a row for every name and wallet with a voucher.
 
 Names also change hands on ENS without anyone telling us. A job that runs every ten minutes looks at what became of the vouchers, and our names follow:
 
 - **Someone took a name over**, but their browser did not come back to say so. The name is theirs here now.
-- **A wallet left its account** and has the name on ENS. The name goes with the wallet, five to fifteen minutes later. Whoever wants to keep the name on the account takes it off ENS before.
+- **A wallet left its account** and has the name on ENS. The name goes with the wallet, usually five to fifteen minutes later. Whoever wants to keep the name on the account takes it off ENS before. If the wallet is on another account by then, the name comes on top of the one there. It takes the place of that one only when every wallet there has a name.
 - **A name is on ENS without a voucher from us.** Nothing changes here, but the job logs an error, because someone else must have the key that signs.
+
+The job has a time of its own in `wrangler.jsonc`, because a run on the Workers Free plan may use 10 ms of CPU and make 50 queries. For the same reason it looks at five names at a time, those that have waited longest first.
 
 Answers from Ethereum that are more than three minutes old do not count (`src/chain.ts`): the public nodes that we ask fall behind at times. `test/random-names.ts` plays people who do all of this in any order and at once.
 

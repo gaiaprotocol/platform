@@ -23,6 +23,7 @@
     { "name": "AUTH_LIMIT", "namespace_id": "1", "simple": { "limit": 30, "period": 60 } },
     { "name": "SAVE_LIMIT", "namespace_id": "2", "simple": { "limit": 10, "period": 60 } },
   ],
-  "triggers": { "crons": ["*/10 * * * *", "17 3 * * *"] },
+  // What each of them does is in src/index.ts.
+  "triggers": { "crons": ["*/10 * * * *", "5,15,25,35,45,55 * * * *", "17 3 * * *"] },
   "observability": { "enabled": true },
 }

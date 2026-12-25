@@ -115,10 +115,12 @@ export const ensVouchers = sqliteTable(
     name: text().notNull(),
     /** The wallet that can use it, in lowercase. */
     wallet: text().$type<`0x${string}`>().notNull(),
-    /** Until when something may still come of it. Null once Ethereum told us what did. */
-    until: integer({ mode: "timestamp_ms" }),
+    /** Until when it can be used, and some minutes more for every node to have heard that it was. */
+    until: integer({ mode: "timestamp_ms" }).notNull(),
     /** Whether the name was not theirs yet, so that it becomes theirs here once they have it on ENS. */
     takesOver: integer("takes_over", { mode: "boolean" }).notNull(),
+    /** When the job asks Ethereum about it next. Null once nothing more can come of it. */
+    checkAt: integer("check_at", { mode: "timestamp_ms" }),
   },
   (table) => [
     primaryKey({ columns: [table.name, table.wallet] }),

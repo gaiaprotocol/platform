@@ -283,7 +283,7 @@ export async function play(seed: number, steps: number, atOnce: number): Promise
       broken.push(`${name} is ${Number(here.address)}'s here and ${Number(holder)}'s on ENS`);
     if (here) count("ends with one person here and on ENS");
   }
-  if (left.some((row) => row.until !== null || row.takesOver))
+  if (left.some((row) => row.checkAt !== null || row.takesOver))
     broken.push("Some vouchers were never settled");
   return { log, broken, counts };
 }

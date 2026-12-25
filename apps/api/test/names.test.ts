@@ -279,6 +279,7 @@ describe("one name per person", () => {
     expect((await giveUp(other.browser, "pan")).status).toBe(404);
     expect((await giveUp(new Browser(chain), "pan")).status).toBe(401);
     expect(await mine(holder.browser)).toHaveLength(1);
+    expect(await db.select().from(givenUpNames).where(eq(givenUpNames.name, "pan"))).toEqual([]);
   });
 
   it("holds even when several tabs take names for several wallets at once", async () => {

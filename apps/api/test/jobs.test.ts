@@ -1,0 +1,21 @@
+import { env } from "cloudflare:test";
+import { drizzle } from "drizzle-orm/d1";
+import { expect, it, vi } from "vitest";
+import { chainReader } from "../src/chain.ts";
+import { jobs } from "../src/db/schema.ts";
+import { OWNERS_JOB } from "../src/gods/owners.ts";
+import worker from "../src/index.ts";
+import config from "../wrangler.jsonc?raw";
+
+const run = (cron: string) =>
+  worker.scheduled({ cron, scheduledTime: Date.now(), noRetry() {} }, env);
+
+it("has a job for every time in wrangler.jsonc, and for no other", async () => {
+  const crons = JSON.parse(/"crons":\s*(\[[^\]]*\])/.exec(config)?.[1] ?? "[]") as string[];
+  expect(crons).toHaveLength(3);
+  await drizzle(env.DB).insert(jobs).values({ name: OWNERS_JOB, block: 5, finishedAt: new Date() });
+  const safeBlock = vi.spyOn(chainReader, "safeBlock").mockResolvedValue(5n);
+  for (const cron of crons) await run(cron);
+  expect(safeBlock).toHaveBeenCalledOnce();
+  await expect(run("0 0 1 1 *")).rejects.toThrow("No job");
+});
