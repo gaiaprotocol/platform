@@ -6,9 +6,7 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
-  // names.gaia.cc still shows the closed notice (apps/closed). This moves there once
-  // the new site has been tried out.
-  "routes": [{ "pattern": "names-next.gaia.cc", "custom_domain": true }],
+  "routes": [{ "pattern": "names.gaia.cc", "custom_domain": true }],
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

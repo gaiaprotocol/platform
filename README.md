@@ -8,7 +8,7 @@ The monorepo behind [Gaia Protocol](https://gaiaprotocol.com): its apps, shared 
 | --------------------- | ----------------------------------------------------------------------- |
 | `apps/site`           | [gaiaprotocol.com](https://gaiaprotocol.com), a static Astro site       |
 | `apps/gods`           | gods.gaia.cc: gallery, god pages and the marketplace viewer of The Gods |
-| `apps/names`          | The next names.gaia.cc: `.gaia` names for everyone in God Mode          |
+| `apps/names`          | names.gaia.cc: `.gaia` names for everyone in God Mode                   |
 | `apps/api`            | api.gaia.cc on Cloudflare Workers, D1 and Hono                          |
 | `apps/closed`         | Notice on the addresses of apps we are rebuilding                       |
 | `contracts`           | Smart contracts: the ENS resolver behind `.gaia` names                  |

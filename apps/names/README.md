@@ -12,8 +12,6 @@ On ENS, `athena.gaia` is `athena.gaiaprotocol.eth`. A name gets there with a tra
 
 Some things are not obvious to the person who presses the button, so the site says them first: that only the wallet that puts a name on ENS can change it there, that a name goes with this wallet when it leaves the account, that a name someone left there goes to whoever is first to take it over, that everyone can see which wallets belong together, and that a wallet that is a contract only on Base cannot reach what people send it on Ethereum.
 
-`wrangler.jsonc` puts the site on names-next.gaia.cc, to try it out. names.gaia.cc still shows the notice in `apps/closed`.
-
 ## How it is built
 
 Astro builds static pages; React islands do the interactive parts. A small Worker (`worker/index.ts`) serves every `/{name}.gaia` from one static page, with the name, its title, its description and its data filled in. It reads them from `gaia-api` through a service binding. An address with capitals leads to the name as we keep it, and text that cannot be a name gets the 404 page.
