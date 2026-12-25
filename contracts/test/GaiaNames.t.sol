@@ -8,9 +8,7 @@ import {IAddressResolver, IAddrResolver} from "../src/IResolvers.sol";
 import {RootResolver, Setup} from "./Setup.sol";
 
 contract GaiaNamesTest is Setup {
-    uint256 private constant ETHEREUM = 60;
-    uint256 private constant ANY_EVM_CHAIN = 0x80000000;
-    uint256 private constant BASE = 0x80000000 + 8453;
+    uint256 private constant BASE = ANY_EVM_CHAIN + 8453;
 
     address private athena;
     address private ares;
@@ -28,6 +26,26 @@ contract GaiaNamesTest is Setup {
         vm.prank(from);
         gods.transferFrom(from, to, god);
         assertEq(gods.balanceOf(from), 0);
+    }
+
+    /// @dev Both events of ENSIP-9 for Ethereum, in the order of ENS's own resolver, and then the
+    /// one for all other EVM chains.
+    function expectAnnounced(string memory label, address target, bytes memory onOtherChains)
+        private
+    {
+        bytes32 node = nodeOf(label);
+        vm.expectEmit(address(names));
+        emit IAddressResolver.AddressChanged(
+            node, ETHEREUM, target == address(0) ? bytes("") : abi.encodePacked(target)
+        );
+        vm.expectEmit(address(names));
+        emit IAddrResolver.AddrChanged(node, target);
+        vm.expectEmit(address(names));
+        emit IAddressResolver.AddressChanged(node, ANY_EVM_CHAIN, onOtherChains);
+    }
+
+    function expectAnnounced(string memory label, address target) private {
+        expectAnnounced(label, target, target == address(0) ? bytes("") : abi.encodePacked(target));
     }
 
     // Claiming
@@ -224,6 +242,32 @@ contract GaiaNamesTest is Setup {
         assertEq(answer("athena"), ares);
     }
 
+    function test_EveryChangeIsAnnounced() public {
+        expectAnnounced("athena", athena);
+        claimAs(athena, "athena");
+
+        expectAnnounced("athena", elsewhere);
+        vm.prank(athena);
+        names.point("athena", elsewhere);
+
+        // Another name in its place.
+        expectAnnounced("athena", address(0));
+        expectAnnounced("minerva", athena);
+        claimAs(athena, "minerva");
+
+        // Someone takes it over, and leaves a name of their own.
+        claimAs(ares, "ares");
+        sellGod(athena, 0, mortal);
+        expectAnnounced("minerva", address(0));
+        expectAnnounced("ares", address(0));
+        expectAnnounced("minerva", ares);
+        claimAs(ares, "minerva");
+
+        expectAnnounced("minerva", address(0));
+        vm.prank(ares);
+        names.release("minerva");
+    }
+
     // Selling every god
 
     function test_NameAnswersNothingOnceEveryGodIsSold() public {
@@ -284,6 +328,7 @@ contract GaiaNamesTest is Setup {
 
     function test_ContractsAnswerForEthereumOnly() public {
         address safe = address(new RootResolver(gaia));
+        expectAnnounced("athena", safe, "");
         claimAs(athena, "athena", safe);
         assertEq(answer("athena"), safe);
         assertEq(answerOn("athena", ETHEREUM), abi.encodePacked(safe));
@@ -413,6 +458,19 @@ contract GaiaNamesTest is Setup {
         vm.expectRevert(abi.encodeWithSelector(Ownable.OwnableUnauthorizedAccount.selector, athena));
         vm.prank(athena);
         names.setSigner(athena);
+    }
+
+    function test_TheContractAlwaysHasAnOwner() public {
+        vm.startPrank(gaia);
+        vm.expectRevert(GaiaNames.OwnerNeeded.selector);
+        names.renounceOwnership();
+        // Nor does a mistyped address lose it: the new owner has to accept.
+        names.transferOwnership(ares);
+        assertEq(names.owner(), gaia);
+        vm.stopPrank();
+        vm.prank(ares);
+        names.acceptOwnership();
+        assertEq(names.owner(), ares);
     }
 
     // Any label

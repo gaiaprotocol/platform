@@ -48,6 +48,8 @@ abstract contract Setup is Test {
     );
     bytes32 internal constant CLAIM =
         keccak256("Claim(string label,address holder,uint256 deadline)");
+    uint256 internal constant ETHEREUM = 60;
+    uint256 internal constant ANY_EVM_CHAIN = 0x80000000;
 
     Gods internal gods;
     GaiaNames internal names;
@@ -111,20 +113,26 @@ abstract contract Setup is Test {
         return names.resolve(wire, record);
     }
 
-    function answer(string memory label) internal view returns (address) {
-        return abi.decode(
-            ask(label, abi.encodeWithSelector(IAddrResolver.addr.selector, nodeOf(label))),
-            (address)
+    // Those who ask the contract itself hear the same.
+
+    function answer(string memory label) internal view returns (address target) {
+        bytes32 node = nodeOf(label);
+        target = abi.decode(
+            ask(label, abi.encodeWithSelector(IAddrResolver.addr.selector, node)), (address)
         );
+        assertEq(names.addr(node), target, "asked directly");
     }
 
-    function answerOn(string memory label, uint256 coinType) internal view returns (bytes memory) {
-        return abi.decode(
-            ask(
-                label,
-                abi.encodeWithSelector(IAddressResolver.addr.selector, nodeOf(label), coinType)
-            ),
+    function answerOn(string memory label, uint256 coinType)
+        internal
+        view
+        returns (bytes memory target)
+    {
+        bytes32 node = nodeOf(label);
+        target = abi.decode(
+            ask(label, abi.encodeWithSelector(IAddressResolver.addr.selector, node, coinType)),
             (bytes)
         );
+        assertEq(names.addr(node, coinType), target, "asked directly");
     }
 }

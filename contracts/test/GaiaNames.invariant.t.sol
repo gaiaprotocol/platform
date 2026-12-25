@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.39;
 
+import {Vm} from "forge-std/Vm.sol";
 import {GaiaNames} from "../src/GaiaNames.sol";
+import {IAddressResolver, IAddrResolver} from "../src/IResolvers.sol";
 import {Setup} from "./Setup.sol";
 
 /// @dev Four wallets that trade three gods, and an API whose key was stolen: it signs a voucher
 /// for any name and any wallet. Next to the contract it keeps a plain model of what should be
-/// recorded.
+/// recorded, and what someone would know who only listens to the contract's events.
 contract World is Setup {
     string[] public labels =
         ["athena", "ares", unicode"아테나", "a-name-too-long-for-one-storage-slot"];
@@ -15,6 +17,9 @@ contract World is Setup {
     mapping(string label => address) public holderOf;
     mapping(string label => address) public targetOf;
     mapping(address wallet => string) public labelOf;
+
+    mapping(bytes32 node => address) public heard;
+    mapping(bytes32 node => mapping(uint256 coinType => bytes)) public heardOn;
 
     uint256 public claims;
     uint256 public takeovers;
@@ -44,6 +49,26 @@ contract World is Setup {
         }
     }
 
+    modifier listens() {
+        vm.recordLogs();
+        _;
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        for (uint256 i; i < logs.length; i++) {
+            Vm.Log memory log = logs[i];
+            if (log.topics[0] == IAddrResolver.AddrChanged.selector) {
+                heard[log.topics[1]] = abi.decode(log.data, (address));
+            } else if (log.topics[0] == IAddressResolver.AddressChanged.selector) {
+                (uint256 coinType, bytes memory target) = abi.decode(log.data, (uint256, bytes));
+                heardOn[log.topics[1]][coinType] = target;
+            }
+        }
+    }
+
+    /// @dev One of the wallets, or a contract.
+    function place(uint256 where) private view returns (address) {
+        return where % 5 == 4 ? address(gods) : wallets[where % 5];
+    }
+
     function expected(uint256 i) public view returns (address) {
         address holder = holderOf[labels[i]];
         return hasGod(holder) ? targetOf[labels[i]] : address(0);
@@ -61,6 +86,10 @@ contract World is Setup {
         return answer(labels[i]);
     }
 
+    function answeredOn(uint256 i, uint256 coinType) external view returns (bytes memory) {
+        return answerOn(labels[i], coinType);
+    }
+
     function forget(address wallet) private {
         string memory label = labelOf[wallet];
         delete holderOf[label];
@@ -71,10 +100,11 @@ contract World is Setup {
     function claim(uint256 who, uint256 which, uint256 where)
         external
         leavesOthersAlone(wallets[who % 4])
+        listens
     {
         address wallet = wallets[who % 4];
         string memory label = labels[which % 4];
-        address target = wallets[where % 4];
+        address target = place(where);
         address holder = holderOf[label];
         uint256 deadline = block.timestamp;
         bytes memory voucher = voucherBy(apiKey, label, wallet, deadline);
@@ -105,16 +135,22 @@ contract World is Setup {
     function point(uint256 who, uint256 which, uint256 where)
         external
         leavesOthersAlone(wallets[who % 4])
+        listens
     {
         address wallet = wallets[who % 4];
         string memory label = labels[which % 4];
+        address target = place(where);
         if (holderOf[label] != wallet) vm.expectRevert(GaiaNames.NotYourName.selector);
-        else targetOf[label] = wallets[where % 4];
+        else targetOf[label] = target;
         vm.prank(wallet);
-        names.point(label, wallets[where % 4]);
+        names.point(label, target);
     }
 
-    function release(uint256 who, uint256 which) external leavesOthersAlone(wallets[who % 4]) {
+    function release(uint256 who, uint256 which)
+        external
+        leavesOthersAlone(wallets[who % 4])
+        listens
+    {
         address wallet = wallets[who % 4];
         string memory label = labels[which % 4];
         if (holderOf[label] != wallet) vm.expectRevert(GaiaNames.NotYourName.selector);
@@ -149,6 +185,25 @@ contract GaiaNamesInvariants is Setup {
             assertEq(world.answered(i), world.expected(i), "answer");
             address wallet = world.wallets(i);
             assertEq(world.recorded(wallet), world.labelOf(wallet), "label");
+        }
+    }
+
+    /// @dev Except for names whose holder has no god: a sale is no event of this contract.
+    function invariant_ListenersKnowTheAnswers() public view {
+        for (uint256 i; i < 4; i++) {
+            string memory label = world.labels(i);
+            address holder = world.holderOf(label);
+            if (holder != address(0) && !world.hasGod(holder)) continue;
+            bytes32 node = nodeOf(label);
+            assertEq(world.heard(node), world.answered(i), "heard");
+            uint256[2] memory coinTypes = [ETHEREUM, ANY_EVM_CHAIN];
+            for (uint256 j; j < coinTypes.length; j++) {
+                assertEq(
+                    world.heardOn(node, coinTypes[j]),
+                    world.answeredOn(i, coinTypes[j]),
+                    "heard for a coin type"
+                );
+            }
         }
     }
 

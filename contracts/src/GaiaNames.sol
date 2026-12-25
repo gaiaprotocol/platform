@@ -45,6 +45,9 @@ contract GaiaNames is
     /// @dev Coin type of Ethereum itself (ENSIP-9).
     uint256 private constant ETHEREUM = 60;
 
+    /// @dev Coin type of any EVM chain (ENSIP-19).
+    uint256 private constant ANY_EVM_CHAIN = 0x80000000;
+
     /// @notice The Gods.
     IERC721 public immutable gods;
 
@@ -71,6 +74,7 @@ contract GaiaNames is
     error NameHeld(address holder);
     error NotYourName();
     error NoTarget();
+    error OwnerNeeded();
     error UnsupportedResolverProfile(bytes4 selector);
 
     constructor(
@@ -140,6 +144,11 @@ contract GaiaNames is
         _setSigner(signer_);
     }
 
+    /// @notice Refuses. Without an owner, nobody could replace the API's key.
+    function renounceOwnership() public pure override {
+        revert OwnerNeeded();
+    }
+
     // For apps
 
     /// @notice What is recorded for a name, and whether it answers now.
@@ -169,7 +178,7 @@ contract GaiaNames is
         if (node == rootNode) return Address.functionStaticCall(rootResolver, data);
         if (selector == IAddrResolver.addr.selector) return abi.encode(_targetOf(node));
         if (selector == IAddressResolver.addr.selector) {
-            return abi.encode(_addressOn(node, uint256(bytes32(data[36:68]))));
+            return abi.encode(_addressOn(_targetOf(node), uint256(bytes32(data[36:68]))));
         }
         // text(bytes32,string) and contenthash(bytes32): no name here has these.
         if (selector == 0x59d1d43c || selector == 0xbc1c58d1) return abi.encode("");
@@ -185,7 +194,7 @@ contract GaiaNames is
     /// @inheritdoc IAddressResolver
     function addr(bytes32 node, uint256 coinType) external view returns (bytes memory) {
         if (node == rootNode) return IAddressResolver(rootResolver).addr(node, coinType);
-        return _addressOn(node, coinType);
+        return _addressOn(_targetOf(node), coinType);
     }
 
     /// @inheritdoc IERC165
@@ -204,7 +213,7 @@ contract GaiaNames is
     function _point(bytes32 node, address target) private {
         if (target == address(0)) revert NoTarget();
         _records[node].target = target == msg.sender ? address(0) : target;
-        emit AddrChanged(node, target);
+        _announce(node, target);
     }
 
     /// @dev Does nothing when the wallet has no name.
@@ -215,7 +224,15 @@ contract GaiaNames is
         delete _labels[holder];
         delete _records[node];
         emit Released(node, holder, label);
-        emit AddrChanged(node, address(0));
+        _announce(node, address(0));
+    }
+
+    /// @dev Tells those who keep a copy of ENS where a name points now. They may listen for either
+    /// of the first two, so ENSIP-9 asks for both. The last one is for all other EVM chains.
+    function _announce(bytes32 node, address target) private {
+        emit AddressChanged(node, ETHEREUM, _addressOn(target, ETHEREUM));
+        emit AddrChanged(node, target);
+        emit AddressChanged(node, ANY_EVM_CHAIN, _addressOn(target, ANY_EVM_CHAIN));
     }
 
     /// @dev Refuses names that the caller does not have.
@@ -242,10 +259,9 @@ contract GaiaNames is
 
     /// @dev Someone with the key of a wallet has the same address on every EVM chain. A contract
     /// may not be theirs elsewhere, so a name that points to one answers for Ethereum only. A
-    /// contract that is only on another chain cannot be told from a wallet here; the site warns
-    /// those who are about to point a name to one.
-    function _addressOn(bytes32 node, uint256 coinType) private view returns (bytes memory) {
-        address target = _targetOf(node);
+    /// contract that is only on another chain cannot be told from a wallet here. Gaia's site looks
+    /// for one on Base, the only other chain that people sign in from, and warns them.
+    function _addressOn(address target, uint256 coinType) private view returns (bytes memory) {
         // ENSIP-11: EVM chains are 0x80000000 plus the chain ID. ENSIP-19: plus 0 for any of them.
         bool otherEvmChain = coinType >> 31 == 1;
         if (target == address(0)) return "";

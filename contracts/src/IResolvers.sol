@@ -17,5 +17,7 @@ interface IAddrResolver {
 
 /// @notice The address of a name on any chain (ENSIP-9).
 interface IAddressResolver {
+    event AddressChanged(bytes32 indexed node, uint256 coinType, bytes newAddress);
+
     function addr(bytes32 node, uint256 coinType) external view returns (bytes memory);
 }
