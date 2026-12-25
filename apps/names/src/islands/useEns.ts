@@ -2,7 +2,14 @@ import { type ContractCall, transact, useWallet, whyNot } from "@gaiaprotocol/wa
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useConfig } from "wagmi";
-import { lookFrom, readMyEns, readRecord, readShownName, refusals } from "../lib/ens.ts";
+import {
+  isOnlyOnBase,
+  lookFrom,
+  readMyEns,
+  readRecord,
+  readShownName,
+  refusals,
+} from "../lib/ens.ts";
 import type { Address } from "../lib/names.ts";
 
 /** Long enough for a node that is behind to catch up. */
@@ -41,6 +48,16 @@ export function useShownName(wallet: Address, enabled: boolean) {
   });
 }
 
+/** Whether what people send to a wallet on Ethereum would be out of its reach. */
+export function useOnlyOnBase(wallet: Address) {
+  const config = useConfig();
+  return useQuery({
+    queryKey: ["only-on-base", wallet],
+    queryFn: () => isOnlyOnBase(config, wallet),
+    staleTime: Infinity,
+  });
+}
+
 /** Where a transaction is: in the wallet, or on its way with this hash. */
 export type Step = { at: "wallet" } | { at: "ethereum"; hash: string };
 
@@ -56,8 +73,6 @@ export function useTransaction() {
   async function run(
     from: Address,
     prepare: () => ContractCall | Promise<ContractCall>,
-    /** What else has to happen once it is in a block. */
-    then?: () => Promise<void>,
   ): Promise<boolean> {
     setError(null);
     setStep({ at: "wallet" });
@@ -67,7 +82,6 @@ export function useTransaction() {
         setStep({ at: "ethereum", hash }),
       );
       lookFrom(blockNumber);
-      await then?.();
       await queryClient.invalidateQueries({ queryKey: ["ens"] });
       return true;
     } catch (failure) {

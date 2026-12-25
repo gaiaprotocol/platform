@@ -13,6 +13,7 @@ import { api } from "../lib/api.ts";
 import { ensNameOf, type EnsWallet, type MyEns } from "../lib/ens.ts";
 import { longDate, messageOf } from "../lib/format.ts";
 import { type Address, type MyName as Name, type MyNames, pathOf } from "../lib/names.ts";
+import { MakesWay } from "./Claim.tsx";
 import { Confirm } from "./Confirm.tsx";
 import { OnEns, takeOff } from "./OnEns.tsx";
 import { Providers } from "./Providers.tsx";
@@ -101,7 +102,7 @@ function Mine({
               <NameCard
                 name={name}
                 account={account}
-                names={names}
+                mine={mine}
                 ens={ens}
                 ensFailed={ensFailed}
                 fresh={name.name === fresh}
@@ -158,7 +159,7 @@ function GivenUp({
                       ? `: only you can take it back until ${longDate(freeAt)}.`
                       : ": free for anyone in God Mode."}
               </p>
-              {wallet && <Transactions choices={[takeOff({ holder: wallet.address })]} />}
+              {wallet && <Transactions choices={[takeOff(name, wallet.address)]} />}
             </li>
           );
         })}
@@ -170,7 +171,7 @@ function GivenUp({
 function NameCard({
   name,
   account,
-  names,
+  mine: { names, makesWay },
   ens,
   ensFailed,
   fresh,
@@ -178,7 +179,7 @@ function NameCard({
 }: {
   name: Name;
   account: Account;
-  names: Name[];
+  mine: MyNames;
   ens: MyEns | undefined;
   ensFailed: boolean;
   fresh: boolean;
@@ -292,6 +293,7 @@ function NameCard({
         >
           For 30 days only you can take it back, as long as you hold a god. After that, anyone in
           God Mode can register it.
+          <MakesWay name={makesWay} />
           {ens?.wallets.some((wallet) => wallet.name === name.name) &&
             " It stays yours on ENS until you take it off there."}
         </Confirm>
@@ -322,8 +324,30 @@ function Wallets({
   const [error, setError] = useState<string | null>(null);
   const changed = useNamesChanged();
   const nameOf = (wallet: Address) => names.find((own) => sameAddress(own.address, wallet));
-  const ensNameWith = (wallet: Address) =>
-    ens?.wallets.find(({ address }) => sameAddress(address, wallet))?.name;
+
+  /** What becomes of names when this wallet leaves the account. */
+  function namesWithout(wallet: Address): string {
+    const pointing = nameOf(wallet);
+    const onEns = ens?.wallets.find(({ address }) => sameAddress(address, wallet))?.name;
+    const isHereToo = names.some((own) => own.name === onEns);
+    const says: string[] = [];
+    if (onEns && isHereToo)
+      says.push(
+        `${onEns}.gaia goes with it, because this wallet has the name on ENS. That can take a quarter of an hour. To keep the name on this account, take it off ENS first.`,
+      );
+    if (pointing && pointing.name !== onEns)
+      says.push(
+        account.wallets.some((other) => !nameOf(other))
+          ? `${pointing.name}.gaia will point to another wallet of yours.`
+          : `${pointing.name}.gaia goes with it, because your other wallets have names already.`,
+      );
+    if (onEns && !isHereToo)
+      says.push(
+        `${ensNameOf(onEns)} stays with it, and can then not be changed from this account.`,
+      );
+    if (!ens) says.push("If it has a name of yours on ENS, that name goes with it.");
+    return says.join(" ");
+  }
 
   async function remove(wallet: Address) {
     setBusy(true);
@@ -353,7 +377,6 @@ function Wallets({
       <ul className="mt-6 divide-y divide-line border-y border-line">
         {account.wallets.map((wallet) => {
           const name = nameOf(wallet);
-          const onEns = ensNameWith(wallet);
           return (
             <li key={wallet} className="py-4">
               <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
@@ -383,13 +406,8 @@ function Wallets({
                   onYes={() => void remove(wallet)}
                   onNo={() => setLeaving(null)}
                 >
-                  Gods in it stop counting for you, and it can no longer sign in to this account.
-                  {name &&
-                    (account.wallets.some((other) => !nameOf(other))
-                      ? ` ${name.name}.gaia will point to another wallet of yours.`
-                      : ` ${name.name}.gaia goes with it, because your other wallets have names already.`)}
-                  {onEns &&
-                    ` ${ensNameOf(onEns)} stays with it, and can then not be changed from this account.`}
+                  Gods in it stop counting for you, and it can no longer sign in to this account.{" "}
+                  {namesWithout(wallet)}
                 </Confirm>
               )}
             </li>

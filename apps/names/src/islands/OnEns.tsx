@@ -4,12 +4,14 @@ import { useConfig } from "wagmi";
 import {
   ensNameOf,
   type EnsRecord,
+  fitsOnEns,
   type MyEns,
   pointCall,
   releaseCall,
   showNameCall,
 } from "../lib/ens.ts";
-import type { MyName } from "../lib/names.ts";
+import type { Address, MyName } from "../lib/names.ts";
+import { OutOfReach } from "./OutOfReach.tsx";
 import { PutOnEns } from "./PutOnEns.tsx";
 import { type Choice, Transactions } from "./Transactions.tsx";
 import { useShownName } from "./useEns.ts";
@@ -72,6 +74,8 @@ function Standing({
       </Says>
     );
   }
+  if (!fitsOnEns(name.name))
+    return <Says>This name is too long for ENS. Many apps could not find it there.</Says>;
 
   /** A name that was changed or given up here, but not there. */
   const old = wallets.find(
@@ -116,7 +120,7 @@ function Standing({
           onNo={() => setPutting(false)}
         />
       ) : (
-        <Transactions choices={record && isMine ? [takeOff(record)] : []}>
+        <Transactions choices={record && isMine ? [takeOff(name.name, record.holder)] : []}>
           {able && (
             <button type="button" className="btn btn-line" onClick={() => setPutting(true)}>
               {old?.name ? `Change it to ${ensNameOf(name.name)}` : "Put it on ENS"}
@@ -141,7 +145,7 @@ function Answering({ name, record, full }: { name: MyName; record: EnsRecord; fu
     choices.push({
       label: `Have it lead to ${shortAddress(name.address)} too`,
       from: holder,
-      call: () => pointCall(name.address),
+      call: () => pointCall(name.name, name.address),
     });
   if (upToDate && shown !== undefined && !isShown)
     choices.push({
@@ -149,7 +153,7 @@ function Answering({ name, record, full }: { name: MyName; record: EnsRecord; fu
       from: target,
       call: () => showNameCall(config, name.name),
     });
-  choices.push(takeOff(record));
+  choices.push(takeOff(name.name, holder));
 
   return (
     <>
@@ -169,15 +173,16 @@ function Answering({ name, record, full }: { name: MyName; record: EnsRecord; fu
           <> They show that wallet as {shown ?? shortAddress(target)}.</>
         )}
       </Says>
+      {!upToDate && <OutOfReach wallet={name.address} />}
       <Transactions choices={choices} />
     </>
   );
 }
 
-export const takeOff = ({ holder }: Pick<EnsRecord, "holder">): Choice => ({
+export const takeOff = (name: string, holder: Address): Choice => ({
   label: "Take it off ENS",
   from: holder,
-  call: () => releaseCall,
+  call: () => releaseCall(name),
 });
 
 const Says = ({ children }: { children: ReactNode }) => (

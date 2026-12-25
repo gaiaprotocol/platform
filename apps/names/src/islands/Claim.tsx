@@ -4,7 +4,7 @@ import { api } from "../lib/api.ts";
 import { ensNameOf } from "../lib/ens.ts";
 import { longDate, messageOf, timeOfDay } from "../lib/format.ts";
 import { links } from "../lib/links.ts";
-import { type Address, type MyName, type NameRecord, pathOf } from "../lib/names.ts";
+import { type Address, type MyName, type MyNames, type NameRecord, pathOf } from "../lib/names.ts";
 import { PutOnEns } from "./PutOnEns.tsx";
 import { useEnsRecord, useMyEns } from "./useEns.ts";
 import { useMyNames, useNamesChanged } from "./useMyNames.ts";
@@ -48,7 +48,12 @@ export function Claim({
   }
   if (record.reason === "reserved")
     return <Answer>{full} is reserved. Nobody can register it.</Answer>;
-  if (record.reason === "taken" && holder) {
+  /** Whose it is on ENS. */
+  const there = onEns.data?.holder;
+  const isMineThere =
+    there !== undefined && (account?.wallets.some((wallet) => sameAddress(wallet, there)) ?? false);
+  const isHoldersThere = holder !== null && (!there || sameAddress(there, holder.address));
+  if (holder && (record.reason === "taken" || (record.reason === "on-ens" && isHoldersThere))) {
     // Its own page says who has it already.
     if (onItsPage) return null;
     return (
@@ -66,8 +71,9 @@ export function Claim({
   if (resting && !gaveItUp) {
     return (
       <Answer>
-        {full} was given up a short while ago
-        {record.freeAt && `, and is free again by ${longDate(record.freeAt)}`}.
+        {full} was given up a short while ago.
+        {record.freeAt &&
+          ` Unless its last holder takes it back, it is free by ${longDate(record.freeAt)}.`}
         {signIn === "signed-out" && (
           <>
             {" "}
@@ -85,40 +91,39 @@ export function Claim({
     return (
       <Answer>
         Someone may be putting {full} on ENS right now.
-        {record.freeAt && ` If they do not, it is free again at ${timeOfDay(record.freeAt)}.`}
+        {record.freeAt && ` Look again after ${timeOfDay(record.freeAt)}.`}
       </Answer>
     );
   }
-  /** Someone else's record there. */
-  const left =
-    onEns.data && !account?.wallets.some((wallet) => sameAddress(wallet, onEns.data?.holder))
-      ? onEns.data
-      : null;
-  if (record.reason === "on-ens" && (left || !(onEns.data || gaveItUp))) {
+  if (record.reason === "on-ens" && !isMineThere && (there || !gaveItUp)) {
+    const whoever = there ? <Wallet address={there} /> : "its last holder";
     return (
       <Answer>
-        {full} was given up here, but {left ? <Wallet address={left.holder} /> : "its last holder"}{" "}
-        still has it on ENS, and a god to go with it.
+        {holder ? (
+          <>
+            {whoever} has {full} on ENS, and a god to go with it. So nobody else can register it.
+          </>
+        ) : (
+          <>
+            {full} was given up here, but {whoever} still has it on ENS, and a god to go with it.
+          </>
+        )}
       </Answer>
     );
   }
+  /** Someone without a god has it on ENS, or did when we looked. */
+  const isLeftThere = there !== undefined && !isMineThere;
 
   const current = replacing ?? mine.data?.names[0];
   const pointsTo = current?.address ?? account?.wallets[0];
 
-  async function register() {
-    if (signIn !== "signed-in") {
-      askToSignIn();
-      return;
-    }
-    if (left) {
-      setTakingOver(true);
-      return;
-    }
+  const register = () => api.register(name, replacing?.address);
+
+  async function save(registering: Promise<MyNames>) {
     setBusy(true);
     setError(null);
     try {
-      const answer = await api.register(name, replacing?.address);
+      const answer = await registering;
       onRegistered(name);
       await changed(answer);
     } catch (failure) {
@@ -142,6 +147,8 @@ export function Claim({
               `. Until ${longDate(record.freeAt)}, only you can take it back`}
             .
           </>
+        ) : isMineThere ? (
+          <>{full} is yours on ENS, but not registered here yet.</>
         ) : holder ? (
           <>
             {full} is free to take: <Wallet address={holder.address} /> has it, but no longer holds
@@ -150,7 +157,7 @@ export function Claim({
         ) : (
           <>{full} is free.</>
         )}
-        {left && (
+        {isLeftThere && (
           <>
             {" "}
             It is still on ENS from before, so it has to change hands there first. That takes a
@@ -158,15 +165,14 @@ export function Claim({
           </>
         )}
       </Answer>
-      {takingOver && left && account && pointsTo ? (
+      {takingOver && account && pointsTo ? (
         <TakeOver
           name={name}
           target={pointsTo}
           wallets={account.wallets}
-          register={async () => {
-            const answer = await insist(name, () => api.register(name, replacing?.address));
-            onRegistered(name);
-            await changed(answer);
+          onDone={() => {
+            setTakingOver(false);
+            void save(insist(name, register));
           }}
           onNo={() => setTakingOver(false)}
         />
@@ -180,13 +186,17 @@ export function Claim({
             signIn === "checking" ||
             (signIn === "signed-in" && mine.isPending)
           }
-          onClick={() => void register()}
+          onClick={() => {
+            if (signIn !== "signed-in") askToSignIn();
+            else if (isLeftThere) setTakingOver(true);
+            else void save(register());
+          }}
         >
           {busy
             ? "Registering…"
             : signIn === "signed-out"
               ? "Sign in to register"
-              : left
+              : isLeftThere
                 ? `Take ${name}.gaia over`
                 : current
                   ? `Change ${current.name}.gaia to ${name}.gaia`
@@ -214,15 +224,18 @@ export function Claim({
             , then press the button: we look at Ethereum again each time.
           </p>
         ) : current ? (
-          <p>For 30 days after that, only you can take {current.name}.gaia back.</p>
+          <p>
+            For 30 days after that, only you can take {current.name}.gaia back.
+            {!gaveItUp && <MakesWay name={mine.data?.makesWay} />}
+          </p>
         ) : pointsTo ? (
           <p>
-            It will point to <Wallet address={pointsTo} />.{!left && " It costs nothing."}
+            It will point to <Wallet address={pointsTo} />.{!isLeftThere && " It costs nothing."}
           </p>
         ) : (
           <p>
             For anyone whose wallet holds one of The Gods.
-            {!left && " It costs nothing to register."}
+            {!isLeftThere && " It costs nothing to register."}
           </p>
         )}
       </div>
@@ -230,24 +243,34 @@ export function Claim({
   );
 }
 
-/** Takes a name over on ENS from someone without a god, and registers it here right after. */
+/** Only the last few names that someone gave up are kept for them. */
+export const MakesWay = ({ name }: { name: string | null | undefined }) =>
+  name && (
+    <>
+      {" "}
+      We keep five names for you like that, so {name}.gaia becomes free for anyone in God Mode at
+      once.
+    </>
+  );
+
+/** Takes a name over on ENS from someone without a god. After that it can be registered here. */
 function TakeOver({
   name,
   target,
   wallets,
-  register,
+  onDone,
   onNo,
 }: {
   name: string;
   target: Address;
   wallets: Address[];
-  register: () => Promise<void>;
+  onDone: () => void;
   onNo: () => void;
 }) {
   const { data, isError } = useMyEns(wallets, []);
   if (data)
     return (
-      <PutOnEns name={name} target={target} wallets={data.wallets} then={register} onNo={onNo} />
+      <PutOnEns name={name} target={target} wallets={data.wallets} onDone={onDone} onNo={onNo} />
     );
   return (
     <p className="mt-5 text-muted">

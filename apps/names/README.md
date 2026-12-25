@@ -10,6 +10,8 @@ Who can have which name is decided by [apps/api](../api/README.md#names). People
 
 On ENS, `athena.gaia` is `athena.gaiaprotocol.eth`. A name gets there with a transaction from its holder's wallet to the [GaiaNames contract](../../contracts/README.md#gaia-names). The browser reads from Ethereum itself what a name answers there (`src/lib/ens.ts`). It does not ask the API, which only knows which names may be there.
 
+Some things are not obvious to the person who presses the button, so the site says them first: that only the wallet that puts a name on ENS can change it there, that a name goes with this wallet when it leaves the account, that everyone can see which wallets belong together, and that a wallet that is a contract only on Base cannot reach what people send it on Ethereum.
+
 `wrangler.jsonc` puts the site on names-next.gaia.cc, to try it out. names.gaia.cc still shows the notice in `apps/closed`.
 
 ## How it is built

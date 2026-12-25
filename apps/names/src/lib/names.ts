@@ -6,8 +6,8 @@ export interface NameRecord {
   /** Whether someone in God Mode can register the name now. */
   available: boolean;
   /**
-   * Why they cannot. "claiming": someone may be putting it on ENS right now. "on-ens": its last
-   * holder gave it up here, but still has it on ENS.
+   * Why they cannot. "claiming": someone may be putting it on ENS right now. "on-ens": someone
+   * with a god has it there. That is mostly its last holder, who gave it up only here.
    */
   reason: "taken" | "resting" | "reserved" | "claiming" | "on-ens" | null;
   /** When a resting name becomes free, or when to look again at one that is being claimed. */
@@ -35,8 +35,10 @@ export interface MyName {
 export interface MyNames {
   /** Oldest first: usually one. */
   names: MyName[];
-  /** Names they gave up. Until freeAt, only they can take them. */
+  /** Names they gave up, the last one first. Until freeAt, only they can take them. */
   givenUp: { name: string; freeAt: string }[];
+  /** The one of those that others can have as soon as they give up one more, if any. */
+  makesWay: string | null;
   /** Names they have a voucher for and may be taking over on ENS right now. */
   claiming: string[];
 }

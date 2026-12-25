@@ -1,12 +1,18 @@
 import { contracts } from "@gaiaprotocol/chains";
-import { ensNameOf, ensNodeOf, ensRegistry, gaiaNamesAbi } from "@gaiaprotocol/chains/ens";
+import {
+  ensNameOf,
+  ensNodeOf,
+  ensRegistry,
+  fitsOnEns,
+  gaiaNamesAbi,
+} from "@gaiaprotocol/chains/ens";
 import { type ContractFunctionParameters, erc721Abi, namehash, parseAbi, zeroAddress } from "viem";
 import type { Config } from "wagmi";
-import { getEnsName, readContract, readContracts } from "wagmi/actions";
-import { mainnet } from "wagmi/chains";
+import { getBytecode, getEnsName, readContract, readContracts } from "wagmi/actions";
+import { base, mainnet } from "wagmi/chains";
 import type { Address, Voucher } from "./names.ts";
 
-export { ensNameOf };
+export { ensNameOf, fitsOnEns };
 
 /*
  * What a name answers on ENS stands on Ethereum, so the browser reads it there and not from
@@ -106,6 +112,21 @@ export async function readMyEns(
 export const readShownName = (config: Config, address: Address) =>
   getEnsName(config, { address, chainId, ...at() });
 
+/** How the code of a wallet starts that has one key, and runs a contract besides (EIP-7702). */
+const DELEGATION = "0xef0100";
+
+/**
+ * Whether a wallet is a contract that is on Base, but not on Ethereum. What people send it on
+ * Ethereum is out of its reach, at least until it is there too.
+ */
+export async function isOnlyOnBase(config: Config, address: Address): Promise<boolean> {
+  const [onEthereum, onBase] = await Promise.all([
+    getBytecode(config, { address, chainId }),
+    getBytecode(config, { address, chainId: base.id }),
+  ]);
+  return !onEthereum && onBase !== undefined && !onBase.startsWith(DELEGATION);
+}
+
 type NamesCall<Name extends "claim" | "point" | "release"> = ContractFunctionParameters<
   typeof gaiaNamesAbi,
   "nonpayable",
@@ -120,16 +141,13 @@ export const claimCall = ({ name, deadline, voucher }: Voucher, target: Address)
     args: [name, target, BigInt(deadline), voucher],
   }) satisfies NamesCall<"claim">;
 
-/** Has the wallet's name lead somewhere else. */
-export const pointCall = (target: Address) =>
-  ({ ...onNames, functionName: "point", args: [target] }) satisfies NamesCall<"point">;
+/** Has a name lead somewhere else. */
+export const pointCall = (name: string, target: Address) =>
+  ({ ...onNames, functionName: "point", args: [name, target] }) satisfies NamesCall<"point">;
 
-/** Takes the wallet's name off ENS. */
-export const releaseCall = {
-  ...onNames,
-  functionName: "release",
-  args: [],
-} satisfies NamesCall<"release">;
+/** Takes a name off ENS. */
+export const releaseCall = (name: string) =>
+  ({ ...onNames, functionName: "release", args: [name] }) satisfies NamesCall<"release">;
 
 /** Has other apps show the name instead of the address of the wallet that sends this. */
 export async function showNameCall(config: Config, name: string) {
@@ -153,6 +171,6 @@ export async function showNameCall(config: Config, name: string) {
 export const refusals: Record<string, string> = {
   NoGod: "This wallet holds no god now.",
   NameHeld: "Another wallet has this name on ENS, and a god to go with it.",
-  NoName: "This wallet has no name on ENS any more. Reload the page.",
+  NotYourName: "This wallet does not have the name on ENS any more. Reload the page.",
   VoucherExpired: "That took more than an hour. Start again.",
 };
