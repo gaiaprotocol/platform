@@ -228,7 +228,8 @@ contract GaiaNames is
     }
 
     /// @dev Tells those who keep a copy of ENS where a name points now. They may listen for either
-    /// of the first two, so ENSIP-9 asks for both. The last one is for all other EVM chains.
+    /// of the first two, so ENSIP-9 asks for both. The last one is for all other EVM chains. It
+    /// holds until a contract is deployed at the target, which nobody tells this one about.
     function _announce(bytes32 node, address target) private {
         emit AddressChanged(node, ETHEREUM, _addressOn(target, ETHEREUM));
         emit AddrChanged(node, target);
@@ -259,8 +260,9 @@ contract GaiaNames is
 
     /// @dev Someone with the key of a wallet has the same address on every EVM chain. A contract
     /// may not be theirs elsewhere, so a name that points to one answers for Ethereum only. A
-    /// contract that is only on another chain cannot be told from a wallet here. Gaia's site looks
-    /// for one on Base, the only other chain that people sign in from, and warns them.
+    /// contract that is not here yet, or only on another chain, cannot be told from a wallet.
+    /// Gaia's site looks for one on Base, the only other chain that people sign in from, and warns
+    /// them.
     function _addressOn(address target, uint256 coinType) private view returns (bytes memory) {
         // ENSIP-11: EVM chains are 0x80000000 plus the chain ID. ENSIP-19: plus 0 for any of them.
         bool otherEvmChain = coinType >> 31 == 1;

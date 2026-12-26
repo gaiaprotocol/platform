@@ -10,8 +10,18 @@ A `.gaia` name is registered for free in [apps/api](../apps/api/README.md#names)
 
 - A wallet with a god claims the name, with a voucher that the API signed for this name and this wallet. A wallet has one name here.
 - Only that wallet can change where the name points, or take it off again. It says which name it means each time, so its owner sees that before signing.
-- The name answers for as long as that wallet has a god. The contract asks The Gods every time, so a sale counts at once. Every other change has the events of ENS's own resolver, but this one has none: an app that keeps a copy of the names has to follow the gods too.
+- The name answers for as long as that wallet has a god. The contract asks The Gods every time, so a sale counts at once.
 - Once it has none, another wallet with a god and a voucher can claim the name.
+- A name that points to a contract answers for Ethereum only. The same address on another chain may not be the holder's.
+
+### For apps
+
+Look a name up right before you send something, and send nothing when it has no address for that chain. The answer is always the current one.
+
+A copy of the names that follows this contract's events, which are those of ENS's own resolver, misses two changes. Neither of them is a call to this contract:
+
+- The holder sells their last god, and the name stops answering. Follow the transfers of The Gods as well.
+- A contract is deployed at the address that a name points to, such as a smart wallet that was not set up yet. The name keeps its address on Ethereum and loses it on every other chain.
 
 ### Who can do what
 

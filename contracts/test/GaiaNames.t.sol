@@ -336,6 +336,21 @@ contract GaiaNamesTest is Setup {
         assertEq(answerOn("athena", ANY_EVM_CHAIN), "");
     }
 
+    /// @dev No event tells of this: nobody calls the contract of the names.
+    function test_AContractThatComesLaterAnswersForEthereumOnly() public {
+        bytes memory code = bytes.concat(type(RootResolver).creationCode, abi.encode(gaia));
+        address safe = vm.computeCreate2Address(0, keccak256(code), address(this));
+        expectAnnounced("athena", safe);
+        claimAs(athena, "athena", safe);
+        assertEq(answerOn("athena", BASE), abi.encodePacked(safe));
+
+        assertEq(address(new RootResolver{salt: 0}(gaia)), safe);
+        assertEq(answer("athena"), safe);
+        assertEq(answerOn("athena", ETHEREUM), abi.encodePacked(safe));
+        assertEq(answerOn("athena", BASE), "");
+        assertEq(answerOn("athena", ANY_EVM_CHAIN), "");
+    }
+
     function test_WalletsWithBorrowedCodeStillHaveTheirKey() public {
         vm.etch(athena, abi.encodePacked(hex"ef0100", address(gods)));
         claimAs(athena, "athena");

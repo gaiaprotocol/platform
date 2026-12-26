@@ -13,6 +13,8 @@ contract World is Setup {
     string[] public labels =
         ["athena", "ares", unicode"아테나", "a-name-too-long-for-one-storage-slot"];
     address[] public wallets;
+    /// @dev Where contracts will be deployed. Until then they look like wallets.
+    address[] public sites;
 
     mapping(string label => address) public holderOf;
     mapping(string label => address) public targetOf;
@@ -31,6 +33,9 @@ contract World is Setup {
         for (uint256 i; i < people.length; i++) {
             wallets.push(makeAddr(people[i]));
             if (i < 3) gods.mint(wallets[i]);
+        }
+        for (uint256 i; i < 3; i++) {
+            sites.push(makeAddr(string.concat("site ", vm.toString(i))));
         }
     }
 
@@ -64,9 +69,11 @@ contract World is Setup {
         }
     }
 
-    /// @dev One of the wallets, or a contract.
+    /// @dev One of the wallets, a contract, or one that may still have to come.
     function place(uint256 where) private view returns (address) {
-        return where % 5 == 4 ? address(gods) : wallets[where % 5];
+        where %= 8;
+        if (where < 4) return wallets[where];
+        return where == 4 ? address(gods) : sites[where - 5];
     }
 
     function expected(uint256 i) public view returns (address) {
@@ -164,6 +171,10 @@ contract World is Setup {
         vm.prank(holder);
         gods.transferFrom(holder, wallets[to % 4], god % 3);
     }
+
+    function deployAt(uint256 site) external {
+        vm.etch(sites[site % 3], address(gods).code);
+    }
 }
 
 contract GaiaNamesInvariants is Setup {
@@ -171,11 +182,12 @@ contract GaiaNamesInvariants is Setup {
 
     function setUp() public override {
         world = new World();
-        bytes4[] memory actions = new bytes4[](4);
+        bytes4[] memory actions = new bytes4[](5);
         actions[0] = World.claim.selector;
         actions[1] = World.point.selector;
         actions[2] = World.release.selector;
         actions[3] = World.sellGod.selector;
+        actions[4] = World.deployAt.selector;
         targetSelector(FuzzSelector(address(world), actions));
         targetContract(address(world));
     }
@@ -188,22 +200,24 @@ contract GaiaNamesInvariants is Setup {
         }
     }
 
-    /// @dev Except for names whose holder has no god: a sale is no event of this contract.
+    /// @dev As long as they see two things for themselves, which are no events of this contract:
+    /// whether the holder still has a god, and whether the name points to a contract by now.
     function invariant_ListenersKnowTheAnswers() public view {
         for (uint256 i; i < 4; i++) {
             string memory label = world.labels(i);
             address holder = world.holderOf(label);
             if (holder != address(0) && !world.hasGod(holder)) continue;
             bytes32 node = nodeOf(label);
-            assertEq(world.heard(node), world.answered(i), "heard");
-            uint256[2] memory coinTypes = [ETHEREUM, ANY_EVM_CHAIN];
-            for (uint256 j; j < coinTypes.length; j++) {
-                assertEq(
-                    world.heardOn(node, coinTypes[j]),
-                    world.answeredOn(i, coinTypes[j]),
-                    "heard for a coin type"
-                );
-            }
+            address target = world.heard(node);
+            assertEq(target, world.answered(i), "heard");
+            assertEq(
+                world.heardOn(node, ETHEREUM), world.answeredOn(i, ETHEREUM), "heard for Ethereum"
+            );
+            assertEq(
+                target.code.length == 0 ? world.heardOn(node, ANY_EVM_CHAIN) : bytes(""),
+                world.answeredOn(i, ANY_EVM_CHAIN),
+                "heard for other chains"
+            );
         }
     }
 
@@ -225,5 +239,12 @@ contract GaiaNamesInvariants is Setup {
         assertEq(world.claims(), 2);
         assertEq(world.refusals(), 1);
         assertEq(world.takeovers(), 1);
+
+        world.claim(3, 1, 5);
+        bytes memory before = world.answeredOn(1, ANY_EVM_CHAIN);
+        assertEq(before, abi.encodePacked(world.sites(0)));
+        world.deployAt(0);
+        assertEq(world.answeredOn(1, ANY_EVM_CHAIN), "");
+        assertEq(world.heardOn(nodeOf(world.labels(1)), ANY_EVM_CHAIN), before);
     }
 }
