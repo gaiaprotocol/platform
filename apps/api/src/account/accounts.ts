@@ -1,12 +1,15 @@
-import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, exists, isNull, ne, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { type Address, getAddress } from "viem";
 import type { ChainReader } from "../chain.ts";
 import { givenUpNames, names, users, wallets } from "../db/schema.ts";
+import { watchAgain } from "../names/ens.ts";
 
 const GOD_CHECK_MAX_AGE_MS = 5 * 60 * 1000;
 /** If the chain cannot be reached, an answer up to a day old still counts. */
 const GOD_CHECK_GRACE_MS = 24 * 60 * 60 * 1000;
+/** Every question about someone's gods goes through all of their wallets. */
+const MAX_WALLETS = 20;
 
 const key = (address: Address) => address.toLowerCase() as Address;
 
@@ -46,24 +49,26 @@ export async function findOrCreateUser(db: DrizzleD1Database, address: Address):
   }
 }
 
-/** Adds a wallet. Answers false when it already belongs to someone else. */
+/** Adds a wallet that nobody else has. */
 export async function addWallet(
   db: DrizzleD1Database,
   userId: string,
   address: Address,
-): Promise<boolean> {
-  await db
-    .insert(wallets)
-    .values({ address: key(address), userId, createdAt: new Date() })
-    .onConflictDoNothing();
+): Promise<"added" | "someone-elses" | "too-many"> {
+  await db.run(sql`
+INSERT INTO wallets (address, user_id, created_at)
+SELECT ${key(address)}, ${userId}, ${Date.now()}
+WHERE (SELECT count(*) FROM wallets WHERE user_id = ${userId}) < ${MAX_WALLETS}
+ON CONFLICT DO NOTHING`);
   const wallet = await db
     .select()
     .from(wallets)
     .where(eq(wallets.address, key(address)))
     .get();
-  if (wallet?.userId !== userId) return false;
+  if (!wallet) return "too-many";
+  if (wallet.userId !== userId) return "someone-elses";
   await forgetGodCheck(db, userId);
-  return true;
+  return "added";
 }
 
 /*
@@ -93,25 +98,35 @@ export async function removeWallet(
   userId: string,
   address: Address,
 ): Promise<"removed" | "not-found" | "last-wallet"> {
-  const mine = await db
-    .select()
+  const leaving = key(address);
+  const other = db
+    .select({ address: wallets.address })
     .from(wallets)
-    .where(eq(wallets.userId, userId))
-    .orderBy(asc(wallets.createdAt));
-  if (!mine.some((wallet) => wallet.address === key(address))) return "not-found";
-  const other = mine.find((wallet) => wallet.address !== key(address));
-  if (!other) return "last-wallet";
-  await db.batch([
-    keepName(db, userId, key(address)),
-    // So do the names it gave up a short while ago.
+    .where(and(eq(wallets.userId, userId), ne(wallets.address, leaving)))
+    .orderBy(asc(wallets.createdAt))
+    .limit(1);
+  const isMine = db
+    .select({ address: wallets.address })
+    .from(wallets)
+    .where(and(eq(wallets.userId, userId), eq(wallets.address, leaving)));
+  const found = await isMine.get();
+  if (!found) return "not-found";
+  const results = await db.batch([
+    keepName(db, userId, leaving),
+    // But a name that the wallet has on ENS goes with it, because only the wallet can change it.
+    watchAgain(db, leaving),
+    // The names it gave up a short while ago stay kept for the person.
     db
       .update(givenUpNames)
-      .set({ address: other.address })
-      .where(eq(givenUpNames.address, key(address))),
-    db.delete(wallets).where(and(eq(wallets.address, key(address)), eq(wallets.userId, userId))),
+      .set({ address: sql`${other}` })
+      .where(and(eq(givenUpNames.address, leaving), exists(other))),
+    db
+      .delete(wallets)
+      .where(and(eq(wallets.address, leaving), eq(wallets.userId, userId), exists(other)))
+      .returning(),
     forgetGodCheck(db, userId),
   ]);
-  return "removed";
+  return results[3].length ? "removed" : "last-wallet";
 }
 
 const forgetGodCheck = (db: DrizzleD1Database, userId: string) =>
@@ -135,17 +150,9 @@ export async function getAccount(
   };
 }
 
-/** Asks the chain about God Mode and remembers the answer. Throws when the chain does not answer. */
-export async function askGodMode(
-  db: DrizzleD1Database,
-  chain: ChainReader,
-  userId: string,
-  addresses: Address[],
-) {
-  const godMode = (await chain.countGods(addresses)) > 0;
-  await db.update(users).set({ godMode, godCheckedAt: new Date() }).where(eq(users.id, userId));
-  return godMode;
-}
+/** Remembers what the chain just said about God Mode. */
+export const rememberGodMode = (db: DrizzleD1Database, userId: string, godMode: boolean) =>
+  db.update(users).set({ godMode, godCheckedAt: new Date() }).where(eq(users.id, userId));
 
 async function checkGodMode(
   db: DrizzleD1Database,
@@ -157,10 +164,14 @@ async function checkGodMode(
   const age = Date.now() - (user?.godCheckedAt?.getTime() ?? 0);
   const known = user?.godMode ?? null;
   if (known !== null && age < GOD_CHECK_MAX_AGE_MS) return known;
+  let godMode: boolean;
   try {
-    return await askGodMode(db, chain, userId, addresses);
+    const [gods = 0] = (await chain.readNow({ people: [addresses] })).gods;
+    godMode = gods > 0;
   } catch {
     console.error("God Mode check: the chain did not answer");
     return age < GOD_CHECK_GRACE_MS ? known : null;
   }
+  await rememberGodMode(db, userId, godMode);
+  return godMode;
 }

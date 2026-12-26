@@ -5,10 +5,15 @@ export interface NameRecord {
   name: string;
   /** Whether someone in God Mode can register the name now. */
   available: boolean;
-  /** Why they cannot. */
-  reason: "taken" | "resting" | "reserved" | null;
-  /** When a resting name becomes free. */
+  /**
+   * Why they cannot. "claiming": someone may be putting it on ENS right now. "on-ens": someone
+   * with a god has it there. That is mostly its last holder, who gave it up only here.
+   */
+  reason: "taken" | "resting" | "reserved" | "claiming" | "on-ens" | null;
+  /** When a resting name becomes free, or when to look again at one that is being claimed. */
   freeAt: string | null;
+  /** Whether it may be on ENS. What it answers there is on Ethereum: see ens.ts. */
+  ens: boolean;
   holder: {
     address: Address;
     since: string;
@@ -30,8 +35,20 @@ export interface MyName {
 export interface MyNames {
   /** Oldest first: usually one. */
   names: MyName[];
-  /** Names they gave up. Until freeAt, only they can take them. */
+  /** Names they gave up, the last one first. Until freeAt, only they can take them. */
   givenUp: { name: string; freeAt: string }[];
+  /** The one of those that others can have as soon as they give up one more, if any. */
+  makesWay: string | null;
+  /** Names they have a voucher for and may be taking over on ENS right now. */
+  claiming: string[];
+}
+
+/** Lets one wallet put one name on ENS, until the deadline in seconds since 1970. */
+export interface Voucher {
+  name: string;
+  wallet: Address;
+  deadline: number;
+  voucher: `0x${string}`;
 }
 
 /**

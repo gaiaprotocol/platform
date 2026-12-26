@@ -1,5 +1,6 @@
 packages:
   - apps/*
+  - contracts
   - packages/*
 
 # One version per dependency across the workspace. Refer to them as "catalog:".
@@ -10,14 +11,18 @@ catalog:
   wrangler: ^4.170.0
 
 catalogs:
-  # astro check still needs the TypeScript 6 language service.
+  # astro check still needs the TypeScript 6 language service. packages/wallet is on it
+  # too: with another version it would get a wagmi of its own, and the sites could not
+  # use the wallet that it connected.
   astro:
     typescript: ^6.0.3
 
-# Install scripts are blocked unless listed here. esbuild and workerd ship a
+# Install scripts are blocked unless listed here. esbuild, workerd and Foundry ship a
 # prebuilt binary; their scripts only swap or re-check it. The AppKit script only
 # warns when its sibling packages are on different versions.
 allowBuilds:
+  "@foundry-rs/anvil": false
+  "@foundry-rs/forge": false
   "@reown/appkit": false
   esbuild: false
   workerd: false
@@ -37,3 +42,9 @@ overrides:
   "@reown/appkit-wallet>zod@<4.6.6": ^4.6.6
   # drizzle-kit still lists this old loader, but no longer calls it.
   "@esbuild-kit/core-utils>esbuild@<0.25.0": ^0.25.0
+
+# The forge of npm ends with success whatever happens, so tests that failed passed our checks.
+# The patch hands on how the real forge ended. contracts/test/forge.test.ts notices when it is
+# gone.
+patchedDependencies:
+  "@foundry-rs/forge@1.7.1": patches/@foundry-rs__forge@1.7.1.patch

@@ -1,0 +1,28 @@
+{
+  "name": "@gaiaprotocol/contracts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Smart contracts of Gaia Protocol",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "format": "forge fmt",
+    "format:check": "forge fmt --check",
+    "typecheck": "forge build && tsc -p .",
+    "test": "forge test && vitest run --dir test",
+    "test:fork": "forge build && vitest run --dir fork"
+  },
+  "dependencies": {
+    "@openzeppelin/contracts": "5.6.1"
+  },
+  "devDependencies": {
+    "@foundry-rs/anvil": "1.7.1",
+    "@foundry-rs/forge": "1.7.1",
+    "@gaiaprotocol/chains": "workspace:*",
+    "@types/node": "^24.0.0",
+    "forge-std": "github:foundry-rs/forge-std#v1.16.1",
+    "typescript": "catalog:",
+    "viem": "catalog:",
+    "vitest": "catalog:"
+  }
+}

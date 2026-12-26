@@ -3,15 +3,25 @@ import { type Address, type LocalAccount } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { createSiweMessage } from "viem/siwe";
 import { createApp } from "../src/app.ts";
-import type { ChainReader } from "../src/chain.ts";
+import type { ChainReader, Now } from "../src/chain.ts";
 import type { ImageMaker } from "../src/gods/images.ts";
 
 export const APP = "https://valhalla.gaia.cc";
 export const newWallet = () => privateKeyToAccount(generatePrivateKey());
 
 /** A stand-in for the chain: nobody holds a god and no contract wallet signed, unless a test says so. */
-export const fakeChain = (overrides: Partial<ChainReader> = {}): ChainReader => ({
-  countGods: async () => 0,
+export const fakeChain = ({
+  countGods = async () => 0,
+  ensRecords = async (names) => names.map(() => null),
+  ...overrides
+}: Partial<ChainReader> & {
+  countGods?: (wallets: Address[]) => Promise<number>;
+  ensRecords?: (names: string[]) => Promise<Now["records"]>;
+} = {}): ChainReader => ({
+  readNow: async ({ people = [], names = [] }) => ({
+    gods: await Promise.all(people.map(countGods)),
+    records: await ensRecords(names),
+  }),
   verifyContractSignature: async () => false,
   ownerOf: async () => null,
   safeBlock: async () => 0n,
@@ -40,11 +50,14 @@ export const fakeImages = () => {
 
 type MessageOverrides = Partial<Parameters<typeof createSiweMessage>[0]>;
 
+const newIp = () =>
+  `2001:db8::${crypto.randomUUID().slice(0, 4)}:${crypto.randomUUID().slice(0, 4)}`;
+
 /** Behaves like a browser tab on one of our apps: keeps cookies and sends its origin. */
 export class Browser {
   readonly cookies = new Map<string, string>();
   /** Attempts are limited per client address, so every browser gets its own. */
-  readonly ip = `2001:db8::${crypto.randomUUID().slice(0, 4)}:${crypto.randomUUID().slice(0, 4)}`;
+  private ip = newIp();
   readonly app;
   constructor(
     chain: ChainReader = fakeChain(),
@@ -52,6 +65,11 @@ export class Browser {
     images: ImageMaker = fakeImages().maker,
   ) {
     this.app = createApp(chain, () => images);
+  }
+
+  /** To another network, where attempts are counted afresh. */
+  moveOn() {
+    this.ip = newIp();
   }
 
   async fetch(method: string, path: string, body?: unknown, headers: Record<string, string> = {}) {

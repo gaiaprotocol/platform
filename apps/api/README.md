@@ -21,7 +21,7 @@ Send every request with `credentials: "include"`. The session is a cookie that o
 | `POST /auth/sign-out`            | Signs this browser out                                                  |
 | `POST /auth/sign-out-everywhere` | Signs every device out                                                  |
 | `GET /me`                        | `{ id, wallets, godMode }`, or 401                                      |
-| `POST /me/wallets`               | Adds a wallet that signed a `link-wallet` message                       |
+| `POST /me/wallets`               | Adds a wallet that signed a `link-wallet` message, up to 20             |
 | `DELETE /me/wallets/{address}`   | Removes a wallet, unless it is the last one                             |
 
 `godMode` is true when the account's wallets hold at least one of The Gods. It is at most five minutes old, and `null` when the chain could not be reached.
@@ -56,19 +56,44 @@ Cloudflare Images stacks the layers, through the Worker's Images binding. The Wo
 
 Someone in God Mode can register one `.gaia` name, for Gaia apps to show in place of a wallet address.
 
-| Request                   | What it does                                                                                                        |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `GET /names/{name}`       | `{ name, available, reason, freeAt, holder }`: who holds a name, and whether it can be registered                   |
-| `GET /names?q={text}`     | `{ names }`: up to 20 names with this text in them                                                                  |
-| `GET /me/names`           | `{ names, givenUp }`: the signed-in person's names, and those kept for them after they gave them up                 |
-| `PUT /me/names/{name}`    | Registers a name in place of the one they have. `{ "address": "0x…" }` points it at another wallet on their account |
-| `DELETE /me/names/{name}` | Gives a name up                                                                                                     |
+| Request                     | What it does                                                                                                                                                                                                                 |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /names/{name}`         | `{ name, available, reason, freeAt, ens, holder }`: who holds a name, and whether it can be registered                                                                                                                       |
+| `GET /names?q={text}`       | `{ names }`: up to 20 names with this text in them                                                                                                                                                                           |
+| `GET /me/names`             | `{ names, givenUp, makesWay, claiming }`: the signed-in person's names, those kept for them after they gave them up, the one of these that is free as soon as they give up another, and those they may be taking over on ENS |
+| `PUT /me/names/{name}`      | Registers a name in place of the one they have. `{ "address": "0x…" }` points it at another wallet on their account                                                                                                          |
+| `DELETE /me/names/{name}`   | Gives a name up                                                                                                                                                                                                              |
+| `POST /me/names/{name}/ens` | A voucher to put a name on ENS: `{ "wallet": "0x…" }` is the wallet that will send the transaction                                                                                                                           |
 
 - **Letters.** Names follow the rules of ENS (ENSIP-15): capitals become small, and look-alike letters from different scripts do not mix. A name has no dots and at most 32 characters. Words that would pass for Gaia itself are reserved (`src/names/rules.ts`).
 - **One each.** A new name replaces the one someone has. An account has more than one only when wallets that already had names joined it.
 - **Without a god.** A name is safe while any wallet on its holder's account has a god. When none does, anyone in God Mode can take the name at once. The API asks Ethereum at that moment, and if Ethereum does not answer, the name stays where it is.
-- **Given up.** A name that was given up or replaced rests for 30 days. Until then only the person who had it can take it back, for as long as they have a god.
-- **Wallets.** A name belongs to a wallet, not to an account, because the names of the first Gaia Names came with a wallet and nothing else. When its wallet leaves the account, the name moves to another wallet there that has none. If all of them have names, it goes with the wallet.
+- **Given up.** A name that was given up or replaced rests for 30 days. Until then only the person who had it can take it back, for as long as they have a god. Only the last five names of a person rest. Otherwise one god could keep any number of names from everyone.
+- **Wallets.** A name belongs to a wallet, not to an account, because the names of the first Gaia Names came with a wallet and nothing else. When its wallet leaves the account, the name moves to another wallet there that has none. If all of them have names, it goes with the wallet, and so does a name that the wallet has on ENS.
+
+### On ENS
+
+Other wallets and apps can find `athena.gaia` as `athena.gaiaprotocol.eth`, if its holder puts it there. What a name answers on ENS stands in a [contract on Ethereum](../../contracts/README.md#gaia-names), and only the wallet that put it there can change it. This API cannot. It signs a voucher (EIP-712) that lets one wallet claim one name within the hour, and the wallet sends that to the contract itself.
+
+A wallet can have vouchers for three names at a time. Names of more than 63 bytes, such as 22 Korean letters, get none: many apps cannot find them on ENS.
+
+A name should never mean one person here and another on ENS. So before anyone gets a name, the API asks Ethereum:
+
+- **Someone with a god has it there.** Then nobody else can have it here either, even after its holder gave it up here.
+- **Someone without a god left it there.** Then it has to be taken over on ENS first, with a voucher and a transaction. Any wallet with a god can get a voucher, and the name goes to whoever is first to use one, there and then here. We keep it for nobody in the meantime. Otherwise someone could keep it from everyone by asking for vouchers and never using them.
+- **Nobody has it there, but someone may be putting it there.** While a voucher can still be used, only the person who got it can have the name. `ens_vouchers` has a row for every name and wallet with a voucher.
+
+Names also change hands on ENS without anyone telling us. A job that runs every ten minutes looks at what became of the vouchers, and our names follow:
+
+- **Someone took a name over**, but their browser did not come back to say so. The name is theirs here now.
+- **A wallet left its account** and has the name on ENS. The name goes with the wallet, usually five to fifteen minutes later. Whoever wants to keep the name on the account takes it off ENS before. If the wallet is on another account by then, the name comes on top of the one there. It takes the place of that one only when every wallet there has a name.
+- **A name is on ENS without a voucher from us.** Nothing changes here, but the job logs an error, because someone else must have the key that signs.
+
+The job has a time of its own in `wrangler.jsonc`, because a run on the Workers Free plan may use 10 ms of CPU and make 50 queries. For the same reason it looks at five names at a time, those that have waited longest first.
+
+Answers from Ethereum that are more than three minutes old do not count (`src/chain.ts`): the public nodes that we ask fall behind at times. `test/random-names.ts` plays people who do all of this in any order and at once.
+
+The key that signs is the secret `NAMES_SIGNER_KEY`. Without it the API gives no vouchers, and everything else works. For local development put any key in `.dev.vars`. What to do when it gets out is in the [contracts README](../../contracts/README.md#when-the-apis-key-gets-out).
 
 ## Working on it
 

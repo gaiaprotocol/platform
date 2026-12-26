@@ -17,12 +17,13 @@
   // Workers Free plan allows a Worker 10 ms of CPU, too little to do it itself.
   "images": { "binding": "IMAGES" },
   "vars": {
-    "APP_ORIGINS": "https://gods.gaia.cc,https://names.gaia.cc,https://names-next.gaia.cc,https://personas.gaia.cc,https://valhalla.gaia.cc",
+    "APP_ORIGINS": "https://gods.gaia.cc,https://names.gaia.cc,https://personas.gaia.cc,https://valhalla.gaia.cc",
   },
   "ratelimits": [
     { "name": "AUTH_LIMIT", "namespace_id": "1", "simple": { "limit": 30, "period": 60 } },
     { "name": "SAVE_LIMIT", "namespace_id": "2", "simple": { "limit": 10, "period": 60 } },
   ],
-  "triggers": { "crons": ["*/10 * * * *", "17 3 * * *"] },
+  // What each of them does is in src/index.ts.
+  "triggers": { "crons": ["*/10 * * * *", "5,15,25,35,45,55 * * * *", "17 3 * * *"] },
   "observability": { "enabled": true },
 }

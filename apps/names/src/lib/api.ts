@@ -1,5 +1,5 @@
 import { call, send } from "@gaiaprotocol/wallet/api";
-import type { Address, MyNames, NameRecord } from "./names.ts";
+import type { Address, MyNames, NameRecord, Voucher } from "./names.ts";
 
 const part = encodeURIComponent;
 
@@ -10,6 +10,9 @@ export const api = {
   /** Registers a name, or points one you already have to another wallet of yours. */
   register: (name: string, address?: Address) =>
     call<MyNames>(`/me/names/${part(name)}`, send("PUT", address ? { address } : {})),
+  /** What a wallet needs to put a name on ENS within the hour. */
+  voucher: (name: string, wallet: Address) =>
+    call<Voucher>(`/me/names/${part(name)}/ens`, send("POST", { wallet })),
   giveUp: (name: string) =>
     call<MyNames>(`/me/names/${part(name)}`, { method: "DELETE", signedIn: true }),
 };

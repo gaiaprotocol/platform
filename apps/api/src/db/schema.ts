@@ -92,7 +92,7 @@ export const names = sqliteTable("names", {
   address: text().$type<`0x${string}`>().notNull().unique(),
   /** When this holder took the name. */
   createdAt: integer("created_at", { mode: "timestamp_ms" }).notNull(),
-  /** When the name went straight from a holder who had no god left to this one. */
+  /** When the name came to this holder straight from another one, without a rest. */
   takenOverAt: integer("taken_over_at", { mode: "timestamp_ms" }),
 });
 
@@ -103,6 +103,30 @@ export const givenUpNames = sqliteTable("given_up_names", {
   address: text().$type<`0x${string}`>().notNull(),
   freeAt: integer("free_at", { mode: "timestamp_ms" }).notNull(),
 });
+
+/**
+ * Vouchers we signed, each for one wallet to put one name on ENS. The one that was used stays
+ * for as long as its wallet has the name there. What became of the others is for the job in
+ * names/ens.ts to find out.
+ */
+export const ensVouchers = sqliteTable(
+  "ens_vouchers",
+  {
+    name: text().notNull(),
+    /** The wallet that can use it, in lowercase. */
+    wallet: text().$type<`0x${string}`>().notNull(),
+    /** Until when it can be used, and some minutes more for every node to have heard that it was. */
+    until: integer({ mode: "timestamp_ms" }).notNull(),
+    /** Whether the name was not theirs yet, so that it becomes theirs here once they have it on ENS. */
+    takesOver: integer("takes_over", { mode: "boolean" }).notNull(),
+    /** When the job asks Ethereum about it next. Null once nothing more can come of it. */
+    checkAt: integer("check_at", { mode: "timestamp_ms" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.name, table.wallet] }),
+    index("ens_vouchers_wallet").on(table.wallet),
+  ],
+);
 
 /** One-time numbers that go into the message a wallet signs. */
 export const nonces = sqliteTable("nonces", {

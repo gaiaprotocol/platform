@@ -27,9 +27,16 @@ function describe({ name, available, reason, holder }: NameRecord): string {
   if (holder)
     return `${name}.gaia is the name of ${holder.address.slice(0, 6)}…${holder.address.slice(-4)} on Gaia Protocol.`;
   if (available) return `Nobody has ${name}.gaia yet. Holders of The Gods can register it.`;
-  return reason === "reserved"
-    ? `${name}.gaia is reserved.`
-    : `${name}.gaia was given up a short while ago and is not free yet.`;
+  switch (reason) {
+    case "reserved":
+      return `${name}.gaia is reserved.`;
+    case "on-ens":
+      return `${name}.gaia was given up, but is still on ENS.`;
+    case "claiming":
+      return `Someone may be registering ${name}.gaia right now.`;
+    default:
+      return `${name}.gaia was given up a short while ago and is not free yet.`;
+  }
 }
 
 /** The record; "unusable" for text that cannot be a name; null when the API does not answer. */

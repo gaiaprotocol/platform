@@ -30,11 +30,14 @@ export const appkitViem = {
  * address. Framing is set in public/_headers.
  */
 export const contentSecurityPolicy = () => {
-  const localApi = process.env.PUBLIC_GAIA_API;
+  const local = [process.env.PUBLIC_GAIA_API, process.env.PUBLIC_ETHEREUM_RPC_URL]
+    .filter((url) => url !== undefined)
+    .map((url) => ` ${url}`)
+    .join("");
   return {
     directives: [
       "default-src 'self'" as const,
-      `connect-src 'self' https: wss:${localApi ? ` ${localApi}` : ""}` as const,
+      `connect-src 'self' https: wss:${local}` as const,
       "img-src 'self' data: blob: https://god-images.gaia.cc" as const,
       "font-src 'self' data: https://fonts.reown.com" as const,
       "frame-src https:" as const,

@@ -45,6 +45,11 @@ function walletConnectOnDemand(app: AppInfo) {
   return onDemand;
 }
 
+/** Set PUBLIC_ETHEREUM_RPC_URL to use a copy of Ethereum that runs on your own computer. */
+const ethereum: string[] = import.meta.env?.PUBLIC_ETHEREUM_RPC_URL
+  ? [import.meta.env.PUBLIC_ETHEREUM_RPC_URL]
+  : ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"];
+
 /*
  * Browser wallets announce themselves (EIP-6963) and appear on their own.
  * WalletConnect reaches wallet apps on phones, and Base Account adds sign-in with a
@@ -58,10 +63,7 @@ export const createWalletConfig = (app: AppInfo): Config =>
       baseAccount({ appName: app.name, preference: { telemetry: false } }),
     ],
     transports: {
-      [mainnet.id]: fallback([
-        http("https://ethereum-rpc.publicnode.com"),
-        http("https://eth.drpc.org"),
-      ]),
+      [mainnet.id]: fallback(ethereum.map((url) => http(url))),
       [base.id]: fallback([
         http("https://mainnet.base.org"),
         http("https://base-rpc.publicnode.com"),

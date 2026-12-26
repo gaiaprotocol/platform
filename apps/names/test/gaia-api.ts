@@ -5,6 +5,7 @@ const held = (name: string): NameRecord => ({
   available: false,
   reason: "taken",
   freeAt: null,
+  ens: name === "athena",
   holder: {
     address: "0x1111222233334444555566667777888899990000",
     since: "2025-01-21T04:50:00.000Z",
@@ -18,7 +19,8 @@ const nobodys = (name: string, reason: NameRecord["reason"]): NameRecord => ({
   name,
   available: reason === null,
   reason,
-  freeAt: reason === "resting" ? "2027-01-23T00:00:00.000Z" : null,
+  freeAt: reason === "resting" || reason === "claiming" ? "2027-01-23T00:00:00.000Z" : null,
+  ens: reason === "on-ens" || reason === "claiming",
   holder: null,
 });
 
@@ -33,6 +35,8 @@ export default {
     if (["athena", "아테나", "</script>"].includes(name)) return Response.json(held(name));
     if (name === "gaia") return Response.json(nobodys(name, "reserved"));
     if (name === "selene") return Response.json(nobodys(name, "resting"));
+    if (name === "luna") return Response.json(nobodys(name, "on-ens"));
+    if (name === "ares") return Response.json(nobodys(name, "claiming"));
     return Response.json(nobodys(name, null));
   },
 };

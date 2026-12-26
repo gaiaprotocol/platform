@@ -8,13 +8,20 @@ import {
   signedIn,
   useSession,
 } from "@gaiaprotocol/wallet";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api.ts";
+import { ensNameOf, type EnsWallet, type MyEns } from "../lib/ens.ts";
 import { longDate, messageOf } from "../lib/format.ts";
+import { namesWithout } from "../lib/leaving.ts";
 import { type Address, type MyName as Name, type MyNames, pathOf } from "../lib/names.ts";
+import { MakesWay } from "./Claim.tsx";
+import { Confirm } from "./Confirm.tsx";
+import { OnEns, takeOff } from "./OnEns.tsx";
 import { Providers } from "./Providers.tsx";
 import { Search } from "./Search.tsx";
 import { Stone } from "./Stone.tsx";
+import { Transactions } from "./Transactions.tsx";
+import { useMyEns } from "./useEns.ts";
 import { useMyNames, useNamesChanged } from "./useMyNames.ts";
 
 export default function MyName() {
@@ -63,7 +70,13 @@ function Mine({
   /** A wallet was added. It may have come with a name. */
   onAdded: () => void;
 }) {
-  const { names, givenUp } = mine;
+  const { names } = mine;
+  const { data: ens, isError: ensFailed } = useMyEns(
+    account.wallets,
+    names.map((own) => own.name),
+  );
+  // What Ethereum says now, or else what our API knew a few minutes ago.
+  const godless = ens ? ens.wallets.every(({ gods }) => gods === 0) : account.godMode === false;
   /** The name that was just registered, to show how it is cut. */
   const [fresh, setFresh] = useState<string | null>(null);
   return (
@@ -76,7 +89,7 @@ function Mine({
           </div>
         </div>
       )}
-      {names.length > 0 && account.godMode === false && (
+      {names.length > 0 && godless && (
         <p role="status" className="mt-6 max-w-prose text-error">
           None of your wallets holds a god now, so anyone in God Mode can take{" "}
           {names.length === 1 ? "your name" : "your names"}. Buy a god, or add the wallet that has
@@ -90,7 +103,9 @@ function Mine({
               <NameCard
                 name={name}
                 account={account}
-                names={names}
+                mine={mine}
+                ens={ens}
+                ensFailed={ensFailed}
                 fresh={name.name === fresh}
                 onChanged={setFresh}
               />
@@ -98,40 +113,76 @@ function Mine({
           ))}
         </ul>
       )}
-      {givenUp.length > 0 && (
-        <section aria-labelledby="given-up-title" className="mt-16 border-t border-line pt-10">
-          <h2 id="given-up-title" className="text-2xl">
-            Names you gave up
-          </h2>
-          <ul className="mt-4 grid gap-2">
-            {givenUp.map((own) => (
-              <li key={own.name} className="text-muted">
-                <a href={pathOf(own.name)} className="link text-fg">
-                  {own.name}.gaia
-                </a>
-                {account.godMode === false
-                  ? ": free for anyone in God Mode while you hold no god."
-                  : `: only you can take it back until ${longDate(own.freeAt)}.`}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <Wallets account={account} names={names} onAdded={onAdded} />
+      <GivenUp mine={mine} wallets={ens?.wallets ?? []} godless={godless} />
+      <Wallets account={account} names={names} ens={ens} onAdded={onAdded} />
     </>
+  );
+}
+
+/** Names you gave up or changed: until when they are kept for you, and which are still on ENS. */
+function GivenUp({
+  mine: { names, givenUp },
+  wallets,
+  godless,
+}: {
+  mine: MyNames;
+  wallets: EnsWallet[];
+  godless: boolean;
+}) {
+  const onEns = new Map<string, EnsWallet>();
+  for (const wallet of wallets) {
+    if (wallet.name !== null && !names.some((own) => own.name === wallet.name))
+      onEns.set(wallet.name, wallet);
+  }
+  const kept = new Map(givenUp.map(({ name, freeAt }) => [name, freeAt]));
+  const all = [...new Set([...kept.keys(), ...onEns.keys()])];
+  if (all.length === 0) return null;
+  return (
+    <section aria-labelledby="given-up-title" className="mt-16 border-t border-line pt-10">
+      <h2 id="given-up-title" className="text-2xl">
+        Names you gave up
+      </h2>
+      <ul className="mt-4 grid gap-4">
+        {all.map((name) => {
+          const freeAt = kept.get(name);
+          const wallet = onEns.get(name);
+          return (
+            <li key={name} className="text-muted">
+              <p className="max-w-prose">
+                <a href={pathOf(name)} className="link text-fg">
+                  {name}.gaia
+                </a>
+                {godless
+                  ? ": free for anyone in God Mode while you hold no god."
+                  : wallet?.gods
+                    ? `: still yours on ENS as ${ensNameOf(name)}, so nobody else can have it.`
+                    : freeAt
+                      ? `: only you can take it back until ${longDate(freeAt)}.`
+                      : ": free for anyone in God Mode."}
+              </p>
+              {wallet && <Transactions choices={[takeOff(name, wallet.address)]} />}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
 function NameCard({
   name,
   account,
-  names,
+  mine: { names, makesWay },
+  ens,
+  ensFailed,
   fresh,
   onChanged,
 }: {
   name: Name;
   account: Account;
-  names: Name[];
+  mine: MyNames;
+  ens: MyEns | undefined;
+  ensFailed: boolean;
   fresh: boolean;
   onChanged: (newName: string) => void;
 }) {
@@ -243,6 +294,9 @@ function NameCard({
         >
           For 30 days only you can take it back, as long as you hold a god. After that, anyone in
           God Mode can register it.
+          <MakesWay name={makesWay} />
+          {ens?.wallets.some((wallet) => wallet.name === name.name) &&
+            " It stays yours on ENS until you take it off there."}
         </Confirm>
       )}
       {open === "change" && (
@@ -250,6 +304,7 @@ function NameCard({
           <Search replacing={name} onRegistered={onChanged} focus />
         </div>
       )}
+      <OnEns name={name} names={names} ens={ens} failed={ensFailed} />
     </article>
   );
 }
@@ -257,10 +312,12 @@ function NameCard({
 function Wallets({
   account,
   names,
+  ens,
   onAdded,
 }: {
   account: Account;
   names: Name[];
+  ens: MyEns | undefined;
   onAdded: () => void;
 }) {
   const [leaving, setLeaving] = useState<Address | null>(null);
@@ -326,11 +383,8 @@ function Wallets({
                   onYes={() => void remove(wallet)}
                   onNo={() => setLeaving(null)}
                 >
-                  Gods in it stop counting for you, and it can no longer sign in to this account.
-                  {name &&
-                    (account.wallets.some((other) => !nameOf(other))
-                      ? ` ${name.name}.gaia will point to another wallet of yours.`
-                      : ` ${name.name}.gaia goes with it, because your other wallets have names already.`)}
+                  Gods in it stop counting for you, and it can no longer sign in to this account.{" "}
+                  {namesWithout(wallet, { wallets: account.wallets, names, ens })}
                 </Confirm>
               )}
             </li>
@@ -346,37 +400,5 @@ function Wallets({
         <AddWallet account={account} onAdded={onAdded} />
       </div>
     </section>
-  );
-}
-
-/** Asks once more, in place. */
-function Confirm({
-  question,
-  children,
-  yes,
-  busy,
-  onYes,
-  onNo,
-}: {
-  question: string;
-  children: ReactNode;
-  yes: string;
-  busy: boolean;
-  onYes: () => void;
-  onNo: () => void;
-}) {
-  return (
-    <div className="mt-6 border border-line bg-surface p-5">
-      <p className="font-medium">{question}</p>
-      <p className="mt-1 max-w-prose text-sm leading-relaxed text-muted">{children}</p>
-      <div className="mt-4 flex flex-wrap gap-3">
-        <button type="button" className="btn btn-action" disabled={busy} onClick={onYes}>
-          {yes}
-        </button>
-        <button type="button" className="btn btn-line" disabled={busy} onClick={onNo}>
-          Keep it
-        </button>
-      </div>
-    </div>
   );
 }

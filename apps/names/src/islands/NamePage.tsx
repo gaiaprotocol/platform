@@ -1,13 +1,15 @@
-import { ApiError, shortAddress } from "@gaiaprotocol/wallet";
+import { ApiError, sameAddress, shortAddress } from "@gaiaprotocol/wallet";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { api } from "../lib/api.ts";
+import { ensNameOf } from "../lib/ens.ts";
 import { longDate } from "../lib/format.ts";
 import { etherscan, godPage, godsOf } from "../lib/links.ts";
 import { letteringOf, nameInPath, type NameRecord } from "../lib/names.ts";
 import { Claim } from "./Claim.tsx";
 import { Providers } from "./Providers.tsx";
 import { Stone } from "./Stone.tsx";
+import { useEnsRecord } from "./useEns.ts";
 
 /** The Worker puts the record into the page, so that it shows without waiting for the API. */
 function recordInPage(name: string): NameRecord | undefined {
@@ -68,6 +70,7 @@ function NamePageInner() {
         heading
       />
       {holder && <Holder holder={holder} />}
+      {holder && record.ens && <OnEns name={record.name} holder={holder} />}
       <div aria-live="polite" className="mt-10 text-center empty:hidden">
         <Claim record={record} onRegistered={showCutting} onItsPage />
       </div>
@@ -85,7 +88,7 @@ function Holder({ holder }: { holder: Holder }) {
         <a href={etherscan(holder.address)} className="link font-mono" title={holder.address}>
           {shortAddress(holder.address)}
         </a>
-        <CopyButton text={holder.address} />
+        <CopyButton text={holder.address} label="Copy address" />
       </Fact>
       <Fact label="Held since">{longDate(holder.since)}</Fact>
       <Fact label="God Mode">
@@ -97,14 +100,36 @@ function Holder({ holder }: { holder: Holder }) {
   );
 }
 
+/** Where the name leads in apps that know ENS, as Ethereum has it. */
+function OnEns({ name, holder }: { name: string; holder: Holder }) {
+  const { data: record, isLoading } = useEnsRecord(name, true);
+  if (!isLoading && !record?.live) return null;
+  return (
+    <dl className="border-b border-line">
+      <Fact label="On ENS">
+        <span className="min-w-0 wrap-anywhere">{ensNameOf(name)}</span>
+        {record && !sameAddress(record.target, holder.address) && (
+          <span className="text-muted">
+            leads to{" "}
+            <a href={etherscan(record.target)} className="link font-mono" title={record.target}>
+              {shortAddress(record.target)}
+            </a>
+          </span>
+        )}
+        <CopyButton text={ensNameOf(name)} label="Copy name" />
+      </Fact>
+    </dl>
+  );
+}
+
 const Fact = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="py-5 sm:px-6 sm:first:pl-0">
     <dt className="text-sm text-muted">{label}</dt>
-    <dd className="mt-1 flex items-center gap-3 text-lg">{children}</dd>
+    <dd className="mt-1 flex flex-wrap items-center gap-x-3 text-lg">{children}</dd>
   </div>
 );
 
-function CopyButton({ text }: { text: string }) {
+function CopyButton({ text, label }: { text: string; label: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
@@ -117,7 +142,7 @@ function CopyButton({ text }: { text: string }) {
         });
       }}
     >
-      {copied ? "Copied" : "Copy address"}
+      {copied ? "Copied" : label}
     </button>
   );
 }

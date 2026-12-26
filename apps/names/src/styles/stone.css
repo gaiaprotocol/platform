@@ -188,6 +188,11 @@
       min-width: 0;
       max-width: 100%;
     }
+
+    /* A name that is too wide for the stone scrolls in its cell. The ending stays whole. */
+    .stone-suffix {
+      flex: none;
+    }
   }
 
   /* The input is as wide as the text in it: a hidden copy of the text sets the width. */

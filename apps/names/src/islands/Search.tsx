@@ -74,6 +74,13 @@ export function Search({
           <a href={pathOf(registered)} className="btn btn-line mt-5">
             Open its page
           </a>
+          <p className="mt-4 text-sm text-muted">
+            In{" "}
+            <a href="/my" className="link">
+              My name
+            </a>
+            , you can have it work in other apps too.
+          </p>
         </div>
       </div>
     );

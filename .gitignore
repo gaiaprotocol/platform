@@ -9,3 +9,5 @@ dist/
 *.log
 .DS_Store
 dist-worker/
+contracts/cache/
+contracts/out/
