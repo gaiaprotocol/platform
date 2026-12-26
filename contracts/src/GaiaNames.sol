@@ -229,7 +229,7 @@ contract GaiaNames is
 
     /// @dev Tells those who keep a copy of ENS where a name points now. They may listen for either
     /// of the first two, so ENSIP-9 asks for both. The last one is for all other EVM chains. It
-    /// holds until a contract is deployed at the target, which nobody tells this one about.
+    /// holds until a contract comes to the target or goes, which nobody tells this one about.
     function _announce(bytes32 node, address target) private {
         emit AddressChanged(node, ETHEREUM, _addressOn(target, ETHEREUM));
         emit AddrChanged(node, target);

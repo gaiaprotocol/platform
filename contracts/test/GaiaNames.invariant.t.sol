@@ -13,7 +13,7 @@ contract World is Setup {
     string[] public labels =
         ["athena", "ares", unicode"아테나", "a-name-too-long-for-one-storage-slot"];
     address[] public wallets;
-    /// @dev Where contracts will be deployed. Until then they look like wallets.
+    /// @dev Where contracts come and go. Without one they look like wallets.
     address[] public sites;
 
     mapping(string label => address) public holderOf;
@@ -66,6 +66,13 @@ contract World is Setup {
                 (uint256 coinType, bytes memory target) = abi.decode(log.data, (uint256, bytes));
                 heardOn[log.topics[1]][coinType] = target;
             }
+        }
+        // Whatever changes later, it was true when it was said.
+        for (uint256 i; i < logs.length; i++) {
+            bytes32 node = logs[i].topics[1];
+            (address holder,, bool live) = names.recordOf(node);
+            if (holder != address(0) && !live) continue;
+            assertEq(heardOn[node][ANY_EVM_CHAIN], names.addr(node, ANY_EVM_CHAIN), "said");
         }
     }
 
@@ -172,8 +179,9 @@ contract World is Setup {
         gods.transferFrom(holder, wallets[to % 4], god % 3);
     }
 
-    function deployAt(uint256 site) external {
-        vm.etch(sites[site % 3], address(gods).code);
+    function deployOrDestroy(uint256 which) external {
+        address site = sites[which % 3];
+        vm.etch(site, site.code.length == 0 ? address(gods).code : bytes(""));
     }
 }
 
@@ -187,7 +195,7 @@ contract GaiaNamesInvariants is Setup {
         actions[1] = World.point.selector;
         actions[2] = World.release.selector;
         actions[3] = World.sellGod.selector;
-        actions[4] = World.deployAt.selector;
+        actions[4] = World.deployOrDestroy.selector;
         targetSelector(FuzzSelector(address(world), actions));
         targetContract(address(world));
     }
@@ -201,7 +209,7 @@ contract GaiaNamesInvariants is Setup {
     }
 
     /// @dev As long as they see two things for themselves, which are no events of this contract:
-    /// whether the holder still has a god, and whether the name points to a contract by now.
+    /// whether the holder still has a god, and whether the name points to a contract now.
     function invariant_ListenersKnowTheAnswers() public view {
         for (uint256 i; i < 4; i++) {
             string memory label = world.labels(i);
@@ -214,7 +222,7 @@ contract GaiaNamesInvariants is Setup {
                 world.heardOn(node, ETHEREUM), world.answeredOn(i, ETHEREUM), "heard for Ethereum"
             );
             assertEq(
-                target.code.length == 0 ? world.heardOn(node, ANY_EVM_CHAIN) : bytes(""),
+                target.code.length == 0 ? world.heardOn(node, ETHEREUM) : bytes(""),
                 world.answeredOn(i, ANY_EVM_CHAIN),
                 "heard for other chains"
             );
@@ -243,8 +251,14 @@ contract GaiaNamesInvariants is Setup {
         world.claim(3, 1, 5);
         bytes memory before = world.answeredOn(1, ANY_EVM_CHAIN);
         assertEq(before, abi.encodePacked(world.sites(0)));
-        world.deployAt(0);
+        world.deployOrDestroy(0);
         assertEq(world.answeredOn(1, ANY_EVM_CHAIN), "");
         assertEq(world.heardOn(nodeOf(world.labels(1)), ANY_EVM_CHAIN), before);
+
+        // And the other way round.
+        world.point(3, 1, 5);
+        assertEq(world.heardOn(nodeOf(world.labels(1)), ANY_EVM_CHAIN), "");
+        world.deployOrDestroy(0);
+        assertEq(world.answeredOn(1, ANY_EVM_CHAIN), before);
     }
 }
