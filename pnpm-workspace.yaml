@@ -42,3 +42,9 @@ overrides:
   "@reown/appkit-wallet>zod@<4.6.6": ^4.6.6
   # drizzle-kit still lists this old loader, but no longer calls it.
   "@esbuild-kit/core-utils>esbuild@<0.25.0": ^0.25.0
+
+# The forge of npm ends with success whatever happens, so tests that failed passed our checks.
+# The patch hands on how the real forge ended. contracts/test/forge.test.ts notices when it is
+# gone.
+patchedDependencies:
+  "@foundry-rs/forge@1.7.1": patches/@foundry-rs__forge@1.7.1.patch

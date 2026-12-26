@@ -483,7 +483,7 @@ contract GaiaNamesTest is Setup {
         uint256 deadline = block.timestamp;
         bytes memory changed = voucherBy(apiKey, "athena", athena, deadline);
         bit = bound(bit, 0, changed.length * 8 - 1);
-        changed[bit / 8] ^= bytes1(uint8(1 << (bit % 8)));
+        changed[bit / 8] ^= bytes1(uint8(2 ** (bit % 8)));
         bytes[3] memory forged =
             [bytes(junk), voucherBy(otherKey, "athena", athena, deadline), changed];
         for (uint256 i; i < forged.length; i++) {

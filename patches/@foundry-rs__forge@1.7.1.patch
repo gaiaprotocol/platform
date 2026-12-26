@@ -1,0 +1,14 @@
+diff --git a/bin.mjs b/bin.mjs
+index 2413fea428301cd9fd2f22f58d44378181e166a3..c0ce938b17580edae73ece326cf1c111ed020b3b 100755
+--- a/bin.mjs
++++ b/bin.mjs
+@@ -33,6 +33,9 @@ const child = NodeChildProcess.spawn(
+   process.argv.slice(2),
+   { stdio: 'inherit' }
+ )
++child.on('exit', (code) => {
++  process.exitCode = code ?? 1
++})
+ 
+ /**
+  * @type {Record<'SIGINT' | 'SIGTERM', () => void>}
