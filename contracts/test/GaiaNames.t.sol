@@ -132,6 +132,28 @@ contract GaiaNamesTest is Setup {
         names.claim("athena", athena, deadline, voucher);
     }
 
+    /// @dev A signature can be mirrored or shortened (ERC-2098) by anyone who has it.
+    function test_VouchersCountInOneFormOnly() public {
+        uint256 deadline = block.timestamp;
+        bytes memory voucher = voucherBy(apiKey, "athena", athena, deadline);
+        (bytes32 r, uint256 s, bytes1 v) =
+            abi.decode(bytes.concat(voucher, new bytes(31)), (bytes32, uint256, bytes1));
+        uint256 otherS = SECP256K1_ORDER - s;
+        vm.startPrank(athena);
+        vm.expectRevert(
+            abi.encodeWithSelector(ECDSA.ECDSAInvalidSignatureS.selector, bytes32(otherS))
+        );
+        names.claim(
+            "athena", athena, deadline, abi.encodePacked(r, otherS, v == 0x1b ? 0x1c : 0x1b)
+        );
+        vm.expectRevert(
+            abi.encodeWithSelector(ECDSA.ECDSAInvalidSignatureLength.selector, uint256(64))
+        );
+        names.claim("athena", athena, deadline, abi.encodePacked(r, v == 0x1b ? s : s | (1 << 255)));
+        names.claim("athena", athena, deadline, voucher);
+        assertEq(answer("athena"), athena);
+    }
+
     function test_EmptyLabelIsNoName() public {
         uint256 deadline = block.timestamp;
         bytes memory voucher = voucherBy(apiKey, "", athena, deadline);
@@ -162,6 +184,27 @@ contract GaiaNamesTest is Setup {
         vm.prank(ares);
         names.claim("athena", ares, deadline, voucher);
         assertEq(answer("athena"), athena);
+    }
+
+    /// @dev Gods can be lent for a single transaction. This test runs in one.
+    function test_ABorrowedGodGetsNobodyAName() public {
+        claimAs(athena, "athena");
+        sellGod(ares, 1, mortal);
+        uint256 deadline = block.timestamp;
+        bytes memory voucher = voucherBy(apiKey, "athena", mortal, deadline);
+        vm.expectRevert(abi.encodeWithSelector(GaiaNames.NameHeld.selector, athena));
+        vm.prank(mortal);
+        names.claim("athena", mortal, deadline, voucher);
+        claimAs(mortal, "ares");
+        assertEq(answer("ares"), mortal);
+
+        sellGod(mortal, 1, ares);
+        assertEq(answer("athena"), athena);
+        assertEq(answer("ares"), address(0));
+        // Nor does it keep the name from others.
+        claimAs(ares, "ares");
+        assertEq(answer("ares"), ares);
+        assertEq(names.labelOf(mortal), "");
     }
 
     function test_OnlyTheHolderChangesTheName() public {
