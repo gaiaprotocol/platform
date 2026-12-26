@@ -107,7 +107,9 @@ const addressOf = (name: string) => chain.client.getEnsAddress({ name });
 const nameOf = (address: Address) => chain.client.getEnsName({ address });
 
 beforeAll(async () => {
-  chain = await startChain("--fork-url", RPC);
+  // Public nodes leave some requests without an answer. Anvil would wait 45 seconds before it
+  // asks again, and the tests would run out of time.
+  chain = await startChain("--fork-url", RPC, "--timeout", "5000");
   ({ owner, resolver: before } = await ensState(chain.client));
   await chain.client.impersonateAccount({ address: owner });
   api = await chain.wallet();
