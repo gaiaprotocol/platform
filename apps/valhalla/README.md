@@ -39,6 +39,8 @@ Nobody at Gaia reads reported messages. An AI model on Workers AI does (`worker/
 - What breaks the rules is hidden for everyone. When it hides three messages of the same person within a week, they cannot write for a week.
 - Three people who report the same message hide it without the AI. That does not count against its sender, so that a few people together cannot silence someone.
 
+Gaia's own accounts can shut an account out: open the god of the person under “Gods” and choose “Shut out of Valhalla”. That deletes everything the person wrote, and their account cannot come in again until it is let in under “Chats”. Such an account shows gods and numbers but no words, so this is for what people tell Gaia by email. Someone who is shut out can come back with another wallet and another god.
+
 ## Within the Workers Free plan
 
 Everything is in one Durable Object that sleeps between messages (WebSocket hibernation), and it can do a limited number of things a day: 100,000 requests, where 20 incoming messages count as one, and 100,000 written rows. That is why nobody can write more than 10 messages at once and then one every 1.5 seconds, why reading is written down only every 20 seconds, and why a room makes a phone ring at most once a minute. These numbers are at the top of `worker/hall.ts`. Photos stop at 9 GB, before R2 costs anything. When a limit of Cloudflare is reached, Valhalla stops until the next day, and nothing is charged.
@@ -76,5 +78,7 @@ pnpm wrangler deploy
 ```
 
 valhalla.gaia.cc belongs to `apps/closed` until then. Take it off that Worker first.
+
+On the same day, deploy `apps/site` with the day of the opening in `src/pages/privacy.astro` and `src/pages/child-safety-policy.astro`, and change what `apps/site`, `apps/gods` and `apps/closed` say about Valhalla.
 
 Never replace `MESSAGE_KEY`: what was written before cannot be opened with another one, and everyone sees that it cannot be read any more. After a new `PUSH_KEY`, each app signs up for notifications again the next time it is open.
