@@ -22,7 +22,10 @@ import { askAboutLink, isOurs, MessageMenu, ReactionRow } from "./MessageMenu.ts
 import { answer } from "./replying.ts";
 import { closeSheet, openSheet } from "./Sheet.tsx";
 
-function Words({ text }: { text: string }) {
+/** Links from someone new lead nowhere until this person says yes to them. */
+function Words({ text, room }: { text: string; room: Room["id"] }) {
+  const isInvited = useKnown((known) => known.rooms.get(room)?.invited);
+  if (isInvited) return text;
   return partsOf(text).map((part, i) =>
     "link" in part ? (
       <a
@@ -328,7 +331,7 @@ export const Bubble = memo(function Bubble({ message, room, mine, seen, last, ju
                   : `text-base leading-[1.34] whitespace-pre-wrap ${isPicture ? "flow-root w-0 min-w-full px-3.25 pt-2 pb-2.25" : ""}`
               }
             >
-              {isLarge ? text : <Words text={text} />}
+              {isLarge ? text : <Words text={text} room={room} />}
               {!isLarge && when("float-right mt-1.75 -mr-0.75 -mb-1 ml-2.5")}
             </div>
           )}
