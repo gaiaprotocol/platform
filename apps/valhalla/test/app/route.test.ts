@@ -82,6 +82,8 @@ describe("addresses", () => {
       { at: "gods" },
       { at: "you" },
       { at: "new" },
+      { at: "search" },
+      { at: "search", room: 12 },
       { at: "to", person: 7 },
       { at: "person", person: 7 },
       { at: "chat", room: 12 },
@@ -182,5 +184,70 @@ describe("moving around", () => {
     expect(browser.path).toBe("/chat/4");
     history.back();
     expect(screen.get()).toMatchObject({ here: { at: "chats" }, tab: "chats" });
+  });
+});
+
+describe("a search", () => {
+  it("is there at once, and ends with going back", async () => {
+    const { closeSearch, openSearch, screen } = await openAt("/");
+    openSearch();
+    expect(browser.waiting).toEqual([]);
+    expect(screen.get()).toMatchObject({ tab: "chats", search: { at: "search" } });
+    history.back();
+    expect(screen.get()).toMatchObject({ here: { at: "chats" }, search: undefined });
+    openSearch();
+    closeSearch();
+    expect(screen.get().search).toBeUndefined();
+    expect(browser.at).toBe(0);
+  });
+
+  it("is still there after a look at what it found", async () => {
+    const { go, openSearch, screen } = await openAt("/");
+    openSearch();
+    const { search } = screen.get();
+    go({ at: "chat", room: 4 });
+    browser.paint();
+    expect(screen.get().search).toBe(search);
+    history.back();
+    browser.paint();
+    expect(screen.get()).toMatchObject({ here: { at: "search" }, chat: undefined });
+  });
+
+  it("in one chat leads back to that chat", async () => {
+    const { closeSearch, go, openSearch, screen } = await openAt("/");
+    go({ at: "chat", room: 4 });
+    browser.paint();
+    openSearch(4);
+    expect(browser.path).toBe("/search/4");
+    closeSearch();
+    browser.paint();
+    expect(screen.get()).toMatchObject({ here: { at: "chat", room: 4 }, search: undefined });
+  });
+
+  it("ends when someone goes to the chats", async () => {
+    const { go, goToTab, openSearch, screen } = await openAt("/");
+    openSearch();
+    goToTab("chats");
+    expect(browser.at).toBe(0);
+    go({ at: "chat", room: 4 });
+    openSearch(4);
+    goToTab("chats");
+    // And not back at the chat, which is what was there before.
+    expect(screen.get()).toMatchObject({ here: { at: "chats" }, search: undefined });
+  });
+
+  it("goes next to what is open on a wide screen", async () => {
+    const { closeSearch, go, goToTab, openSearch, screen } = await openAt("/", true);
+    go({ at: "chat", room: 4 });
+    goToTab("gods");
+    openSearch(4);
+    expect(browser.path).toBe("/chat/4");
+    const chat = { at: "chat", room: 4 };
+    expect(screen.get()).toMatchObject({ here: chat, tab: "chats", search: { room: 4 } });
+    closeSearch();
+    expect(screen.get()).toMatchObject({ here: chat, tab: "chats", search: undefined });
+    openSearch();
+    goToTab("chats");
+    expect(screen.get()).toMatchObject({ here: chat, search: undefined });
   });
 });

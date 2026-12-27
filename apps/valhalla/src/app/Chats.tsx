@@ -9,12 +9,12 @@ import {
   Search as SearchIcon,
   SquarePen,
 } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import emblem from "../assets/emblem.webp";
 import hall from "../assets/hall.webp";
 import { otherIn, unreadIn } from "../lib/known.ts";
 import type { Outgoing } from "../lib/outgoing.ts";
-import { go, screen } from "../lib/route.ts";
+import { closeSearch, go, openSearch, screen } from "../lib/route.ts";
 import { app, useKnown, waitingIn } from "../lib/valhalla.ts";
 import { eventOf, lineOf, nameOf, shortNameOf, titleOf, whenOf } from "../lib/words.ts";
 import { useTyping } from "./Chat.tsx";
@@ -22,43 +22,48 @@ import { God, RoomFace } from "./Face.tsx";
 import { useMinutes } from "./hooks.ts";
 import { Invites } from "./Invites.tsx";
 import { Count } from "./Messages.tsx";
-import { Results, SearchField, searching, stopSearching } from "./Search.tsx";
+import { Results, SearchField } from "./Search.tsx";
+
+const HEADER =
+  "relative z-2 flex-none bg-bg px-3.5 pt-[calc(env(safe-area-inset-top)+0.375rem)] pb-2.5";
 
 /** All chats of the person, the ones with something new first. */
 export function Chats() {
-  const { on: isSearching, room } = searching.use((now) => now);
-  const [words, setWords] = useState("");
-  const close = useCallback(() => {
-    stopSearching();
-    setWords("");
-  }, []);
-
+  const search = screen.use((now) => now.search);
   return (
     <>
-      <header className="relative z-2 flex-none bg-bg px-3.5 pt-[calc(env(safe-area-inset-top)+0.375rem)] pb-2.5">
-        {isSearching ? (
-          <div className="flex h-11 items-center">
-            <SearchField
-              value={words}
-              onChange={setWords}
-              onClose={close}
-              placeholder={room === undefined ? "Search" : "Search in this chat"}
-            />
-          </div>
-        ) : (
+      {search && <Searching key={search.room} room={search.room} />}
+      {/* It stays, so that it is where it was when the search is over. */}
+      <div className={search ? "hidden" : "flex min-h-0 flex-1 flex-col"}>
+        <header className={HEADER}>
           <Top />
-        )}
+        </header>
+        <div className="scroll min-h-0 flex-1">
+          <Now />
+          <Invites />
+          <List />
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Searching({ room }: { room: number | undefined }) {
+  const [words, setWords] = useState("");
+  return (
+    <>
+      <header className={HEADER}>
+        <div className="flex h-11 items-center">
+          <SearchField
+            value={words}
+            onChange={setWords}
+            onClose={closeSearch}
+            placeholder={room === undefined ? "Search" : "Search in this chat"}
+          />
+        </div>
       </header>
       <div className="scroll min-h-0 flex-1">
-        {isSearching ? (
-          <Results words={words} room={room} />
-        ) : (
-          <>
-            <Now />
-            <Invites />
-            <List />
-          </>
-        )}
+        <Results words={words} room={room} />
       </div>
     </>
   );
@@ -73,7 +78,7 @@ function Top() {
         type="button"
         aria-label="Search"
         className="tap text-accent"
-        onClick={() => searching.set({ on: true })}
+        onClick={() => openSearch()}
       >
         <SearchIcon className="size-6" strokeWidth={1.75} aria-hidden="true" />
       </button>

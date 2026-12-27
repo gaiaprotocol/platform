@@ -12,13 +12,13 @@ import {
 import { useMemo, useState } from "react";
 import { largeImage } from "../lib/gods.ts";
 import { directWith, otherIn } from "../lib/known.ts";
-import { go, goBack } from "../lib/route.ts";
+import { go, goBack, openSearch } from "../lib/route.ts";
 import { ask, useKnown } from "../lib/valhalla.ts";
 import { aboutOf, count, lineOf, nameOf, titleOf, whenOf } from "../lib/words.ts";
 import { chooseNotify, Missing } from "./Chat.tsx";
 import { Face, God, RoomFace } from "./Face.tsx";
 import { askToBlock, askToReport } from "./MessageMenu.tsx";
-import { Result, searchIn } from "./Search.tsx";
+import { Result } from "./Search.tsx";
 import { closeSheet, openSheet, Row, SheetText } from "./Sheet.tsx";
 
 /** Someone's god, and what can be done with them. */
@@ -114,7 +114,7 @@ function Doing({ person }: { person: Person }) {
           <button
             type="button"
             aria-label="Search in this chat"
-            onClick={() => searchIn(room.id)}
+            onClick={() => openSearch(room.id)}
             className="dark-button"
           >
             <Search className="size-5" strokeWidth={1.75} aria-hidden="true" />

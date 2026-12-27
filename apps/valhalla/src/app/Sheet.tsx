@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 import { Store } from "../lib/store.ts";
 import { app } from "../lib/valhalla.ts";
 
@@ -26,7 +26,8 @@ export function SheetHost() {
   const shown = open ?? last;
   const isLost = Boolean(shown?.inside) && !isInside;
 
-  useEffect(() => {
+  // Before what comes next wants the keyboard. Nothing gets it while the sheet is open.
+  useLayoutEffect(() => {
     if (!open || isLost) return dialog.current?.close();
     setLast(open);
     if (!dialog.current?.open) dialog.current?.showModal();

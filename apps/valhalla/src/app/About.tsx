@@ -12,13 +12,13 @@ import {
   UserPlus,
 } from "lucide-react";
 import { useState } from "react";
-import { go, goBack } from "../lib/route.ts";
+import { go, goBack, openSearch } from "../lib/route.ts";
 import { ask, useKnown } from "../lib/valhalla.ts";
 import { aboutOf, count, nameOf, titleOf } from "../lib/words.ts";
 import { askToLeave, chooseNotify, Missing } from "./Chat.tsx";
 import { Face, RoomFace } from "./Face.tsx";
 import { ChoosePeople } from "./NewChat.tsx";
-import { Result, searchIn } from "./Search.tsx";
+import { Result } from "./Search.tsx";
 import { closeSheet, confirm, openSheet, Row, SheetButtons, SheetText } from "./Sheet.tsx";
 
 /** Who is in a room, and how it is set up. */
@@ -73,7 +73,7 @@ function AboutRoom({ room }: { room: Room }) {
             </Row>
           )}
           {!me.covered && (
-            <Row icon={Search} onClick={() => searchIn(room.id)}>
+            <Row icon={Search} onClick={() => openSearch(room.id)}>
               Search in this chat
             </Row>
           )}

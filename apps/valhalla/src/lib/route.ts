@@ -6,6 +6,8 @@ export type Tab = "chats" | "gods" | "you";
 /** What is on the screen. Every one has an address of its own, so that notifications can open it. */
 export type Route =
   | { at: Tab }
+  /** Looking for something, in one room or in all. It takes the place of the list of chats. */
+  | { at: "search"; room?: number }
   | { at: "new" }
   /** Someone there is no conversation with so far. */
   | { at: "to"; person: number }
@@ -16,10 +18,15 @@ export type Route =
 export const isTab = (route: Route): route is { at: Tab } =>
   route.at === "chats" || route.at === "gods" || route.at === "you";
 
+/** Whether a screen lies over the tabs on a phone, and next to them on a wide screen. */
+export const isOver = (route: Route) => !isTab(route) && route.at !== "search";
+
 export function pathOf(route: Route): string {
   switch (route.at) {
     case "chats":
       return "/";
+    case "search":
+      return route.room === undefined ? "/search" : `/search/${route.room}`;
     case "to":
       return `/to/${route.person}`;
     case "person":
@@ -37,6 +44,7 @@ export function routeAt(path: string): Route {
   const [, first = "", second = "", third = ""] = path.split("/");
   const number = /^[1-9]\d{0,14}$/.test(second) ? Number(second) : undefined;
   if (first === "gods" || first === "you" || first === "new") return { at: first };
+  if (first === "search") return number === undefined ? { at: first } : { at: first, room: number };
   if (number !== undefined) {
     if (first === "to") return { at: "to", person: number };
     if (first === "p") return { at: "person", person: number };
@@ -51,9 +59,12 @@ interface Screen {
   tab: Tab;
   /** The chat that is open. It stays open while someone looks at who is in it. */
   chat: OpenChat | undefined;
+  /** The search that is open. It stays open while someone looks at what it found. */
+  search: OpenSearch | undefined;
 }
 
 type OpenChat = Extract<Route, { at: "chat" | "to" }>;
+type OpenSearch = Extract<Route, { at: "search" }>;
 
 const chatAt = (here: Route, before?: OpenChat): OpenChat | undefined =>
   here.at === "chat" || here.at === "to"
@@ -61,6 +72,9 @@ const chatAt = (here: Route, before?: OpenChat): OpenChat | undefined =>
     : here.at === "person" || here.at === "about"
       ? before
       : undefined;
+
+const searchAt = (here: Route, before?: OpenSearch): OpenSearch | undefined =>
+  here.at === "search" ? here : isTab(here) ? undefined : before;
 
 const start = globalThis.location ? routeAt(location.pathname) : ({ at: "chats" } as const);
 /**
@@ -71,6 +85,7 @@ let wanted: Screen = {
   here: start,
   tab: isTab(start) ? start.at : "chats",
   chat: chatAt(start),
+  search: searchAt(start),
 };
 export const screen = new Store<Screen>(wanted);
 
@@ -86,8 +101,9 @@ const WIDE = "(min-width: 900px)";
 const STILL = "(prefers-reduced-motion: reduce)";
 
 function show(here: Route, move: Move) {
-  const tab = isTab(here) ? here.at : wanted.tab;
-  wanted = { here, tab, chat: chatAt(here, wanted.chat) };
+  const tab = isTab(here) ? here.at : here.at === "search" ? "chats" : wanted.tab;
+  const { chat, search } = wanted;
+  wanted = { here, tab, chat: chatAt(here, chat), search: searchAt(here, search) };
   wantedDepth = depth();
   const update = () => flushSync(() => screen.set(wanted));
   const still =
@@ -110,7 +126,8 @@ function show(here: Route, move: Move) {
 export function go(to: Route, how: "push" | "replace" = "push") {
   if (how === "push") history.pushState({ depth: depth() + 1 }, "", pathOf(to));
   else history.replaceState({ depth: depth() }, "", pathOf(to));
-  show(to, how === "push" ? "in" : "none");
+  // iPhones only bring up the keyboard for a field that is there at once.
+  show(to, how === "push" && to.at !== "search" ? "in" : "none");
 }
 
 /** Back to where someone came from, or to another screen when the app was opened right here. */
@@ -120,16 +137,32 @@ export function goBack(otherwise: Route = { at: "chats" }) {
   show(otherwise, "out");
 }
 
+/** What is open next to the tabs on a wide screen stays there while they change. */
+const isBeside = () => isOver(wanted.here) && matchMedia(WIDE).matches;
+
+export function openSearch(room?: number) {
+  const search: OpenSearch = { at: "search", ...(room === undefined ? {} : { room }) };
+  if (!isBeside()) return go(search);
+  wanted = { ...wanted, tab: "chats", search };
+  flushSync(() => screen.set(wanted));
+}
+
+export function closeSearch() {
+  if (wanted.here.at === "search") return goBack();
+  wanted = { ...wanted, search: undefined };
+  screen.set(wanted);
+}
+
 /** Tabs do not pile up: going back from any of them leads to the chats. */
 export function goToTab(tab: Tab) {
-  const { here } = wanted;
+  const { here, search } = wanted;
   if (here.at === tab) return;
-  // What is open next to the tabs stays there.
-  if (!isTab(here) && matchMedia(WIDE).matches) {
-    wanted = { ...wanted, tab };
+  if (isBeside()) {
+    wanted = { ...wanted, tab, search: tab === wanted.tab ? undefined : search };
     return screen.set(wanted);
   }
-  if (tab === "chats" && isTab(here) && depth() > 0) return history.back();
+  const cameFromChats = isTab(here) || (here.at === "search" && here.room === undefined);
+  if (tab === "chats" && cameFromChats && depth() > 0) return history.back();
   history[here.at === "chats" ? "pushState" : "replaceState"](
     { depth: here.at === "chats" ? depth() + 1 : depth() },
     "",
@@ -142,9 +175,12 @@ export function goToTab(tab: Tab) {
 export function followHistory() {
   addEventListener("popstate", (event) => {
     const here = routeAt(location.pathname);
-    const between = isTab(here) && isTab(wanted.here);
+    const isBack = depth() < wantedDepth;
+    // Whoever goes back from a search is done with it.
+    if (isBack && wanted.here.at === "search") wanted = { ...wanted, search: undefined };
+    const between = !isOver(here) && !isOver(wanted.here);
     // Some phones slide the screens themselves.
     if (between || event.hasUAVisualTransition) return show(here, "none");
-    show(here, depth() < wantedDepth ? "out" : "in");
+    show(here, isBack ? "out" : "in");
   });
 }

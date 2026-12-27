@@ -4,22 +4,12 @@ import { type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState 
 import { searchKept } from "../lib/kept.ts";
 import { otherIn } from "../lib/known.ts";
 import { go } from "../lib/route.ts";
-import { Store } from "../lib/store.ts";
 import { useKnown } from "../lib/valhalla.ts";
 import { aboutOf, lineOf, nameOf, titleOf, whenOf } from "../lib/words.ts";
 import { Face, RoomFace } from "./Face.tsx";
 import { openAt } from "./Messages.tsx";
 
 const MOST = 60;
-
-/** Whether the list of chats shows a search, and in which room if only in one. */
-export const searching = new Store<{ on: boolean; room?: number | undefined }>({ on: false });
-
-export function searchIn(room: number) {
-  go({ at: "chats" });
-  searching.set({ on: true, room });
-}
-export const stopSearching = () => searching.set({ on: false, room: undefined });
 
 export const fold = (text: string) => text.normalize("NFKC").toLocaleLowerCase();
 

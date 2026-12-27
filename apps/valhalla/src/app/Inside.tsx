@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useRef } from "react";
 import emblem from "../assets/emblem.webp";
 import { unreadInAll } from "../lib/known.ts";
 import { lookAtPush } from "../lib/push.ts";
-import { goToTab, isTab, type Route, screen, type Tab } from "../lib/route.ts";
+import { goToTab, isOver, type Route, screen, type Tab } from "../lib/route.ts";
 import { app, useKnown } from "../lib/valhalla.ts";
 import { About } from "./About.tsx";
 import { Chat, FirstChat } from "./Chat.tsx";
@@ -23,7 +23,7 @@ export function Inside() {
   const { here, tab, chat } = screen.use((now) => now);
   const isWide = useWide();
   usePush();
-  const opened = !isTab(here);
+  const opened = isOver(here);
   const isUnder = opened && !isWide;
   return (
     <div className="app wide:grid wide:grid-cols-[23.75rem_1fr]">

@@ -13,14 +13,13 @@ import {
 import { type ReactNode, useEffect } from "react";
 import { directWith, otherIn, unreadIn } from "../lib/known.ts";
 import type { Outgoing } from "../lib/outgoing.ts";
-import { go, goBack } from "../lib/route.ts";
+import { go, goBack, openSearch } from "../lib/route.ts";
 import { app, ask, openRoom, useKnown } from "../lib/valhalla.ts";
 import { aboutOf, count, dayOf, nameOf, shortNameOf, timeOf, titleOf } from "../lib/words.ts";
 import { Composer } from "./Composer.tsx";
 import { RoomFace } from "./Face.tsx";
 import { askToBlock } from "./MessageMenu.tsx";
 import { Messages } from "./Messages.tsx";
-import { searchIn } from "./Search.tsx";
 import { closeSheet, confirm, openSheet, Row, SheetRows, SheetText } from "./Sheet.tsx";
 
 /** A room, open to read and write. */
@@ -307,7 +306,7 @@ function RoomMenu({ room, other }: { room: Room; other: Person | undefined }) {
         </Row>
       )}
       {room.id > 0 && !covered && (
-        <Row icon={Search} onClick={then(() => searchIn(room.id))}>
+        <Row icon={Search} onClick={then(() => openSearch(room.id))}>
           Search in this chat
         </Row>
       )}
