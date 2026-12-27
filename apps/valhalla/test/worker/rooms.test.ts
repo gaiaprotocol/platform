@@ -81,6 +81,9 @@ describe("a conversation", () => {
     expect(await ben.hear("left-room")).toEqual({ t: "left-room", room });
     expect((await roomsOf(ben)).map(({ id }) => id)).toEqual([HALL]);
     await expect(ben.say(room, "Still here?")).rejects.toThrow("not in this chat");
+    // For the one who kept it, it is still a conversation with the other.
+    const kept = (await roomsOf(ana)).find(({ id }) => id === room);
+    expect(kept?.people.toSorted()).toEqual([ana.id, ben.id].toSorted());
 
     await ana.say(room, "Are you there?");
     // They said yes before, by writing or not, but this one never wrote: so it asks again.

@@ -217,6 +217,7 @@ export interface PhotoRow {
 
 type Value = string | number | null | ArrayBuffer | Uint8Array;
 export const pairOf = (a: number, b: number) => (a < b ? `${a}:${b}` : `${b}:${a}`);
+export const bothIn = (pair: string) => pair.split(":").map(Number);
 
 /** Everything Valhalla keeps, in the SQLite database of the hall. */
 export class Store {
@@ -480,12 +481,12 @@ export class Store {
   setNotify = (room: number, person: number, notify: Notify) =>
     this.run("UPDATE members SET notify = ? WHERE room = ? AND person = ?", notify, room, person);
 
-  /** Messages that wait for someone in the rooms where they want to hear of every one. */
+  /** Messages that wait for someone, in all rooms but those they muted. The app counts the same way. */
   unreadBy = (person: number) =>
     this.count(
       `SELECT sum(rooms.last - members.read) AS n
        FROM members JOIN rooms ON rooms.id = members.room
-       WHERE members.person = ? AND members.notify = 'all'`,
+       WHERE members.person = ? AND members.notify <> 'none'`,
       person,
     );
 

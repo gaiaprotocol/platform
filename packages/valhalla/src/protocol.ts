@@ -65,7 +65,10 @@ export interface Room {
   kind: "hall" | "direct" | "group";
   /** Of groups. Null for other rooms, and when it is covered. */
   title: string | null;
-  /** Everyone in it, you included. Empty for the hall, where everyone is. */
+  /**
+   * Everyone in it, you included. Empty for the hall, where everyone is. A conversation has both,
+   * even after one of them closed it.
+   */
   people: number[];
   /** Who can rename a group and take people out of it. */
   owner: number | null;

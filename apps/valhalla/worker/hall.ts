@@ -38,6 +38,7 @@ import { measureJpeg } from "./picture.ts";
 import { isDevice, type Notice, Push } from "./push.ts";
 import { Seal } from "./seal.ts";
 import {
+  bothIn,
   type Listener,
   type MemberRow,
   type MessageRow,
@@ -476,7 +477,8 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
       kind: room.kind,
       title:
         room.title && !viewer.covered ? this.seal.openText(room.title, titlePlace(room.id)) : null,
-      people: members.map(({ person }) => person),
+      // Someone who closed a conversation is still the one it is with.
+      people: room.pair ? bothIn(room.pair) : members.map(({ person }) => person),
       owner: room.owner,
       invited: Boolean(me?.invited),
       waiting: room.kind === "direct" && others.some(({ invited }) => invited),
@@ -594,10 +596,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
 
   /** The other one in a conversation. */
   private otherIn(room: RoomRow, viewer: Viewer): PersonRow {
-    const id = room.pair
-      ?.split(":")
-      .map(Number)
-      .find((one) => one !== viewer.person);
+    const id = bothIn(room.pair ?? "").find((one) => one !== viewer.person);
     const person = id === undefined ? undefined : this.store.person(id);
     if (!person) throw new Error("A conversation without the other one");
     return person;
