@@ -3,8 +3,9 @@
  *
  *   pnpm --filter @gaiaprotocol/valhalla-app demo
  *
- * It asks api.gaia.cc what a few gods look like, and nothing else leaves the computer. `--still`
- * keeps people from talking by themselves, and `--dev` serves the app with Astro's dev server.
+ * It asks our servers what a few gods look like. Nothing else leaves the computer, unless someone
+ * turns on notifications: those come from the push service of their browser. `--still` keeps people
+ * from talking by themselves, and `--dev` serves the app with Astro's dev server.
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";

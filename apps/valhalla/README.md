@@ -1,0 +1,80 @@
+# Valhalla
+
+The messenger of those who hold one of The Gods, for [valhalla.gaia.cc](https://valhalla.gaia.cc). It is a web app that people put on their home screen. It is not open yet.
+
+- **The Great Hall**, a room with everyone in it, chats of two, and groups of up to 100.
+- **Messages** with photos, emoji, answers, reactions and one's own gods. They can be taken back, and they show when they were read.
+- **Faces.** Everyone is one of their gods, with the `.gaia` name of the wallet that holds it.
+- **Notifications**, search, and everything that a phone already has while there is no connection.
+
+## How it fits together
+
+| Part                    | What it does                                                                                         |
+| ----------------------- | ---------------------------------------------------------------------------------------------------- |
+| `src`, `public`         | The app: one static page from Astro, with React in it. The device keeps its messages (IndexedDB)     |
+| `sw`                    | Its service worker: opens the app without a connection, and shows notifications                      |
+| `worker`                | The server: a Durable Object called `Hall` with every room in it, and the photos in R2               |
+| `apps/api/src/valhalla` | The door: finds out who someone is and whether they hold a god, and hands their requests to the hall |
+| `packages/valhalla`     | What the three of them say to each other                                                             |
+
+The internet gets nothing from this Worker but static files. The app connects to `wss://api.gaia.cc/valhalla/socket`, because the session cookie belongs to api.gaia.cc. gaia-api passes the connection on over a service binding, which nobody else can use, and the hall believes what it is told there.
+
+Every ten minutes gaia-api tells the hall who holds a god. Whoever does not any more loses their seat. After 90 days without one the hall deletes them, with everything they wrote.
+
+## What people write
+
+- **Sealed.** Text, photos and the names of groups are encrypted (AES-256-GCM) before they are stored. This is not end-to-end encryption: the server opens them to pass them on. Whoever has both the key and the database can read everything, so nobody should have them.
+- **90 days.** The hall deletes messages and photos that are older. Phones may keep them for longer.
+- **Not for the people who run Gaia.** The wallets in `OPERATOR_WALLETS` of gaia-api make an account _covered_. The hall never sends it what others write, nor their names, photos, reactions and groups. It gets numbers instead, such as how many messages there were today. An account that was covered once stays so, and a cookie covers every browser that it was signed in on, whoever signs in there later. Without that list, Valhalla does not open for anyone.
+- **Not in logs.** Errors are logged by their name alone, and this Worker does not log requests.
+- **Not in notifications.** They say who wrote, never what. They are encrypted for one device, so the push services that carry them cannot read even that.
+
+People can take back single messages, or everything at once, also after they have sold their god.
+
+## Reports
+
+Nobody at Gaia reads reported messages. An AI model on Workers AI does (`worker/judge.ts`), by the rules that `/rules` tells everyone:
+
+- It looks at every message that someone reports, and at every photo before it is sent. While it does not answer, nobody can send photos, and reports are tried again for about a day.
+- What breaks the rules is hidden for everyone. When it hides three messages of the same person within a week, they cannot write for a week.
+- Three people who report the same message hide it without the AI. That does not count against its sender, so that a few people together cannot silence someone.
+
+## Within the Workers Free plan
+
+Everything is in one Durable Object that sleeps between messages (WebSocket hibernation), and it can do a limited number of things a day: 100,000 requests, where 20 incoming messages count as one, and 100,000 written rows. That is why nobody can write more than 10 messages at once and then one every 1.5 seconds, why reading is written down only every 20 seconds, and why a room makes a phone ring at most once a minute. These numbers are at the top of `worker/hall.ts`. Photos stop at 9 GB, before R2 costs anything. When a limit of Cloudflare is reached, Valhalla stops until the next day, and nothing is charged.
+
+## Working on it
+
+```bash
+pnpm demo     # all of Valhalla on this computer, with made-up people who answer
+pnpm test     # the server inside the Workers runtime, and the parts of the app without a page
+pnpm build    # static pages, then a dry run of the Worker
+```
+
+The demo needs no wallet. Open <http://localhost:8787/demo/enter?as=you> to come in as someone who holds a god, and `?as=operator` for a covered account. `pnpm demo --still` keeps the others quiet, and `--dev` serves the app with Astro's dev server.
+
+Try changes in Safari and in Chrome: they differ in the keyboard, in how a list keeps its place, and in notifications.
+
+## Setting it up
+
+gaia-api cannot be deployed without this Worker, so this one goes first.
+
+```bash
+# In apps/valhalla. The bucket deletes by itself what the hall failed to delete.
+pnpm wrangler r2 bucket create valhalla-photos
+pnpm wrangler r2 bucket lifecycle add valhalla-photos after-91-days --expire-days 91
+pnpm build && pnpm wrangler deploy
+
+# Straight into Cloudflare, so that nobody ever sees them.
+openssl rand -base64 32 | pnpm wrangler secret put MESSAGE_KEY
+node -p 'JSON.stringify(crypto.generateKeyPairSync("ec", { namedCurve: "P-256" }).privateKey.export({ format: "jwk" }))' | pnpm wrangler secret put PUSH_KEY
+
+# In apps/api
+pnpm wrangler d1 migrations apply gaia --remote
+pnpm wrangler secret put OPERATOR_WALLETS   # addresses, separated by commas
+pnpm wrangler deploy
+```
+
+valhalla.gaia.cc belongs to `apps/closed` until then. Take it off that Worker first.
+
+Never replace `MESSAGE_KEY`: what was written before cannot be opened with another one, and everyone sees that it cannot be read any more. After a new `PUSH_KEY`, each app signs up for notifications again the next time it is open.

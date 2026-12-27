@@ -1,6 +1,6 @@
 # Gaia API
 
-[api.gaia.cc](https://api.gaia.cc): accounts, The Gods data and `.gaia` names for every Gaia app. Hono on Cloudflare Workers with a D1 database.
+[api.gaia.cc](https://api.gaia.cc): accounts, The Gods data and `.gaia` names for every Gaia app, and the door of Valhalla. Hono on Cloudflare Workers with a D1 database.
 
 ## Signing in
 
@@ -95,6 +95,24 @@ The job has a time of its own in `wrangler.jsonc`, because a run on the Workers 
 Answers from Ethereum that are more than three minutes old do not count (`src/chain.ts`): the public nodes that we ask fall behind at times. `test/random-names.ts` plays people who do all of this in any order and at once.
 
 The key that signs is the secret `NAMES_SIGNER_KEY`. Without it the API gives no vouchers, and everything else works. For local development put any key in `.dev.vars`. What to do when it gets out is in the [contracts README](../../contracts/README.md#when-the-apis-key-gets-out).
+
+## Valhalla
+
+The messenger itself is in [apps/valhalla](../valhalla/README.md), and this API is the only way into it. It finds out who someone is and whether they hold a god, and passes their request on to the Worker `gaia-valhalla`, without their cookie.
+
+| Request                     | What it does                                                                                          |
+| --------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `GET /valhalla/socket`      | The WebSocket of the app. Whoever cannot come in gets one that closes with the reason (`CLOSED`)      |
+| `POST /valhalla/photos`     | Keeps a JPEG of up to 1.5 MB and 1600 pixels for a message: `{ id, width, height }`                   |
+| `GET /valhalla/photos/{id}` | A photo, for those who can see its message                                                            |
+| `DELETE /valhalla/me`       | Takes back everything that the signed-in person wrote. It works without a god too                     |
+| `PUT /me/face`              | Which of their gods others see: `{ "god": 46 }`. Until then it is the first one in a wallet of theirs |
+
+- **What others see.** One god, and the name and up to twelve other gods of the wallet that holds it. Nobody learns there which other wallets belong to the same account.
+- **Operators.** `OPERATOR_WALLETS` is a secret with the wallets of the people who run Gaia, separated by commas. Valhalla never sends their accounts what others write. While the secret is missing or not a list of addresses, Valhalla stays closed for everyone.
+- **Seats.** A job tells the hall every ten minutes who holds a god, and it closes the seats of the others. Signing out closes Valhalla on that browser at once.
+
+This Worker cannot be deployed before `gaia-valhalla` is there.
 
 ## Working on it
 

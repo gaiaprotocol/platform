@@ -19,7 +19,7 @@ export const apps = [
   },
   {
     name: "Personas",
-    description: "An onchain profile with posts and a chat room of your own, on Base.",
+    description: "An onchain profile with posts of your own, on Base.",
     icon: Drama,
     url: undefined,
     status: "Being rebuilt",
