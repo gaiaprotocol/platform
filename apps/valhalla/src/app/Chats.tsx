@@ -73,7 +73,7 @@ function Top() {
   const on = app.use((now) => now.on);
   const covered = useKnown((known) => known.me.covered);
   return (
-    <div className="grid grid-cols-[2.75rem_1fr_2.75rem] items-center">
+    <div className="grid grid-cols-[var(--tap)_minmax(0,1fr)_var(--tap)] items-center">
       <button
         type="button"
         aria-label="Search"
@@ -82,9 +82,11 @@ function Top() {
       >
         <SearchIcon className="size-6" strokeWidth={1.75} aria-hidden="true" />
       </button>
-      <h1 className="flex items-center justify-center gap-2.25 font-display text-lg font-medium tracking-[0.13em]">
-        <img src={emblem.src} alt="" className="emblem w-8.5" />
-        <Steady on={on} />
+      <h1 className="@container bg-bg">
+        <span className="flex items-center justify-center gap-[0.5em] font-display text-[min(1.125rem,11cqi)] font-medium tracking-[0.13em]">
+          <img src={emblem.src} alt="" className="emblem w-[1.9em]" />
+          <Steady on={on} />
+        </span>
       </h1>
       {!covered && (
         <button
@@ -109,7 +111,7 @@ function Steady({ on }: { on: boolean }) {
     return () => clearTimeout(timer);
   }, [on]);
   return isLate ? (
-    <span role="status" className="font-sans text-[0.9375rem] tracking-normal text-muted">
+    <span role="status" className="font-sans text-[0.83em] tracking-normal text-muted">
       Connecting…
     </span>
   ) : (
@@ -281,10 +283,14 @@ function ChatRow({ room }: { room: Room }) {
       >
         <RoomFace room={room} showHere />
         <span className="flex h-full min-w-0 flex-col justify-center gap-0.75 border-b border-hair">
-          <span className="flex items-center gap-2">
+          <span className="@container flex items-center gap-2">
             <b className="truncate text-[1.03125rem] font-semibold">{title}</b>
             {isPinned && (
-              <Pin className="size-4 flex-none text-faint" strokeWidth={1.75} aria-label="Pinned" />
+              <Pin
+                className="size-4 flex-none text-faint @max-[12rem]:hidden"
+                strokeWidth={1.75}
+                aria-label="Pinned"
+              />
             )}
             {at > 0 && (
               <time className="ml-auto flex-none text-[0.78125rem] text-faint tabular-nums">

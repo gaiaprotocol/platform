@@ -128,13 +128,10 @@ export function Messages({ room }: { room: Room }) {
   const typist = [...(typing?.keys() ?? [])].find((who) => !me.blocked.includes(who));
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 opacity-80"
-        style={{
-          background: `linear-gradient(rgb(11 10 8 / 0.35), rgb(11 10 8 / 0.82) 46%, var(--color-bg) 78%), url(${hall.src}) 50% 0 / auto 78% no-repeat`,
-        }}
-      />
+      <div aria-hidden="true" className="absolute inset-0 opacity-80">
+        <img src={hall.src} alt="" className="h-[78%] w-full object-cover object-top" />
+        <div className="absolute inset-0 bg-[linear-gradient(rgb(11_10_8/0.35),rgb(11_10_8/0.82)_46%,var(--color-bg)_78%)]" />
+      </div>
       <Scroller ref={scroller} onMove={look}>
         {isAll ? (
           <Beginning room={room} />
@@ -155,7 +152,7 @@ export function Messages({ room }: { room: Room }) {
           />
         ))}
         {typist !== undefined && (
-          <div className="mt-2.25 grid animate-rise grid-cols-[34px_1fr] items-end gap-2">
+          <div className="mt-2.25 grid animate-rise grid-cols-[2.125rem_1fr] items-end gap-2">
             <Face person={typist} className="h-9.75 w-8" />
             <span
               role="status"
@@ -267,7 +264,7 @@ function Piece({
       ));
       if (mine) return <div className="mt-2.25 flex flex-col items-end gap-0.75">{bubbles}</div>;
       return (
-        <div className="mt-2.25 grid grid-cols-[34px_1fr] items-end gap-2">
+        <div className="mt-2.25 grid grid-cols-[2.125rem_1fr] items-end gap-2">
           <button
             type="button"
             aria-label={nameIn(item.from)}

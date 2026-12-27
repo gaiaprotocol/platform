@@ -30,7 +30,7 @@ export function ReactionRow({
           aria-label={`React with ${emoji}`}
           aria-pressed={given === emoji}
           onClick={() => give(given === emoji ? null : emoji)}
-          className={`grid aspect-square place-items-center rounded-full text-[1.75rem] leading-none active:scale-125 ${given === emoji ? "bg-accent/25" : ""} transition-transform`}
+          className={`grid aspect-square place-items-center rounded-full text-[min(1.75rem,8.75vw)] leading-none active:scale-125 ${given === emoji ? "bg-accent/25" : ""} transition-transform`}
         >
           {emoji}
         </button>

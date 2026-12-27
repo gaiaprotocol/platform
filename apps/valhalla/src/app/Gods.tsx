@@ -41,7 +41,7 @@ export function Gods() {
         {groups.map(({ title, those }) => (
           <section key={title}>
             <h2 className="pt-4 pb-3 text-[0.8125rem] font-semibold text-muted">{title}</h2>
-            <ul className="grid grid-cols-[repeat(auto-fill,minmax(4.75rem,1fr))] gap-x-3 gap-y-5">
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(4.75rem,40%),1fr))] gap-x-3 gap-y-5">
               {those.map((one) => (
                 <li key={one.id}>
                   <button

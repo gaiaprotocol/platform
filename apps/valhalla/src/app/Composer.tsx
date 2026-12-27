@@ -173,7 +173,7 @@ export function Composer({ to, room }: { to: Outgoing["to"]; room: Room }) {
               aria-label="Message"
               enterKeyHint={isTouch ? "enter" : "send"}
               autoCapitalize="sentences"
-              className="scroll max-h-37 min-h-10 flex-1 resize-none bg-transparent py-2.25 pl-3.75 leading-5.5 outline-none placeholder:text-faint"
+              className="scroll max-h-37 min-h-10 min-w-0 flex-1 resize-none bg-transparent py-2.25 pl-3.75 leading-5.5 outline-none placeholder:text-faint"
               onChange={(event) => {
                 write(event.target.value);
                 if ("room" in to && event.target.value && !covered) tellTyping(to.room);

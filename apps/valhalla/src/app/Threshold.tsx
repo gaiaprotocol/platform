@@ -16,7 +16,7 @@ export function Threshold({ children }: { children?: ReactNode }) {
       <div className="scroll relative h-full">
         <main className="mx-auto flex min-h-full max-w-104 flex-col px-5.5 pt-[calc(env(safe-area-inset-top)+clamp(1rem,7.5dvh,5rem))] pb-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.75rem))] text-center">
           <img src={emblem.src} alt="" className="emblem mx-auto w-23" />
-          <h1 className="mt-2 pl-[0.14em] font-display text-[1.9375rem] font-medium tracking-[0.14em]">
+          <h1 className="mt-2 pl-[0.14em] font-display text-[min(1.9375rem,12vw)] font-medium tracking-[0.14em]">
             VALHALLA
           </h1>
           {children}

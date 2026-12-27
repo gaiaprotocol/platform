@@ -43,7 +43,7 @@ function Picture({ person }: { person: Person }) {
   const where = !inside ? ", not in Valhalla any more" : here ? ", here now" : "";
   return (
     <header className="relative h-[27.875rem] wide:h-[34rem]">
-      <div className="absolute inset-y-0 left-1/2 w-full max-w-136 -translate-x-1/2 wide:mask-[linear-gradient(90deg,transparent,#000_22%,#000_78%,transparent)]">
+      <div className="absolute inset-y-0 left-1/2 w-full max-w-136 -translate-x-1/2 min-[34rem]:mask-[linear-gradient(90deg,transparent,#000_22%,#000_78%,transparent)]">
         {/* The large picture takes a moment. Until then the small one stands in for it. */}
         {[image, largeImage(image)].map((address, i) => (
           <img
@@ -87,12 +87,12 @@ function Doing({ person }: { person: Person }) {
   const canWrite = person.inside && !person.official && !covered;
   const write = () => go(room ? { at: "chat", room: room.id } : { at: "to", person: person.id });
   return (
-    <div className="mx-auto grid max-w-lg grid-cols-[2.1fr_1fr_1fr] gap-2.25 px-4.5 pt-4.5 pb-1">
+    <div className="mx-auto flex max-w-lg flex-wrap gap-2.25 px-4.5 pt-4.5 pb-1">
       <button
         type="button"
         disabled={!canWrite}
         onClick={write}
-        className={`gold-button ${room ? "" : "col-span-3"}`}
+        className="gold-button flex-[2.1_1_auto] px-3"
       >
         <MessageCircle className="size-5" strokeWidth={1.75} aria-hidden="true" />
         Message
@@ -103,7 +103,7 @@ function Doing({ person }: { person: Person }) {
             type="button"
             aria-label="Notifications"
             onClick={() => chooseNotify(room)}
-            className="dark-button"
+            className="dark-button flex-[1_1_var(--tap)] px-0"
           >
             {room.notify === "none" ? (
               <BellOff className="size-5" strokeWidth={1.75} aria-hidden="true" />
@@ -115,14 +115,14 @@ function Doing({ person }: { person: Person }) {
             type="button"
             aria-label="Search in this chat"
             onClick={() => openSearch(room.id)}
-            className="dark-button"
+            className="dark-button flex-[1_1_var(--tap)] px-0"
           >
             <Search className="size-5" strokeWidth={1.75} aria-hidden="true" />
           </button>
         </>
       )}
       {!canWrite && person.inside && (
-        <p className="col-span-3 text-center text-sm text-faint">
+        <p className="basis-full text-center text-sm text-faint">
           {covered
             ? "Private chats are closed for this account."
             : "This account does not take private messages."}

@@ -27,11 +27,14 @@ export default function Door() {
 
 /** Two who are there, and a seat between them. */
 function Seats() {
-  const god = "arch h-28 w-22 object-cover brightness-80 sepia-[0.26]";
+  const god = "arch h-[7em] w-[5.5em] object-cover brightness-80 sepia-[0.26]";
   return (
-    <div aria-hidden="true" className="mt-9 flex items-end justify-center gap-5">
+    <div
+      aria-hidden="true"
+      className="mt-9 flex items-end justify-center gap-[1.25em] text-[min(1rem,4vw)]"
+    >
       <img src={left.src} alt="" className={god} />
-      <span className="h-42 w-31 rounded-[999px_999px_3px_3px] bg-linear-to-b from-accent/35 to-accent/5 shadow-[0_0_0_1.5px_var(--color-accent),0_0_0_6px_var(--color-bg),0_0_0_7px_var(--color-accent),0_0_60px_rgb(200_164_93/0.36)]" />
+      <span className="h-[10.5em] w-[7.75em] rounded-[999px_999px_3px_3px] bg-linear-to-b from-accent/35 to-accent/5 shadow-[0_0_0_1.5px_var(--color-accent),0_0_0_6px_var(--color-bg),0_0_0_7px_var(--color-accent),0_0_60px_rgb(200_164_93/0.36)]" />
       <img src={right.src} alt="" className={god} />
     </div>
   );

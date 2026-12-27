@@ -196,7 +196,11 @@ function Head({ room, other }: { room: Room; other: Person | undefined }) {
         onClick={about}
         className="flex min-w-0 flex-1 items-center gap-2.75 text-left wide:pl-2"
       >
-        <RoomFace room={room} className="h-11 w-9.25" showHere />
+        <RoomFace
+          room={room}
+          className="h-[min(2.75rem,14vw)] w-[min(2.3125rem,11.8vw)]"
+          showHere
+        />
         <span className="min-w-0">
           <b className="block truncate text-[1.03125rem] font-semibold">{titleOf(room, other)}</b>
           <small className="block truncate text-[0.78125rem] text-muted">
