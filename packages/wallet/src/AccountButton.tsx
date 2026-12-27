@@ -1,11 +1,10 @@
 import { ChevronDown, LogOut, Sparkles, Wallet } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { type Config, useConfig } from "wagmi";
-import { signInWith } from "./connect.ts";
 import { shortAddress } from "./format.ts";
 import { Providers } from "./Providers.tsx";
-import { signedIn, signOut, useSession } from "./session.ts";
-import { WalletDialog } from "./WalletDialog.tsx";
+import { signOut, useSession } from "./session.ts";
+import { SignInDialog } from "./SignInDialog.tsx";
 
 const ASK = "gaia:sign-in";
 
@@ -47,16 +46,7 @@ function AccountMenu({ mine }: { mine: MenuLink }) {
           <Wallet className="size-4" aria-hidden="true" />
           Sign in
         </button>
-        <WalletDialog
-          dialog={dialog}
-          title="Sign in with a wallet"
-          choose={async (connector, connected) =>
-            signedIn(await signInWith(config, connector, connected))
-          }
-        >
-          Your wallet signs a message that proves it is yours. It costs nothing and moves no tokens.
-          We never ask for an email, a password or your real name.
-        </WalletDialog>
+        <SignInDialog dialog={dialog} />
       </>
     );
   }

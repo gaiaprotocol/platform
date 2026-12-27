@@ -7,7 +7,7 @@ Wallets are browser wallets through EIP-6963, wallet apps on phones through Wall
 ## Using it in an app
 
 1. Make a config with `createWalletConfig` (see `apps/names/src/lib/wallet.ts`) and wrap every island in `Providers`. Islands share one session and one query client.
-2. Put `AccountButton` in the header. Other islands call `askToSignIn()` to open its dialog, and read the session with `useSession()`.
+2. Put `AccountButton` in the header. Other islands call `askToSignIn()` to open its dialog, and read the session with `useSession()`. An app without a header, such as Valhalla, opens `SignInDialog` itself.
 3. Import `@gaiaprotocol/wallet/styles.css` after Tailwind, so that it finds the classes used here.
 4. In `astro.config.mjs`, add `appkitViem` to the Vite plugins and `contentSecurityPolicy()` to `security.csp`, both from `@gaiaprotocol/wallet/astro`.
 5. Add the app's origin to `APP_ORIGINS` in `apps/api/wrangler.jsonc`. The session cookie belongs to api.gaia.cc, so signing in works only on addresses under gaia.cc.

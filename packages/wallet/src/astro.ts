@@ -32,7 +32,8 @@ export const appkitViem = {
 export const contentSecurityPolicy = () => {
   const local = [process.env.PUBLIC_GAIA_API, process.env.PUBLIC_ETHEREUM_RPC_URL]
     .filter((url) => url !== undefined)
-    .map((url) => ` ${url}`)
+    // Sockets go to the same places.
+    .map((url) => ` ${url} ${url.replace(/^http/, "ws")}`)
     .join("");
   return {
     directives: [
