@@ -139,11 +139,22 @@ export interface Me {
   pushKey: string;
 }
 
+/** Someone whom Gaia shut out. */
+export interface ShutOut {
+  /** The number they had as a person. */
+  id: number;
+  /** The god that was their face. */
+  god: number;
+  at: number;
+}
+
 /** Numbers for Gaia's own accounts, which never see words. */
 export interface Stats {
   messagesToday: number;
   hiddenToday: number;
   people: number;
+  /** The newest first. */
+  shutOut: ShutOut[];
 }
 
 export interface Welcome {
@@ -202,6 +213,7 @@ export interface Answers {
   rename: null;
   notify: null;
   block: null;
+  "shut-out": ShutOut[];
   push: null;
   unpush: null;
 }
@@ -242,6 +254,11 @@ export interface Asks {
   rename: { room: number; title: string };
   notify: { room: number; to: Notify };
   block: { who: number; on: boolean };
+  /**
+   * For accounts of Gaia itself: deletes everything someone wrote and keeps their account out, or
+   * lets it come in again.
+   */
+  "shut-out": { who: number; on: boolean };
   push: { device: PushDevice };
   unpush: { endpoint: string };
 }
@@ -270,6 +287,8 @@ export const CLOSED = {
   godOnItsWay: 4_404,
   /** They erased themselves. */
   erased: 4_410,
+  /** Gaia shut them out. */
+  shutOut: 4_423,
   /** Ethereum did not answer, or Valhalla is not set up. */
   notNow: 4_503,
 } as const;

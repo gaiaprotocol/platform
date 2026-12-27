@@ -57,6 +57,10 @@ const WORDS: Record<Exclude<Place, "opening" | "inside">, { title: string; body:
     title: "You took everything back",
     body: "What you wrote is gone for everyone. If you come again, you start anew.",
   },
+  "shut-out": {
+    title: "Your seat was taken away",
+    body: "Gaia shut this account out for breaking the house rules, and what it wrote is deleted. Do you think that this is a mistake? The house rules say how to reach us.",
+  },
   closed: {
     title: "Valhalla does not open right now",
     body: "We keep trying, and it opens by itself as soon as it can.",
@@ -87,8 +91,13 @@ function Asking({ place }: { place: Place }) {
             Meet The Gods
           </a>
         )}
+        {place === "shut-out" && (
+          <a href="/rules" className={`dark-button ${LARGE}`}>
+            Read the house rules
+          </a>
+        )}
       </div>
-      {(place === "no-god" || place === "god-on-its-way") && (
+      {(place === "no-god" || place === "god-on-its-way" || place === "shut-out") && (
         <button
           type="button"
           className="mt-3 px-4 py-2 text-[0.9375rem] font-semibold text-accent"

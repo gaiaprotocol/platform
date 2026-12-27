@@ -116,6 +116,7 @@ export function parseCommand(frame: string | ArrayBuffer): Command | undefined {
     case "notify":
       return isCount(room) && isOneOf(said.to, NOTIFY) ? { t, n, room, to: said.to } : undefined;
     case "block":
+    case "shut-out":
       return isCount(who) && typeof said.on === "boolean" ? { t, n, who, on: said.on } : undefined;
     case "push": {
       const device = deviceOf(said.device);

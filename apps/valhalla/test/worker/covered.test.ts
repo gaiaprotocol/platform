@@ -67,7 +67,12 @@ describe("a covered account", () => {
       covered: { lines: 1 },
     });
     expect(laptop.welcome.people.find(({ id }) => id === gaia.id)?.name).toBe("gaiaprotocol");
-    expect(laptop.welcome.stats).toEqual({ messagesToday: 9, hiddenToday: 0, people: 3 });
+    expect(laptop.welcome.stats).toEqual({
+      messagesToday: 9,
+      hiddenToday: 0,
+      people: 3,
+      shutOut: [],
+    });
     // Others get all of it.
     expect(ben.raw.join("\n")).toContain(WORDS.hall);
     expect((await Phone.open()).welcome).not.toHaveProperty("stats");

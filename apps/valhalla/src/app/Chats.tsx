@@ -1,9 +1,10 @@
-import type { Message, Room } from "@gaiaprotocol/valhalla";
+import type { Message, Room, Stats } from "@gaiaprotocol/valhalla";
 import {
   Check,
   CheckCheck,
   CircleAlert,
   Clock3,
+  DoorOpen,
   EyeOff,
   Pin,
   Search as SearchIcon,
@@ -15,14 +16,15 @@ import hall from "../assets/hall.webp";
 import { otherIn, unreadIn } from "../lib/known.ts";
 import type { Outgoing } from "../lib/outgoing.ts";
 import { closeSearch, go, openSearch, screen } from "../lib/route.ts";
-import { app, useKnown, waitingIn } from "../lib/valhalla.ts";
-import { eventOf, lineOf, nameOf, shortNameOf, titleOf, whenOf } from "../lib/words.ts";
+import { app, shutOut, useKnown, waitingIn } from "../lib/valhalla.ts";
+import { count, eventOf, lineOf, nameOf, shortNameOf, titleOf, whenOf } from "../lib/words.ts";
 import { useTyping } from "./Chat.tsx";
 import { God, RoomFace } from "./Face.tsx";
 import { useMinutes } from "./hooks.ts";
 import { Invites } from "./Invites.tsx";
 import { Count } from "./Messages.tsx";
 import { Results, SearchField } from "./Search.tsx";
+import { confirm, openSheet, Row, SheetRows, SheetText } from "./Sheet.tsx";
 
 const HEADER =
   "relative z-2 flex-none bg-bg px-3.5 pt-[calc(env(safe-area-inset-top)+0.375rem)] pb-2.5";
@@ -223,15 +225,11 @@ function List() {
 }
 
 /** What our own accounts see in place of what others write. */
-function Covered({
-  stats: { messagesToday, people, hiddenToday },
-}: {
-  stats: { messagesToday: number; people: number; hiddenToday: number };
-}) {
+function Covered({ stats }: { stats: Stats }) {
   const numbers = [
-    ["Messages today", messagesToday],
-    ["People", people],
-    ["Hidden", hiddenToday],
+    ["Messages today", stats.messagesToday],
+    ["People", stats.people],
+    ["Hidden", stats.hiddenToday],
   ] as const;
   return (
     <section className="mx-3.5 my-3 grid grid-cols-[1.5rem_1fr] gap-x-3 gap-y-0.75 rounded-[14px] bg-surface px-3.75 pt-3.25 pb-3.5 text-sm text-muted shadow-[inset_0_0_0_1px_rgb(200_164_93/0.28)]">
@@ -248,9 +246,44 @@ function Covered({
           </div>
         ))}
       </dl>
+      {stats.shutOut.length > 0 && (
+        <button
+          type="button"
+          className="col-start-2 mt-1 justify-self-start py-1.5 font-semibold text-accent"
+          onClick={() => openSheet(<ShutOut />)}
+        >
+          {`${count(stats.shutOut.length, "account")} shut out`}
+        </button>
+      )}
     </section>
   );
 }
+
+function ShutOut() {
+  const those = useKnown(({ stats }) => stats?.shutOut ?? none);
+  return (
+    <>
+      <SheetText title="Shut out of Valhalla">
+        <p>Tap one to let the account come in again.</p>
+      </SheetText>
+      <SheetRows>
+        {those.map(({ id, god, at }) => (
+          <Row key={id} icon={DoorOpen} end={whenOf(at)} onClick={() => askToLetIn(id, god)}>
+            {`God #${god}`}
+          </Row>
+        ))}
+      </SheetRows>
+    </>
+  );
+}
+
+const askToLetIn = (id: number, god: number) =>
+  confirm({
+    title: `Let the account of God #${god} in again?`,
+    body: "It gets a new seat if it still holds a god. What it wrote before stays deleted.",
+    yes: "Let it in",
+    onYes: () => void shutOut(id, false),
+  });
 
 const none: readonly never[] = [];
 

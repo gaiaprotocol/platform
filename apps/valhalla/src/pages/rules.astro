@@ -14,6 +14,7 @@ const forbidden = [
   "Someone else's private details, such as an address, a phone number or an identity card.",
   "Tricks to get at someone's money, private keys or seed phrase.",
 ];
+const email = "gaiaprotocolcontact@gmail.com";
 ---
 
 <Layout
@@ -74,6 +75,10 @@ const forbidden = [
       <li>
         You can block anyone. You no longer see what they write, and they cannot write to you alone.
       </li>
+      <li>
+        Gaia can shut an account out for good, for example after threats or when someone harms
+        children. Everything that it wrote is deleted then.
+      </li>
     </ul>
 
     <h2>What happens to what you write</h2>
@@ -113,9 +118,16 @@ const forbidden = [
       advice on what to buy or sell.
     </p>
     <p>
-      How Gaia handles your data in general is in the{" "}
+      How Gaia handles your data is in the{" "}
       <a href="https://gaiaprotocol.com/privacy">privacy policy</a>. How we protect children is in
       the <a href="https://gaiaprotocol.com/child-safety-policy">child safety policy</a>.
+    </p>
+
+    <h2>How to reach us</h2>
+    <p>
+      The fastest way to report something is in the app: hold the message and choose Report. For
+      everything else, write to <a href={`mailto:${email}`}>{email}</a>. If it is about someone,
+      give us the number of their god and the time, and leave out what they wrote.
     </p>
   </main>
 </Layout>

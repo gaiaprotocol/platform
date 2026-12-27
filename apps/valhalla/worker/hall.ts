@@ -21,6 +21,7 @@ import {
   type Result,
   type Room,
   type RoomEvent,
+  type ShutOut,
   type Stats,
   type Welcome,
 } from "@gaiaprotocol/valhalla";
@@ -146,6 +147,14 @@ function close(socket: WebSocket, code: number) {
   }
 }
 
+/** Opens a socket only to close it: that is how an app learns why it cannot come in. */
+function turnAway(code: number): Response {
+  const { 0: theirs, 1: ours } = new WebSocketPair();
+  ours.accept();
+  ours.close(code);
+  return new Response(null, { status: 101, webSocket: theirs });
+}
+
 /** Logs that something failed, never with what: an error can quote what people wrote. */
 const logFailure = (where: string, error: unknown) =>
   console.error(`${where}: ${error instanceof Error ? error.name : "failed"}`);
@@ -219,6 +228,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
   }
 
   private enter(visitor: Visitor, since: number): Response {
+    if (this.store.isShutOut(visitor.account)) return turnAway(CLOSED.shutOut);
     const now = Date.now();
     this.sweep(now);
     const { person, changed } = this.store.arrive(visitor, now);
@@ -288,6 +298,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     messagesToday: this.store.messagesToday(),
     hiddenToday: this.store.countHidden(Date.parse(today())),
     people: this.store.countPeople(),
+    shutOut: this.store.allShutOut(),
   });
 
   async keepOnly(accounts: string[], madeAt: number) {
@@ -416,6 +427,8 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
         return this.setNotify(seat, command.room, command.to);
       case "block":
         return this.block(seat, command.who, command.on);
+      case "shut-out":
+        return this.shutOut(seat, command.who, command.on);
       case "push":
         return this.addDevice(seat, command.device);
       case "unpush":
@@ -960,6 +973,20 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     this.blocks.delete(viewer.person);
     this.tellPerson(viewer.person, (me) => ({ t: "me", me: this.meView(me) }));
     return null;
+  }
+
+  /** Gaia decides this by numbers and by what people tell it. It does not see what someone wrote. */
+  private shutOut(viewer: Viewer, who: number, on: boolean): ShutOut[] {
+    if (!this.store.person(viewer.person)?.official) throw new Refused("Only Gaia can do this.");
+    if (on) {
+      const person = this.store.person(who);
+      if (!person?.account) throw new Refused("They are not in Valhalla any more.");
+      if (person.official) throw new Refused("This is an account of Gaia itself.");
+      this.store.shutOut(person);
+      this.forget(who);
+      this.hangUpOn(who, CLOSED.shutOut);
+    } else this.store.letIn(who);
+    return this.store.allShutOut();
   }
 
   // Reading, typing, being there

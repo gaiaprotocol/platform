@@ -4,6 +4,7 @@ import {
   Bell,
   BellOff,
   ChevronLeft,
+  DoorClosed,
   Flag,
   MessageCircle,
   Search,
@@ -13,13 +14,13 @@ import { useMemo, useState } from "react";
 import { largeImage } from "../lib/gods.ts";
 import { directWith, otherIn } from "../lib/known.ts";
 import { go, goBack, openSearch } from "../lib/route.ts";
-import { ask, useKnown } from "../lib/valhalla.ts";
+import { ask, shutOut, useKnown } from "../lib/valhalla.ts";
 import { aboutOf, count, lineOf, nameOf, titleOf, whenOf } from "../lib/words.ts";
 import { chooseNotify, Missing } from "./Chat.tsx";
 import { Face, God, RoomFace } from "./Face.tsx";
 import { askToBlock, askToReport } from "./MessageMenu.tsx";
 import { Result } from "./Search.tsx";
-import { closeSheet, openSheet, Row, SheetText } from "./Sheet.tsx";
+import { closeSheet, confirm, openSheet, Row, SheetText } from "./Sheet.tsx";
 
 /** Someone's god, and what can be done with them. */
 export function Profile({ id }: { id: number }) {
@@ -165,6 +166,8 @@ function More({ person }: { person: Person }) {
   const name = nameOf(person);
   const rooms = useKnown((known) => known.rooms);
   const blocked = useKnown((known) => known.me.blocked.includes(id));
+  const covered = useKnown((known) => known.me.covered);
+  const isGaia = useKnown((known) => Boolean(known.people.get(known.me.id)?.official));
   const shared = [...rooms.values()].filter(
     (room) => room.kind === "group" && room.people.includes(id),
   );
@@ -185,13 +188,28 @@ function More({ person }: { person: Person }) {
         >
           {blocked ? "Unblock" : "Block"}
         </Row>
-        <Row icon={Flag} red onClick={() => openSheet(<ReportWhich person={person} />)}>
-          Report
-        </Row>
+        {!covered && (
+          <Row icon={Flag} red onClick={() => openSheet(<ReportWhich person={person} />)}>
+            Report
+          </Row>
+        )}
+        {isGaia && !person.official && (
+          <Row icon={DoorClosed} red onClick={() => askToShutOut(id, name)}>
+            Shut out of Valhalla
+          </Row>
+        )}
       </div>
     </div>
   );
 }
+
+const askToShutOut = (id: number, name: string) =>
+  confirm({
+    title: `Shut ${name} out?`,
+    body: "Everything they wrote is deleted for everyone, and their account cannot come in again. You can let it in later, but what they wrote stays deleted.",
+    yes: "Shut them out",
+    onYes: () => void shutOut(id, true),
+  });
 
 const showShared = (shared: Room[], name: string) =>
   openSheet(

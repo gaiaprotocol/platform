@@ -50,6 +50,7 @@ export type Place =
   | "god-on-its-way"
   /** They took everything back and left. */
   | "erased"
+  | "shut-out"
   | "closed";
 
 export interface App {
@@ -121,6 +122,8 @@ const link: Link = new Link({
       case CLOSED.erased:
         void accountApi.signOut().catch(() => undefined);
         return void leave("erased");
+      case CLOSED.shutOut:
+        return void leave("shut-out");
       case CLOSED.startAgain:
         void forget();
         return 0;
@@ -344,6 +347,14 @@ export function tellTyping(room: number) {
   if (now - typedAt < 3 * SECOND) return;
   typedAt = now;
   link.tell({ t: "typing", room });
+}
+
+/** Shuts someone out of Valhalla, or lets them in again. Only accounts of Gaia itself can. */
+export async function shutOut(who: number, on: boolean) {
+  const done = await ask("shut-out", { who, on });
+  const { known } = app.get();
+  if (done && known?.stats)
+    app.set({ known: { ...known, stats: { ...known.stats, shutOut: done.value } } });
 }
 
 export const react = ({ room, seq }: Message, emoji: Reaction | null) =>

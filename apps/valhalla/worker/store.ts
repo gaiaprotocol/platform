@@ -1,4 +1,4 @@
-import { HALL, type Notify } from "@gaiaprotocol/valhalla";
+import { HALL, type Notify, type ShutOut } from "@gaiaprotocol/valhalla";
 import type { Visitor } from "@gaiaprotocol/valhalla/visitor";
 
 /*
@@ -108,6 +108,14 @@ CREATE TABLE blocks (
   person INTEGER NOT NULL,
   blocked INTEGER NOT NULL,
   PRIMARY KEY (person, blocked)
+) WITHOUT ROWID;
+
+-- Accounts that Gaia shut out. They stay on this list when nothing else is left of them.
+CREATE TABLE shut_out (
+  account TEXT PRIMARY KEY,
+  person INTEGER NOT NULL,
+  god INTEGER NOT NULL,
+  at INTEGER NOT NULL
 ) WITHOUT ROWID;
 
 CREATE TABLE devices (
@@ -357,6 +365,20 @@ export class Store {
       before,
       count,
     ).map(({ id }) => id);
+
+  isShutOut = (account: string) =>
+    this.count("SELECT count(*) AS n FROM shut_out WHERE account = ?", account) > 0;
+  shutOut = ({ account, id, god }: PersonRow) =>
+    this.run(
+      "INSERT OR IGNORE INTO shut_out (account, person, god, at) VALUES (?, ?, ?, ?)",
+      account,
+      id,
+      god,
+      Date.now(),
+    );
+  letIn = (person: number) => this.run("DELETE FROM shut_out WHERE person = ?", person);
+  allShutOut = () =>
+    this.all<ShutOut>("SELECT person AS id, god, at FROM shut_out ORDER BY at DESC");
 
   mute = (person: number, until: number) =>
     this.run("UPDATE people SET muted_until = ? WHERE id = ?", until, person);
