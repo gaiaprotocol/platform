@@ -16,7 +16,7 @@ import { Scroller } from "./Scroller.tsx";
 const none: readonly never[] = [];
 
 /** So close to the oldest message that is here, and the ones before it are fetched. */
-const AHEAD = 900;
+const AHEAD = 2_000;
 
 /** A message to jump to as soon as its room is open. */
 let wanted: { room: number; seq: number } | undefined;
@@ -26,6 +26,8 @@ export function openAt(room: number, seq: number) {
   wanted = { room, seq };
   go({ at: "chat", room });
 }
+
+const nextFrame = () => new Promise((done) => requestAnimationFrame(done));
 
 const lookAt = ({ read, first }: Room): Look => ({
   since: Date.now(),
@@ -108,8 +110,9 @@ export function Messages({ room }: { room: Room }) {
       } catch {
         return say("There is no connection at the moment.");
       }
-      // Once more after React has put them on the screen.
-      await new Promise((done) => requestAnimationFrame(done));
+      // They are on the screen after the next frame.
+      await nextFrame();
+      await nextFrame();
       const row = scroller.current?.rowOf(seq);
       if (!row) return say("This message is not there any more.");
       row.scrollIntoView({ block: "center" });
@@ -176,7 +179,7 @@ export function Messages({ room }: { room: Room }) {
           aria-label={
             unread ? `${count(unread, "new message")}, go to the newest` : "Go to the newest"
           }
-          onClick={() => scroller.current?.toBottom("smooth")}
+          onClick={() => scroller.current?.glideToBottom()}
           className="absolute right-3.5 bottom-3.5 grid size-11 animate-rise place-items-center rounded-full bg-raised text-accent shadow-[inset_0_0_0_1px_rgb(200_164_93/0.3),0_6px_20px_#000a]"
         >
           <ArrowDown className="size-5.5" strokeWidth={1.75} aria-hidden="true" />
