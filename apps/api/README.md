@@ -14,6 +14,8 @@ People sign in with a wallet and nothing else. There is no email and no password
 
 Send every request with `credentials: "include"`. The session is a cookie that only this API can read, and because all apps live under gaia.cc, one sign-in covers them all. A message works once, for ten minutes, and only in the browser that asked for it. Contract wallets work too (ERC-1271, ERC-6492).
 
+Apps can read a second cookie, `gaia_seat`. It says which sign-in the browser has, by a name that opens nothing, and it changes when someone else signs in. An app that keeps something on the device looks at it before it shows that to anyone (`MARK` in `packages/valhalla`).
+
 | Request                          | What it does                                                            |
 | -------------------------------- | ----------------------------------------------------------------------- |
 | `POST /auth/nonce`               | Starts a sign-in. `{ "purpose": "link-wallet" }` starts adding a wallet |
@@ -109,8 +111,8 @@ The messenger itself is in [apps/valhalla](../valhalla/README.md), and this API 
 | `PUT /me/face`              | Which of their gods others see: `{ "god": 46 }`. Until then it is the first one in a wallet of theirs |
 
 - **What others see.** One god, and the name and up to twelve other gods of the wallet that holds it. Nobody learns there which other wallets belong to the same account.
-- **Operators.** `OPERATOR_WALLETS` is a secret with the wallets of the people who run Gaia, separated by commas. Valhalla never sends their accounts what others write. While the secret is missing or not a list of addresses, Valhalla stays closed for everyone.
-- **Seats.** A job tells the hall every ten minutes who holds a god, and it closes the seats of the others. Signing out closes Valhalla on that browser at once.
+- **Operators.** `OPERATOR_WALLETS` is a secret with the wallets of the people who run Gaia, separated by commas. Valhalla never sends what others write to an account that has one of them, nor to a browser that such an account was ever signed in on. While the secret is missing or not a list of addresses, Valhalla stays closed for everyone.
+- **Seats.** A job tells the hall every ten minutes which accounts hold a god, which sign-ins there are, and which accounts are Gaia's own. The hall closes the seats of the others. Signing out closes Valhalla on that browser at once, and so does signing in as someone else.
 
 This Worker cannot be deployed before `gaia-valhalla` is there.
 

@@ -62,10 +62,15 @@ import Policy from "../layouts/Policy.astro";
     it.
   </p>
   <p>
-    We delete messages and photos after 90 days. When none of your wallets has held a god for 90
-    days, we delete everything else that Valhalla knows about you as well. If we shut your account
-    out for breaking the house rules, we delete all of it at once, and keep only a note that your
-    account cannot come in again.
+    We delete messages and photos after 90 days. When you take back everything and leave, or when
+    none of your wallets has held a god for 90 days, we delete everything else that Valhalla knows
+    about you as well, except for a note that you were there. It says which account it was and has a
+    fingerprint of each of its wallets, so that whoever blocked you stays rid of you if you come
+    back. We delete it after another 90 days, unless someone has blocked you.
+  </p>
+  <p>
+    If we shut you out for breaking the house rules, we delete all of it at once. We keep such a
+    note then, with the number of the god that was your face, for as long as you are shut out.
   </p>
   <p>
     Cloudflare can bring back an earlier state of our databases for up to 30 days. What was deleted
@@ -86,10 +91,14 @@ import Policy from "../layouts/Policy.astro";
 
   <h2>What is on your device</h2>
   <ul>
-    <li>A cookie that keeps you signed in. We set none for ads or statistics.</li>
+    <li>
+      Cookies that keep you signed in, and that tell our apps whether what they keep on the device
+      is yours. We set none for ads or statistics.
+    </li>
     <li>
       Valhalla keeps your chats on your device, so that you can read them without a connection. They
-      can stay there for longer than 90 days. Signing out deletes them.
+      can stay there for longer than 90 days. Signing out deletes them, and so does someone else who
+      signs in there.
     </li>
     <li>Your wallet and WalletConnect remember in the browser which wallet you connected.</li>
   </ul>
