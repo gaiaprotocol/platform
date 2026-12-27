@@ -72,6 +72,16 @@ export const createWalletConfig = (app: AppInfo): Config =>
   });
 
 /**
+ * Connects a wallet. WalletConnect keeps a connection for days, also when its page is closed. It
+ * would go on with that one without a word, and nobody could choose another wallet, so whatever it
+ * has left ends first. Other wallets ask by themselves.
+ */
+export async function connectAnew(config: Config, connector: Connector) {
+  if (connector.type === walletConnect.type) await connector.disconnect().catch(() => undefined);
+  await connect(config, { connector });
+}
+
+/**
  * Has the connected wallet sign a Sign-In with Ethereum message. Contract wallets are
  * checked on the chain they live on, so a wallet on Base signs for Base and every
  * other wallet for Ethereum.
@@ -105,7 +115,7 @@ export async function signInWith(
 ): Promise<Account> {
   const connection = getConnection(config);
   if (connection.status !== "connected" || connection.connector?.uid !== connector.uid)
-    await connect(config, { connector });
+    await connectAnew(config, connector);
   connected?.();
   const { message, signature } = await signWith(config, "sign-in");
   return accountApi.signIn(message, signature);
@@ -120,7 +130,7 @@ export async function addWalletWith(
 ): Promise<Account> {
   // Connecting afresh makes browser wallets ask which of their accounts to use.
   await disconnectWallet(config);
-  await connect(config, { connector });
+  await connectAnew(config, connector);
   connected?.();
   const { address } = getConnection(config);
   if (account.wallets.some((wallet) => sameAddress(wallet, address)))

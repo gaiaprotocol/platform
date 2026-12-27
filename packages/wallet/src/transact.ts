@@ -10,7 +10,6 @@ import {
 import { waitForTransactionReceipt } from "viem/actions";
 import type { Config, Connector } from "wagmi";
 import {
-  connect,
   getConnection,
   reconnect,
   simulateContract,
@@ -18,7 +17,7 @@ import {
   writeContract,
 } from "wagmi/actions";
 import { mainnet } from "wagmi/chains";
-import { disconnectWallet } from "./connect.ts";
+import { connectAnew, disconnectWallet } from "./connect.ts";
 import { declined } from "./declined.ts";
 import { sameAddress, shortAddress } from "./format.ts";
 
@@ -42,7 +41,7 @@ export async function isConnected(config: Config, wallet: Address): Promise<bool
 export async function connectAs(config: Config, connector: Connector, wallet: Address) {
   // Connecting afresh makes browser wallets ask which of their accounts to use.
   await disconnectWallet(config);
-  await connect(config, { connector });
+  await connectAnew(config, connector);
   if (holds(config, wallet)) return;
   const other = getConnection(config).address;
   throw new Error(
