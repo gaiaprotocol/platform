@@ -96,6 +96,9 @@ interface Seat {
 type Viewer = Pick<Seat, "person" | "covered">;
 type NewsFor = (viewer: Viewer) => News;
 
+/** Stands in for words that were sealed with a key that we no longer have. */
+const LOST = "This message cannot be read any more.";
+
 /** What is sealed in the body of a message. */
 interface Body {
   text?: string;
@@ -451,9 +454,20 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
   private bodyOf(row: MessageRow): Body {
     const known = this.opened.get(row);
     if (known) return known;
-    const body = row.body ? (JSON.parse(this.seal.openText(row.body, bodyPlace(row))) as Body) : {};
+    const words = row.body ? this.tryToOpen(row.body, bodyPlace(row)) : "{}";
+    const body = words ? (JSON.parse(words) as Body) : { text: LOST };
     this.opened.set(row, body);
     return body;
+  }
+
+  /** One thing that does not open must not keep everyone out of the hall. */
+  private tryToOpen(sealed: ArrayBuffer, place: string): string | undefined {
+    try {
+      return this.seal.openText(sealed, place);
+    } catch (error) {
+      logFailure("Opening what was written", error);
+      return undefined;
+    }
   }
 
   private readonly answered = new WeakMap<MessageRow, { person: number; reaction: number }[]>();
@@ -479,7 +493,9 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
       id: room.id,
       kind: room.kind,
       title:
-        room.title && !viewer.covered ? this.seal.openText(room.title, titlePlace(room.id)) : null,
+        room.title && !viewer.covered
+          ? (this.tryToOpen(room.title, titlePlace(room.id)) ?? null)
+          : null,
       // Someone who closed a conversation is still the one it is with.
       people: room.pair ? bothIn(room.pair) : members.map(({ person }) => person),
       owner: room.owner,
@@ -1206,7 +1222,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
             : newMessages(unread),
       },
       group: {
-        title: room.title ? this.seal.openText(room.title, titlePlace(id)) : "A group",
+        title: (room.title && this.tryToOpen(room.title, titlePlace(id))) || "A group",
         body: why ? about[why] : newMessages(unread),
       },
     };

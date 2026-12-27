@@ -1,4 +1,4 @@
-import { reset } from "cloudflare:test";
+import { reset, runInDurableObject } from "cloudflare:test";
 import { HALL, KEEP_DAYS, LIMITS, type Message } from "@gaiaprotocol/valhalla";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { hall, Phone } from "./phone.ts";
@@ -99,6 +99,25 @@ describe("a message", () => {
       gone: "unsent",
     });
     await expect(ben.ask("react", { room: HALL, seq, emoji: "👍" })).rejects.toThrow("not there");
+  });
+});
+
+describe("a message that does not open", () => {
+  it("does not keep anyone out", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    const ana = await Phone.open();
+    await ana.say(HALL, "Good evening");
+    await ana.say(HALL, "Is anyone here?");
+    // As if it had been sealed with another key.
+    await runInDurableObject(hall(), (_, { storage: { sql } }) => {
+      sql.exec("UPDATE messages SET body = randomblob(80) WHERE seq = 1");
+    });
+    const ben = await Phone.open();
+    const { messages } = await ben.ask("history", { room: HALL });
+    const texts = messages.map(({ text }) => text);
+    expect(texts).toEqual(["This message cannot be read any more.", "Is anyone here?"]);
+    expect(said).toHaveBeenCalledWith("Opening what was written: Error");
+    said.mockRestore();
   });
 });
 
