@@ -131,6 +131,41 @@ describe("the door of Valhalla", () => {
     expect(await refusal(browser)).toBe("notNow");
   });
 
+  it("opens for the operators and their guests alone, until it is open for everyone", async () => {
+    const [ours, guest, second, other] = [newWallet(), newWallet(), newWallet(), newWallet()];
+    await give(ours, 122);
+    await give(guest, 123);
+    await give(other, 124);
+    const [operator, invited, stranger] = [
+      await signedIn(ours),
+      await signedIn(guest),
+      await signedIn(other),
+    ];
+    const invite = (guests: string | undefined) => {
+      for (const browser of [operator, invited, stranger]) {
+        browser.env.OPERATOR_WALLETS = ours.address;
+        if (guests === undefined) delete browser.env.VALHALLA_GUESTS;
+        else browser.env.VALHALLA_GUESTS = guests;
+      }
+    };
+    for (const nobody of [undefined, "", " , ", "0x123", "every one"]) {
+      invite(nobody);
+      expect(await refusal(invited)).toBe("notNow");
+    }
+    expect(await enter(operator)).toMatchObject({ god: 122, covered: true });
+
+    // One of someone's wallets is enough, however it is written.
+    await invited.linkWallet(second);
+    invite(`0x123, ${second.address} ,`);
+    expect(await enter(invited)).toMatchObject({ god: 123, covered: false, official: false });
+    invite(second.address.toLowerCase());
+    expect(await enter(invited)).toMatchObject({ god: 123 });
+    expect(await refusal(stranger)).toBe("notNow");
+
+    invite(" Everyone");
+    expect(await enter(stranger)).toMatchObject({ god: 124, covered: false });
+  });
+
   it("says so when the hall does not answer", async () => {
     const wallet = newWallet();
     await give(wallet, 131);

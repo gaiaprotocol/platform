@@ -66,6 +66,8 @@ Try changes in Safari and in Chrome: they differ in the keyboard, in how a list 
 
 gaia-api cannot be deployed without this Worker, so this one goes first.
 
+valhalla.gaia.cc belongs to `apps/closed` until the opening. Before the first deployment, put another address in `routes` and `APP_URL` in `wrangler.jsonc`, and in `APP_ORIGINS` of gaia-api. It has to be under gaia.cc, or browsers do not send the cookies along.
+
 ```bash
 # In apps/valhalla. The bucket deletes by itself what the hall failed to delete.
 pnpm wrangler r2 bucket create valhalla-photos
@@ -84,9 +86,18 @@ pnpm wrangler deploy
 
 Then open gods.gaia.cc once in every browser that the people who run Gaia are signed in on. That covers the browser, so that it gets nothing of what others write with another account either.
 
-valhalla.gaia.cc belongs to `apps/closed` until then. Take it off that Worker first.
+### Trying it first
 
-On the same day, deploy `apps/site` with the day of the opening in `src/pages/privacy.astro` and `src/pages/child-safety-policy.astro`, and change what `apps/site`, `apps/gods` and `apps/closed` say about Valhalla.
+After that Valhalla is open for the operators alone. The secret `VALHALLA_GUESTS` of gaia-api lets others in: their wallets, separated by commas. Guests need a god like everyone else, and they are not covered. What they write is still there after the opening, unless they take it back.
+
+### Opening it
+
+1. Take valhalla.gaia.cc off `apps/closed`, put it back in `wrangler.jsonc`, and deploy this Worker.
+2. Deploy `apps/site` with the day of the opening in `src/pages/privacy.astro` and `src/pages/child-safety-policy.astro`.
+3. `pnpm wrangler secret put VALHALLA_GUESTS` in `apps/api`, with the word `everyone`. From then on everyone with a god can come in.
+4. Change what `apps/site`, `apps/gods` and `apps/closed` say about Valhalla.
+
+### Later
 
 Never replace `MESSAGE_KEY`: what was written before cannot be opened with another one, and everyone sees that it cannot be read any more. After a new `PUSH_KEY`, each app signs up for notifications again the next time it is open.
 

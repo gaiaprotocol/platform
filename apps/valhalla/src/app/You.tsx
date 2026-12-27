@@ -141,7 +141,7 @@ function Notifications() {
           >
             <p>
               {state === "denied"
-                ? "Someone told it not to show notifications of Valhalla. You can change that in the settings of your browser or phone, for valhalla.gaia.cc."
+                ? `Someone told it not to show notifications of Valhalla. You can change that in the settings of your browser or phone, for ${location.host}.`
                 : "It cannot show notifications of apps like this one. Safari, Chrome, Edge and Firefox can."}
             </p>
           </SheetText>,

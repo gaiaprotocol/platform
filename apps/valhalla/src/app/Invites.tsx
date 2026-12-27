@@ -100,13 +100,13 @@ export function showInstall() {
   if (install.get().prompt) return void installNow();
   const steps = isApple
     ? [
-        "Open valhalla.gaia.cc in Safari.",
+        `Open ${location.host} in Safari.`,
         "Tap the share button, the square with an arrow that points up.",
         "Choose “Add to Home Screen”, then “Add”.",
         "Open Valhalla from there and sign in once more. iPhones keep apps apart from the browser.",
       ]
     : [
-        "Open valhalla.gaia.cc in Chrome.",
+        `Open ${location.host} in Chrome.`,
         "Open its menu, the three dots.",
         "Choose “Add to home screen” or “Install app”.",
       ];

@@ -9,6 +9,8 @@ export interface Env {
   PHOTOS: R2Bucket;
   /** Looks at reported messages and at photos, so that nobody at Gaia has to. */
   AI: Ai;
+  /** The address of the app, for what notifications open. */
+  APP_URL: string;
   /** Secret: 32 random bytes in base64. Everything people write is encrypted with it before it is stored. */
   MESSAGE_KEY?: string;
   /** Secret: the private key that signs push messages, a P-256 key as JWK. */

@@ -7,4 +7,5 @@
   "durable_objects": { "bindings": [{ "name": "HALL", "class_name": "Hall" }] },
   "exports": { "Hall": { "type": "durable-object", "storage": "sqlite" } },
   "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "valhalla-photos" }],
+  "vars": { "APP_URL": "http://localhost:4321" },
 }

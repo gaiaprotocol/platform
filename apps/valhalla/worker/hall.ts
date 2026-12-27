@@ -55,8 +55,6 @@ import {
 } from "./store.ts";
 import { cleanText, cleanTitle, linesOf, Refused } from "./words.ts";
 
-const APP = "https://valhalla.gaia.cc";
-
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
@@ -219,7 +217,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     // Without its keys there is no hall: everything that people write has to be sealed.
     this.seal = new Seal(env.MESSAGE_KEY);
     this.photos = new Photos(env);
-    this.push = new Push(env.PUSH_KEY, APP);
+    this.push = new Push(env.PUSH_KEY, env.APP_URL);
     this.store = new Store(ctx.storage);
     this.budget = new Budget(this.store);
     if (this.store.recall("day") === undefined) {
@@ -1400,7 +1398,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     };
     return {
       ...words[room.kind],
-      navigate: `${APP}/chat/${id}`,
+      navigate: `${this.env.APP_URL}/chat/${id}`,
       tag: `room-${id}`,
       badge: this.store.unreadBy(person),
       urgent: room.kind === "direct",

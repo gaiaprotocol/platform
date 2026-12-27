@@ -92,6 +92,7 @@ export class Browser {
     ...env,
     VALHALLA: this.hall.binding as never,
     OPERATOR_WALLETS: operator.address,
+    VALHALLA_GUESTS: "everyone",
   };
   constructor(
     chain: ChainReader = fakeChain(),

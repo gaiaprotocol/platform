@@ -21,6 +21,11 @@ export interface Env {
    * them what others write, and without this secret it lets nobody in.
    */
   OPERATOR_WALLETS?: string;
+  /**
+   * Secret: whose wallets can come into Valhalla besides the operators', separated by commas.
+   * "everyone" opens it for all who hold a god.
+   */
+  VALHALLA_GUESTS?: string;
   /** Secret: the private key that signs vouchers for ENS. Without it, names cannot be put on ENS. */
   NAMES_SIGNER_KEY?: Hex;
   /** Optional secret. When set, OpenSea is asked to reload a god's metadata after its look changes. */

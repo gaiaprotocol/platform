@@ -19,6 +19,7 @@
     "APP_ORIGINS": "http://localhost:4321",
     // Made up, like every wallet in the demo.
     "OPERATOR_WALLETS": "0x0000000000000000000000000000000000000001",
+    "VALHALLA_GUESTS": "everyone",
   },
   "ratelimits": [
     { "name": "AUTH_LIMIT", "namespace_id": "1", "simple": { "limit": 30, "period": 60 } },

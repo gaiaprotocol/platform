@@ -6,6 +6,8 @@
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "routes": [{ "pattern": "valhalla.gaia.cc", "custom_domain": true }],
+  // Where notifications lead.
+  "vars": { "APP_URL": "https://valhalla.gaia.cc" },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

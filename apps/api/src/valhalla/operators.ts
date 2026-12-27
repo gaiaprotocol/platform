@@ -26,6 +26,19 @@ export const isOperator = (env: Env, wallets: readonly string[]) => {
   return wallets.some((wallet) => operators?.has(wallet.toLowerCase() as Address));
 };
 
+/**
+ * Whether Valhalla is open for someone. A deployment opens it for nobody but the operators and
+ * their guests, so that they can try it before everyone else comes.
+ */
+export function isInvited(env: Env, wallets: readonly string[]): boolean {
+  const guests = (env.VALHALLA_GUESTS ?? "").split(",").map((guest) => guest.trim().toLowerCase());
+  return (
+    guests.includes("everyone") ||
+    isOperator(env, wallets) ||
+    wallets.some((wallet) => guests.includes(wallet.toLowerCase()))
+  );
+}
+
 /** Marks the browser of an operator. */
 export function coverOperators(c: AppContext, wallets: readonly string[]) {
   if (!isOperator(c.env, wallets)) return;
