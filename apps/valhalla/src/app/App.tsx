@@ -1,8 +1,7 @@
 import { Component, lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
-import { forgetAll } from "../lib/kept.ts";
 import { followHistory, go, routeAt } from "../lib/route.ts";
 import { keepAppHere } from "../lib/update.ts";
-import { app, start } from "../lib/valhalla.ts";
+import { app, start, startOver } from "../lib/valhalla.ts";
 import { followKeyboard } from "../lib/viewport.ts";
 import { Inside } from "./Inside.tsx";
 import { SheetHost } from "./Sheet.tsx";
@@ -61,22 +60,28 @@ function Opening() {
   );
 }
 
+/** Whether something can show over a sheet. On iPhones that is so since iOS 17. */
+const CAN_POP = "popover" in (globalThis.HTMLElement?.prototype ?? {});
+
 /** Something to tell the person, for a moment. It shows over everything, sheets included. */
 function Notice() {
   const notice = app.use((now) => now.notice);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const { current: shown } = box;
-    if (!notice || !shown) return;
-    // Whatever opened last is on top, so it has to open again each time.
-    if (shown.matches(":popover-open")) shown.hidePopover();
-    shown.showPopover?.();
+    if (!notice) return;
     const timer = setTimeout(() => app.set({ notice: undefined }), 4_500);
+    return () => clearTimeout(timer);
+  }, [notice]);
+  useEffect(() => {
+    const { current: shown } = box;
+    if (!notice || !shown || !CAN_POP) return;
+    // Whatever opened last is on top, so it has to open again each time.
+    shown.showPopover();
     return () => {
-      clearTimeout(timer);
       if (shown.matches(":popover-open")) shown.hidePopover();
     };
   }, [notice]);
+  if (!notice && !CAN_POP) return null;
   return (
     <div
       ref={box}
@@ -90,6 +95,14 @@ function Notice() {
 }
 
 const FAILED = "valhalla:failed";
+/** When it breaks again within this time, opening it again has not helped. */
+const SOON = 10 * 60 * 1_000;
+
+/** When the app broke lately. */
+function failures(): number[] {
+  const all = JSON.parse(sessionStorage.getItem(FAILED) ?? "[]") as number[];
+  return all.filter((at) => Date.now() - at < SOON);
+}
 
 /** Shows a way on when something in the app breaks. */
 class Guard extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -98,9 +111,10 @@ class Guard extends Component<{ children: ReactNode }, { failed: boolean }> {
   static getDerivedStateFromError = () => ({ failed: true });
 
   private readonly again = async () => {
-    // It broke before, too. What this phone has kept may be the reason.
-    if (sessionStorage.getItem(FAILED)) await forgetAll();
-    sessionStorage.setItem(FAILED, "1");
+    const before = failures();
+    sessionStorage.setItem(FAILED, JSON.stringify([...before, Date.now()]));
+    if (before.length)
+      await startOver(before.length === 1 ? "with what they wrote" : "with nothing");
     location.assign("/");
   };
 

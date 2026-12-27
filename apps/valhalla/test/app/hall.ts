@@ -53,6 +53,7 @@ export const welcome = (more: Partial<Welcome> = {}): Welcome => ({
   t: "welcome",
   hall: "a",
   rev: 1,
+  mark: "seat",
   me,
   people: [person(ME), person(2)],
   rooms: [],

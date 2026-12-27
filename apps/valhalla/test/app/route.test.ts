@@ -112,6 +112,14 @@ describe("moving around", () => {
     expect(browser.path).toBe("/");
   });
 
+  it("adds nothing for someone who is there already", async () => {
+    const { go } = await openAt("/");
+    go({ at: "chat", room: 5 });
+    go({ at: "chat", room: 5 });
+    browser.paint();
+    expect(browser.entries.map(({ path }) => path)).toEqual(["/", "/chat/5"]);
+  });
+
   it("shows the chats when there is nowhere to go back to", async () => {
     const { goBack, screen } = await openAt("/chat/4");
     expect(screen.get().here).toEqual({ at: "chat", room: 4 });

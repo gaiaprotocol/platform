@@ -22,9 +22,17 @@ interface Notice {
   app_badge: string;
 }
 
+/** While a new version is on its way out, the server can answer with the page of another one. */
+const isOurs = (page: string) =>
+  [...page.matchAll(/\/_astro\/[\w.@-]+\.(?:js|css)/g)].every(([path]) => FILES.includes(path));
+
 async function install() {
+  const page = await fetch("/", { cache: "reload" });
+  // The browser tries it again later. Until then the version before this one stays.
+  if (!page.ok || !isOurs(await page.clone().text())) throw new Error("This is another version");
   const cache = await caches.open(CACHE);
-  await cache.addAll([new Request("/", { cache: "reload" }), ...FILES]);
+  await cache.put("/", page);
+  await cache.addAll(FILES);
   await worker.skipWaiting();
 }
 

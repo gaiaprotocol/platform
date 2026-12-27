@@ -239,6 +239,7 @@ async function replay() {
     if (line.to === FIRE_CIRCLE && !groups.has(FIRE_CIRCLE)) {
       const invited = circle.filter((key) => key !== line.from);
       const made = (await phone.ask("group", {
+        id: crypto.randomUUID(),
         title: FIRE_CIRCLE,
         people: invited.map((key) => phoneOf(key).me),
       })) as Room;

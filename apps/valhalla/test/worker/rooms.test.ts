@@ -142,7 +142,7 @@ describe("a conversation", () => {
     await ana.say(HALL, "After the block");
     expect((await ben.hear("message")).message).toMatchObject({ from: ana.id, gone: "blocked" });
     expect(ben.raw.join()).not.toContain("After the block");
-    await expect(ana.ask("group", { title: "Come", people: [ben.id] })).rejects.toThrow("can join");
+    await expect(ana.makeGroup("Come", [ben.id])).rejects.toThrow("can join");
 
     await ben.ask("block", { who: ana.id, on: false });
     expect(await textsIn(ben, HALL)).toEqual(["Before the block", "After the block"]);
@@ -173,7 +173,7 @@ describe("a group", () => {
   it("has a name, and the people that its maker chose", async () => {
     const { ana, ben } = await friends();
     const cat = await Phone.open();
-    const group = await ana.ask("group", { title: "  Fire   gods ", people: [ben.id, cat.id] });
+    const group = await ana.makeGroup("  Fire   gods ", [ben.id, cat.id]);
     expect(group).toMatchObject({ kind: "group", title: "Fire gods", owner: ana.id, last: 1 });
     // Ben knows Ana, so he is in at once. Cat does not.
     expect((await ben.hear("room")).room).toMatchObject({ title: "Fire gods", invited: false });
@@ -184,18 +184,28 @@ describe("a group", () => {
     expect((await ben.hear("message", (news) => !news.message.event)).message.text).toBe("Hi all");
   });
 
+  it("is made once, also for an app that did not hear the answer", async () => {
+    const { ana, ben } = await friends();
+    const id = crypto.randomUUID();
+    const group = await ana.makeGroup("Once", [ben.id], id);
+    expect(await ana.makeGroup("Once", [ben.id], id)).toEqual(group);
+    expect((await Phone.open(ana.who)).welcome.rooms).toHaveLength(3);
+    await ana.ask("leave", { room: group.id });
+    await expect(ana.makeGroup("Once", [ben.id], id)).rejects.toThrow("not in this chat");
+  });
+
   it("needs a name and people", async () => {
     const { ana, ben } = await friends();
-    await expect(ana.ask("group", { title: " ", people: [ben.id] })).rejects.toThrow("a name");
+    await expect(ana.makeGroup(" ", [ben.id])).rejects.toThrow("a name");
     const long = "a".repeat(LIMITS.title + 1);
-    await expect(ana.ask("group", { title: long, people: [ben.id] })).rejects.toThrow("at most 40");
-    await expect(ana.ask("group", { title: "Me", people: [ana.id] })).rejects.toThrow("can join");
+    await expect(ana.makeGroup(long, [ben.id])).rejects.toThrow("at most 40");
+    await expect(ana.makeGroup("Me", [ana.id])).rejects.toThrow("can join");
   });
 
   it("shows people who come later only what comes after them", async () => {
     const { ana, ben } = await friends();
     const cat = await Phone.open();
-    const { id: room } = await ana.ask("group", { title: "Old friends", people: [ben.id] });
+    const { id: room } = await ana.makeGroup("Old friends", [ben.id]);
     const { seq } = (await ana.say(room, "Before Cat")).message;
     await ben.ask("add", { room, people: [cat.id, cat.id, ben.id] });
     const { room: forCat } = await cat.hear("room");
@@ -212,7 +222,7 @@ describe("a group", () => {
   it("is led by one person", async () => {
     const { ana, ben } = await friends();
     const cat = await Phone.open();
-    const { id: room } = await ana.ask("group", { title: "One", people: [ben.id, cat.id] });
+    const { id: room } = await ana.makeGroup("One", [ben.id, cat.id]);
     await expect(ben.ask("rename", { room, title: "Two" })).rejects.toThrow("who leads");
     await expect(ben.ask("remove", { room, who: cat.id })).rejects.toThrow("who leads");
     await expect(cat.ask("add", { room, people: [ben.id] })).rejects.toThrow("Say yes");
@@ -235,7 +245,7 @@ describe("a group", () => {
 
   it("is not shown to someone who was removed, whatever their app sends again", async () => {
     const { ana, ben } = await friends();
-    const { id: room } = await ana.ask("group", { title: "One", people: [ben.id] });
+    const { id: room } = await ana.makeGroup("One", [ben.id]);
     const draft = { id: crypto.randomUUID(), text: "Mine" };
     expect((await ben.ask("send", { room, draft })).message.text).toBe("Mine");
     await ana.ask("remove", { room, who: ben.id });
@@ -247,7 +257,7 @@ describe("a group", () => {
 
   it("says yes once, for everyone to hear", async () => {
     const [ana, ben] = [await Phone.open(), await Phone.open()];
-    const { id: room } = await ana.ask("group", { title: "One", people: [ben.id] });
+    const { id: room } = await ana.makeGroup("One", [ben.id]);
     await ben.ask("accept", { room });
     await ana.hear("room", (news) => news.room.id === room);
     await ben.ask("accept", { room });
@@ -259,8 +269,8 @@ describe("a group", () => {
     const ana = await Phone.open();
     const others = await phones(LIMITS.group);
     const people = others.map(({ id }) => id);
-    await expect(ana.ask("group", { title: "All", people })).rejects.toThrow("at most 100");
-    const { id: room } = await ana.ask("group", { title: "All", people: people.slice(1) });
+    await expect(ana.makeGroup("All", people)).rejects.toThrow("at most 100");
+    const { id: room } = await ana.makeGroup("All", people.slice(1));
     await expect(ana.ask("add", { room, people })).rejects.toThrow("at most 100");
   });
 
@@ -276,7 +286,7 @@ describe("someone who erases themselves", () => {
   it("takes along everything they wrote", async () => {
     const { ana, ben, room } = await friends({ name: "ana" });
     const cat = await Phone.open();
-    const { id: group } = await ana.ask("group", { title: "Ours", people: [ben.id] });
+    const { id: group } = await ana.makeGroup("Ours", [ben.id]);
     await ana.say(HALL, "Words in the hall");
     await ana.say(room, "Words for Ben");
     await ana.say(group, "Words for all");

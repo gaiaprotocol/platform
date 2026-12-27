@@ -29,6 +29,7 @@ const onward = <ChevronRight className="size-5 text-faint" strokeWidth={1.75} ar
 export function You() {
   const me = useKnown((known) => known.me);
   const person = useKnown((known) => known.people.get(known.me.id));
+  const blocked = useBlocked();
   const { installed, prompt } = install.use((now) => now);
   const canInstall = !installed && (Boolean(prompt) || isApple || isAndroid);
 
@@ -63,9 +64,11 @@ export function You() {
               Put it on your home screen
             </Row>
           )}
-          <Row icon={Ban} end={me.blocked.length} onClick={() => openSheet(<Blocked />)}>
-            People you blocked
-          </Row>
+          {!me.covered && (
+            <Row icon={Ban} end={blocked.length} onClick={() => openSheet(<Blocked />)}>
+              People you blocked
+            </Row>
+          )}
         </div>
         <div className="rows">
           <a href="/rules/">
@@ -111,6 +114,7 @@ function Faces() {
 }
 
 const PUSH_WORDS: Record<Push, string> = {
+  unknown: "One moment…",
   impossible: "Not here",
   "install-first": "Home screen first",
   denied: "Not allowed",
@@ -128,6 +132,8 @@ function Notifications() {
         return void turnOnPush();
       case "install-first":
         return showInstall();
+      case "unknown":
+        return;
       default:
         openSheet(
           <SheetText
@@ -153,9 +159,16 @@ function Notifications() {
   );
 }
 
+/** Those who took everything back are nobody any more. */
+function useBlocked() {
+  const { blocked } = useKnown((known) => known.me);
+  const people = useKnown((known) => known.people);
+  return blocked.filter((id) => !people.get(id)?.erased);
+}
+
 function Blocked() {
   // Those who are not blocked any more stay on the list until it is closed, to be blocked again.
-  const now = useKnown((known) => known.me.blocked);
+  const now = useBlocked();
   const people = useKnown((known) => known.people);
   const [all] = useState(now);
   return (

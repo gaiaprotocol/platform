@@ -345,6 +345,8 @@
   margin: 0;
   background-color: rgb(5 4 3 / 0.96);
   touch-action: pinch-zoom;
+  /* Here a held finger is for keeping the photo. */
+  -webkit-touch-callout: default;
 }
 
 /* Screens slide over each other, as they do in apps. */

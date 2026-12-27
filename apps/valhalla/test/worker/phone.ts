@@ -205,4 +205,6 @@ export class Phone {
     this.ask("send", { room, draft: { id: crypto.randomUUID(), text, ...more } });
   write = (to: number, text: string) =>
     this.ask("send", { to, draft: { id: crypto.randomUUID(), text } });
+  makeGroup = (title: string, people: number[], id: string = crypto.randomUUID()) =>
+    this.ask("group", { id, title, people });
 }

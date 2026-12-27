@@ -1,9 +1,11 @@
 import { LIMITS, type Message, type Room } from "@gaiaprotocol/valhalla";
 import { ArrowUp, ImagePlus, Plus, Smile, Sparkles, X } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { placeOf } from "../lib/known.ts";
+import { keepDraft, send, tellTyping } from "../lib/outbox.ts";
 import type { Outgoing } from "../lib/outgoing.ts";
 import { shrink, useOwnPhoto } from "../lib/photo.ts";
-import { app, keepDraft, say, send, tellTyping, useKnown } from "../lib/valhalla.ts";
+import { app, say, useKnown } from "../lib/valhalla.ts";
 import { lineOf, nameOf } from "../lib/words.ts";
 import { GodPicker } from "./GodPicker.tsx";
 import { useTouch } from "./hooks.ts";
@@ -25,21 +27,26 @@ const EMOJI = [
 
 /** Where people write. */
 export function Composer({ to, room }: { to: Outgoing["to"]; room: Room }) {
-  const place = "room" in to ? `room ${to.room}` : `person ${to.person}`;
+  const place = useKnown((known) => placeOf(to, known));
   const covered = useKnown((known) => known.me.covered);
   const answering = replying.use((now) => now.to);
   const reply = answering?.room === room.id ? answering : undefined;
   const isTouch = useTouch();
-  const [text, setText] = useState(() => app.get().drafts[place] ?? "");
+  const text = app.use((now) => now.drafts[place] ?? "");
   const [pictures, setPictures] = useState<Picture[]>([]);
+  const [isPicking, setPicking] = useState(false);
   const [isOpen, setOpen] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
+  const write = (words: string) => keepDraft(place, words);
 
-  const write = (words: string) => {
-    setText(words);
-    keepDraft(place, words);
-  };
+  // React does not listen for this one.
+  useEffect(() => {
+    const { current: input } = files;
+    const picked = () => setPicking(false);
+    input?.addEventListener("cancel", picked);
+    return () => input?.removeEventListener("cancel", picked);
+  }, []);
 
   // As tall as what is in it, up to six lines.
   useLayoutEffect(() => {
@@ -81,6 +88,8 @@ export function Composer({ to, room }: { to: Outgoing["to"]; room: Room }) {
 
   const take = async (chosen: Iterable<File> | null | undefined) => {
     const images = [...(chosen ?? [])].filter(({ type }) => type.startsWith("image/"));
+    if (pictures.length + images.length > MOST_AT_ONCE)
+      say(`You can send ${MOST_AT_ONCE} photos at a time.`);
     for (const file of images.slice(0, MOST_AT_ONCE)) {
       try {
         const picture = await shrink(file);
@@ -114,6 +123,7 @@ export function Composer({ to, room }: { to: Outgoing["to"]; room: Room }) {
 
   return (
     <form
+      data-busy={isPicking || pictures.length > 0 || reply ? "" : undefined}
       onSubmit={(event) => {
         event.preventDefault();
         go();
@@ -150,6 +160,7 @@ export function Composer({ to, room }: { to: Outgoing["to"]; room: Room }) {
                     icon={ImagePlus}
                     onClick={() => {
                       closeSheet();
+                      setPicking(true);
                       files.current?.click();
                     }}
                   >
@@ -250,6 +261,7 @@ export function Composer({ to, room }: { to: Outgoing["to"]; room: Room }) {
         multiple
         hidden
         onChange={(event) => {
+          setPicking(false);
           void take(event.target.files);
           event.target.value = "";
         }}
@@ -259,7 +271,9 @@ export function Composer({ to, room }: { to: Outgoing["to"]; room: Room }) {
 }
 
 function Answering({ message }: { message: Message }) {
-  const name = useKnown((known) => nameOf(known.people.get(message.from)));
+  const name = useKnown(({ me, people }) =>
+    message.from === me.id ? "yourself" : nameOf(people.get(message.from)),
+  );
   return (
     <div className="mb-2 flex animate-rise items-center gap-2 pl-1">
       <div className="min-w-0 flex-1 rounded-[5px] border-l-[2.5px] border-accent bg-accent/10 px-2.5 py-1 text-[0.84375rem] text-muted">

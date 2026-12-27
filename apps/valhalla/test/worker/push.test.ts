@@ -201,7 +201,7 @@ describe("a push message", () => {
   it("tells about a new group", async () => {
     const { phone, browser } = await asleep();
     const ana = await Phone.open({ name: "ana" });
-    await ana.ask("group", { title: "Fire gods", people: [phone.id] });
+    await ana.makeGroup("Fire gods", [phone.id]);
     await arrived(1);
     expect(browser.read(posts[0]!.body)).toMatchObject({
       title: "Fire gods",
@@ -213,7 +213,7 @@ describe("a push message", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const { phone, browser } = await asleep();
     const ana = await Phone.open();
-    const { id: room } = await ana.ask("group", { title: "Fire gods", people: [phone.id] });
+    const { id: room } = await ana.makeGroup("Fire gods", [phone.id]);
     await arrived(1);
     const later = async (text: string) => {
       vi.setSystemTime(Date.now() + 61_000);

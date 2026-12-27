@@ -13,10 +13,11 @@ import {
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import emblem from "../assets/emblem.webp";
 import hall from "../assets/hall.webp";
-import { otherIn, unreadIn } from "../lib/known.ts";
+import { otherIn, placeOf, unreadIn } from "../lib/known.ts";
+import { waitingIn } from "../lib/outbox.ts";
 import type { Outgoing } from "../lib/outgoing.ts";
 import { closeSearch, go, openSearch, screen } from "../lib/route.ts";
-import { app, shutOut, useKnown, waitingIn } from "../lib/valhalla.ts";
+import { app, shutOut, useKnown } from "../lib/valhalla.ts";
 import { count, eventOf, lineOf, nameOf, shortNameOf, titleOf, whenOf } from "../lib/words.ts";
 import { useTyping } from "./Chat.tsx";
 import { God, RoomFace } from "./Face.tsx";
@@ -293,7 +294,8 @@ function ChatRow({ room }: { room: Room }) {
   const people = useKnown((known) => known.people);
   const messages = useKnown((known) => known.messages.get(id)) ?? none;
   const outbox = app.use((now) => now.outbox);
-  const draft = app.use((now) => now.drafts[`room ${id}`]);
+  const place = useKnown((known) => placeOf({ room: id }, known));
+  const draft = app.use((now) => now.drafts[place]);
   const isOpen = screen.use(({ chat }) => chat?.at === "chat" && chat.room === id);
   const typing = useTyping(room);
   const now = useMinutes();

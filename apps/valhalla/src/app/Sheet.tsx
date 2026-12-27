@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Store } from "../lib/store.ts";
 import { app } from "../lib/valhalla.ts";
 
@@ -13,12 +13,12 @@ const sheet = new Store<{ open?: Sheet | undefined }>({});
 
 /** Shows something over the screen. There is only one at a time. */
 export const openSheet = (content: ReactNode) =>
-  sheet.set({ open: { content, inside: Boolean(app.get().known) } });
+  sheet.set({ open: { content, inside: app.get().place === "inside" } });
 export const closeSheet = () => sheet.set({ open: undefined });
 
 export function SheetHost() {
   const open = sheet.use((now) => now.open);
-  const isInside = app.use((now) => Boolean(now.known));
+  const isInside = app.use((now) => now.place === "inside");
   const dialog = useRef<HTMLDialogElement>(null);
   /** Stays in sight while it slides away. */
   const [last, setLast] = useState<Sheet>();
@@ -32,6 +32,11 @@ export function SheetHost() {
     setLast(open);
     if (!dialog.current?.open) dialog.current?.showModal();
   }, [open, isLost]);
+  // It belongs to the screen under it, and whoever swipes back leaves that.
+  useEffect(() => {
+    addEventListener("popstate", closeSheet);
+    return () => removeEventListener("popstate", closeSheet);
+  }, []);
 
   return (
     <dialog

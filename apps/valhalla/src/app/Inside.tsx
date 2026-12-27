@@ -1,12 +1,12 @@
 import { CircleUserRound, MessageCircle, UsersRound } from "lucide-react";
 import { type ReactNode, useEffect, useRef } from "react";
 import emblem from "../assets/emblem.webp";
-import { unreadInAll } from "../lib/known.ts";
+import { placeOf, unreadInAll } from "../lib/known.ts";
 import { lookAtPush } from "../lib/push.ts";
-import { goToTab, isOver, type Route, screen, type Tab } from "../lib/route.ts";
+import { goToTab, isOver, pathOf, type Route, screen, type Tab } from "../lib/route.ts";
 import { app, useKnown } from "../lib/valhalla.ts";
 import { About } from "./About.tsx";
-import { Chat, FirstChat } from "./Chat.tsx";
+import { Chat } from "./Chat.tsx";
 import { Chats } from "./Chats.tsx";
 import { Gods } from "./Gods.tsx";
 import { useWide } from "./hooks.ts";
@@ -22,6 +22,11 @@ import { You } from "./You.tsx";
 export function Inside() {
   const { here, tab, chat } = screen.use((now) => now);
   const isWide = useWide();
+  /** It stays the same when the first message to someone makes a room, and so does the screen. */
+  const place = useKnown(
+    (known) =>
+      chat && placeOf(chat.at === "chat" ? { room: chat.room } : { person: chat.person }, known),
+  );
   usePush();
   const opened = isOver(here);
   const isUnder = opened && !isWide;
@@ -42,17 +47,15 @@ export function Inside() {
       <main className={opened ? "absolute inset-0 wide:relative" : "relative hidden wide:block"}>
         {!opened && <Nothing />}
         {chat && (
-          <Layer key={keyOf(chat)} under={here !== chat}>
-            {chat.at === "chat" ? <Chat id={chat.room} /> : <FirstChat id={chat.person} />}
+          <Layer key={place} under={here !== chat}>
+            <Chat at={chat} />
           </Layer>
         )}
-        {opened && here !== chat && <Layer key={keyOf(here)}>{show(here)}</Layer>}
+        {opened && here !== chat && <Layer key={pathOf(here)}>{show(here)}</Layer>}
       </main>
     </div>
   );
 }
-
-const keyOf = (route: Route) => JSON.stringify(route);
 
 function show(route: Route): ReactNode {
   switch (route.at) {
@@ -129,10 +132,10 @@ function Tabs() {
   );
 }
 
-/** Tells the hall where this phone can be reached. */
+/** Tells the hall where this phone can be reached, and notices when someone allows it later. */
 function usePush() {
-  const on = app.use((now) => now.on);
+  const isTime = app.use((now) => now.on && now.here);
   useEffect(() => {
-    if (on) void lookAtPush();
-  }, [on]);
+    if (isTime) void lookAtPush();
+  }, [isTime]);
 }

@@ -4,7 +4,7 @@ import { type ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState 
 import { searchKept } from "../lib/kept.ts";
 import { otherIn } from "../lib/known.ts";
 import { go } from "../lib/route.ts";
-import { useKnown } from "../lib/valhalla.ts";
+import { app, useKnown } from "../lib/valhalla.ts";
 import { aboutOf, lineOf, nameOf, titleOf, whenOf } from "../lib/words.ts";
 import { Face, RoomFace } from "./Face.tsx";
 import { openAt } from "./Messages.tsx";
@@ -64,24 +64,25 @@ export function SearchField({
 /** Finds people, chats and words. The words are only looked for on this phone. */
 export function Results({ words, room: only }: { words: string; room: number | undefined }) {
   const known = useKnown((all) => all);
+  const { people, rooms, me, rev } = known;
   const wanted = useDeferredValue(fold(words.trim()));
   const [found, setFound] = useState<Message[]>([]);
 
+  // It looks again whenever something happens: what is taken back meanwhile must not stay here.
   useEffect(() => {
     if (wanted.length < 2) return setFound([]);
     let gone = false;
     const hit = ({ text }: Message) => text !== undefined && fold(text).includes(wanted);
-    const timer = setTimeout(
-      () => void searchKept(hit, MOST, only).then((all) => !gone && setFound(all)),
-      120,
-    );
+    const timer = setTimeout(() => {
+      const { known: owner } = app.get();
+      if (owner) void searchKept(owner, hit, MOST, only).then((all) => !gone && setFound(all));
+    }, 120);
     return () => {
       gone = true;
       clearTimeout(timer);
     };
-  }, [wanted, only]);
+  }, [wanted, only, rev]);
 
-  const { people, rooms, me } = known;
   const persons = useMemo(
     () =>
       wanted && only === undefined

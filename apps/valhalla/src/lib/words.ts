@@ -54,6 +54,30 @@ export function whenOf(at: number, now = Date.now()): string {
   return new Date(at).toLocaleDateString("en", { month: "short", day: "numeric" });
 }
 
+/** When something ends that is still going on. */
+export function endOf(at: number, now = Date.now()): string {
+  const days = -daysAgo(at, now);
+  const day =
+    days <= 0
+      ? "today"
+      : days === 1
+        ? "tomorrow"
+        : new Date(at).toLocaleDateString(
+            "en",
+            days < 7 ? { weekday: "long" } : { month: "long", day: "numeric" },
+          );
+  return `${day} at ${timeOf(at)}`;
+}
+
+/** Where a link leads, or undefined when it leads nowhere. */
+export function addressIn(link: string): URL | undefined {
+  try {
+    return new URL(link);
+  } catch {
+    return undefined;
+  }
+}
+
 export type Part = { text: string } | { link: string };
 
 /** Splits off the links in a text. Only those that say where they lead count as links. */
@@ -62,7 +86,7 @@ export function partsOf(text: string): Part[] {
   let from = 0;
   for (const { 0: found, index } of text.matchAll(/https?:\/\/[^\s<>"]+/gi)) {
     const link = withoutEnd(found);
-    if (!URL.canParse(link)) continue;
+    if (!addressIn(link)) continue;
     if (index > from) parts.push({ text: text.slice(from, index) });
     parts.push({ link });
     from = index + link.length;

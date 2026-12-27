@@ -1,7 +1,9 @@
 import type { Message, Person, Room } from "@gaiaprotocol/valhalla";
 import { describe, expect, it } from "vitest";
 import {
+  addressIn,
   dayOf,
+  endOf,
   eventOf,
   isOnlyEmoji,
   lineOf,
@@ -56,6 +58,13 @@ describe("days", () => {
     expect(dayOf(new Date(2026, 11, 28, 0, 1).getTime(), now)).toBe("Today");
   });
 
+  it("are said in another way when something ends then", () => {
+    expect(endOf(new Date(2026, 11, 27, 18, 5).getTime(), now)).toMatch(/^today at 0?6:05/);
+    expect(endOf(new Date(2026, 11, 28, 8).getTime(), now)).toMatch(/^tomorrow at 0?8:00/);
+    expect(endOf(new Date(2026, 11, 30, 8).getTime(), now)).toMatch(/^Wednesday at 0?8:00/);
+    expect(endOf(new Date(2027, 0, 3, 8).getTime(), now)).toMatch(/^January 3 at 0?8:00/);
+  });
+
   it("are shorter in lists", () => {
     expect(whenOf(new Date(2026, 11, 27, 9, 5).getTime(), now)).toMatch(/^0?9:05/);
     expect(whenOf(new Date(2026, 11, 26, 9).getTime(), now)).toBe("Yesterday");
@@ -82,6 +91,11 @@ describe("links", () => {
     expect(linksIn("(see https://example.com/Odin_(god))")).toEqual([
       "https://example.com/Odin_(god)",
     ]);
+  });
+
+  it("lead nowhere when they are none", () => {
+    expect(addressIn("https://gaia.cc/a")?.hostname).toBe("gaia.cc");
+    expect(addressIn("https://")).toBeUndefined();
   });
 
   it("have to say where they lead", () => {

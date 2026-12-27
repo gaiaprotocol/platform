@@ -30,7 +30,7 @@ describe("what one person has for a day", () => {
     const { seq } = (await ana.say(HALL, "Hello")).message;
     await useUp(ana);
     await expect(ana.say(HALL, "One more")).rejects.toThrow(TOO_MUCH);
-    await expect(ana.ask("group", { title: "More", people: [ben.id] })).rejects.toThrow(TOO_MUCH);
+    await expect(ana.makeGroup("More", [ben.id])).rejects.toThrow(TOO_MUCH);
     expect((await upload(ana)).status).toBe(429);
     // They can still read, take back what they wrote, and keep others away.
     await ana.ask("history", { room: HALL });
@@ -66,7 +66,7 @@ describe("what one person has for a day", () => {
 
   it("has thirty new chats in it", async () => {
     const [ana, ben] = [await Phone.open(), await Phone.open()];
-    const make = () => ana.ask("group", { title: "Another", people: [ben.id] });
+    const make = () => ana.makeGroup("Another", [ben.id]);
     for (let i = 0; i < 29; i++) await make();
     await fallAsleep();
     const { id: room } = await make();

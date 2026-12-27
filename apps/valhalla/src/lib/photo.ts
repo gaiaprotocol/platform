@@ -58,9 +58,12 @@ export async function upload(jpeg: ArrayBuffer): Promise<string> {
   } catch {
     throw new Lost();
   }
-  const answer = (await response.json().catch(() => ({}))) as Partial<Photo> & { error?: string };
+  const answer = (await response.json().catch(() => ({}))) as Partial<Photo> & {
+    error?: string;
+    wait?: number;
+  };
   if (response.ok && answer.id) return answer.id;
-  throw new Refusal(answer.error ?? "The photo did not get through. Try again.");
+  throw new Refusal(answer.error ?? "The photo did not get through. Try again.", answer.wait);
 }
 
 const nameOf = (id: string) => `/photos/${id}`;
@@ -74,8 +77,12 @@ export async function rememberPhoto(id: string, jpeg: ArrayBuffer) {
 export async function forgetPhoto(id: string) {
   const address = shown.get(id);
   shown.delete(id);
-  if (address) URL.revokeObjectURL((await address) ?? "");
-  await (await cache())?.delete(nameOf(id));
+  // It may still be on its way here, and would stay then.
+  await address?.then(
+    (old) => URL.revokeObjectURL(old ?? ""),
+    () => undefined,
+  );
+  await (await cache())?.delete(nameOf(id)).catch(() => undefined);
 }
 
 export async function forgetPhotos() {

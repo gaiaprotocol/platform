@@ -2,8 +2,9 @@ import { createECDH, createHash } from "node:crypto";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import type { Env } from "../worker/env.ts";
 import { Hall as RealHall } from "../worker/hall.ts";
+import { Messenger as RealMessenger } from "../worker/index.ts";
 
-export { default, Messenger } from "../worker/index.ts";
+export { default } from "../worker/index.ts";
 
 /** How far the clock of the hall is from the real one, in milliseconds. */
 let ahead = 0;
@@ -41,6 +42,13 @@ const judge = {
     ],
   }),
 };
+
+/** Opens photos by itself, so it needs the key as well. */
+export class Messenger extends RealMessenger {
+  constructor(ctx: ExecutionContext, env: Env) {
+    super(ctx, { ...env, ...keys() });
+  }
+}
 
 export class Hall extends RealHall {
   constructor(ctx: DurableObjectState, env: Env) {

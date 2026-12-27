@@ -4,10 +4,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import hall from "../assets/hall.webp";
 import { arrange, type Item, keyOf, type Look, withWaiting } from "../lib/arrange.ts";
 import { messageAt, unreadIn } from "../lib/known.ts";
+import { waitingIn } from "../lib/outbox.ts";
 import { clearNotices } from "../lib/push.ts";
 import { go } from "../lib/route.ts";
-import { app, closeRoom, loadOlder, markRead, say, useKnown, waitingIn } from "../lib/valhalla.ts";
-import { count, dayOf, eventOf, nameOf } from "../lib/words.ts";
+import { Store } from "../lib/store.ts";
+import { app, closeRoom, loadOlder, markRead, say, useKnown } from "../lib/valhalla.ts";
+import { count, dayOf, eventOf, lineOf, nameOf } from "../lib/words.ts";
 import { Bubble } from "./Bubble.tsx";
 import { Face } from "./Face.tsx";
 import { useMinutes } from "./hooks.ts";
@@ -19,11 +21,11 @@ const none: readonly never[] = [];
 const AHEAD = 2_000;
 
 /** A message to jump to as soon as its room is open. */
-let wanted: { room: number; seq: number } | undefined;
+const wanted = new Store<{ aim?: { room: number; seq: number } | undefined }>({});
 
 /** Opens a room at one of its messages. */
 export function openAt(room: number, seq: number) {
-  wanted = { room, seq };
+  wanted.set({ aim: { room, seq } });
   go({ at: "chat", room });
 }
 
@@ -41,12 +43,20 @@ export function Messages({ room }: { room: Room }) {
   const people = useKnown((known) => known.people);
   const typing = useKnown((known) => known.typing.get(id));
   const outbox = app.use((now) => now.outbox);
+  const here = app.use((now) => now.here);
+  const aim = wanted.use((now) => now.aim);
   const now = useMinutes();
   const scroller = useRef<Scroller>(null);
   const [isDown, setDown] = useState(true);
   /** Nothing comes before the oldest message that shows. */
   const [isAll, setAll] = useState(false);
   const [looking, setLooking] = useState(() => lookAt(room));
+  const [wasHere, setWasHere] = useState(here);
+  if (here !== wasHere) {
+    setWasHere(here);
+    // What came while nobody looked is new to whoever comes back.
+    if (here) setLooking(lookAt(room));
+  }
 
   const waiting = useMemo(() => waitingIn(outbox, room, me.id), [outbox, room, me.id]);
   const items = useMemo(
@@ -72,27 +82,17 @@ export function Messages({ room }: { room: Room }) {
         // It tries again with the next movement.
         () => undefined,
       );
-    if (!view.isInSight) return;
+    // A screen that nobody sits in front of has not been read.
+    if (!here || !view.isInSight) return;
     const seq = view.isAtBottom ? last : Number(view.lowest()?.dataset.seq);
     if (seq) markRead(id, seq);
-  }, [id, last]);
+  }, [id, last, here]);
 
   useEffect(() => {
-    const read = () => {
-      look();
-      void clearNotices(id);
-    };
-    const changed = () => {
-      if (document.visibilityState === "hidden") return;
-      // What came while nobody looked is new to whoever comes back.
-      const now = app.get().known?.rooms.get(id);
-      if (now) setLooking(lookAt(now));
-      read();
-    };
-    if (document.visibilityState === "visible") read();
-    document.addEventListener("visibilitychange", changed);
-    return () => document.removeEventListener("visibilitychange", changed);
-  }, [id, look]);
+    if (!here) return;
+    look();
+    void clearNotices(id).catch(() => undefined);
+  }, [id, here, look]);
   useEffect(() => () => closeRoom(id), [id]);
 
   // Whoever writes wants to see it.
@@ -121,14 +121,22 @@ export function Messages({ room }: { room: Room }) {
     [id],
   );
   useEffect(() => {
-    if (wanted?.room !== id) return;
-    const { seq } = wanted;
-    wanted = undefined;
-    void jump(seq);
-  }, [id, jump]);
+    if (aim?.room !== id) return;
+    wanted.set({ aim: undefined });
+    void jump(aim.seq);
+  }, [aim, id, jump]);
 
   const unread = unreadIn(room);
   const typist = [...(typing?.keys() ?? [])].find((who) => !me.blocked.includes(who));
+  const newcomer = messages.at(-1);
+  const isNews =
+    newcomer !== undefined &&
+    newcomer.at > looking.since &&
+    newcomer.from !== me.id &&
+    !newcomer.gone &&
+    !newcomer.event &&
+    !newcomer.covered &&
+    !me.blocked.includes(newcomer.from);
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">
       <div aria-hidden="true" className="absolute inset-0 opacity-80">
@@ -173,6 +181,10 @@ export function Messages({ room }: { room: Room }) {
           </div>
         )}
       </Scroller>
+      {/* For those who listen to the screen. */}
+      <p role="status" className="sr-only">
+        {isNews && `${nameIn(newcomer.from)}: ${lineOf(newcomer)}`}
+      </p>
       {!isDown && (
         <button
           type="button"

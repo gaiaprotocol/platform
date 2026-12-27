@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { CLOSED } from "@gaiaprotocol/valhalla";
+import { CLOSED, markOf } from "@gaiaprotocol/valhalla";
 import type { Visitor } from "@gaiaprotocol/valhalla/visitor";
 import { drizzle } from "drizzle-orm/d1";
 import type { LocalAccount } from "viem";
@@ -361,6 +361,21 @@ describe("what tells an app whose turn it is", () => {
     // Whoever signs in there later is covered too.
     await browser.signIn(newWallet());
     expect(seat(browser)).toMatch(/^[0-9a-f]{16}-covered$/);
+  });
+
+  it("is what the hall calls this sign-in too", async () => {
+    const wallet = newWallet();
+    const browser = await signedIn(wallet);
+    const fromTheHall = async () => {
+      await browser.fetch("GET", "/valhalla/photos/abc");
+      const { session, covered } = browser.hall.lastCaller();
+      return markOf(session, covered);
+    };
+    expect(await fromTheHall()).toBe(seat(browser));
+    browser.env.OPERATOR_WALLETS = wallet.address;
+    await browser.me();
+    expect(seat(browser)).toMatch(/-covered$/);
+    expect(await fromTheHall()).toBe(seat(browser));
   });
 
   it("can be read by every app of ours, and by no other", async () => {

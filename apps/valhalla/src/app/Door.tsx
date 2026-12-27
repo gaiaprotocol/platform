@@ -61,11 +61,19 @@ const WORDS: Record<Exclude<Place, "opening" | "inside">, { title: string; body:
     title: "Your seat was taken away",
     body: "Gaia shut this account out for breaking the house rules, and what it wrote is deleted. Do you think that this is a mistake? The house rules say how to reach us.",
   },
+  "used-up": {
+    title: "That was a lot for one day",
+    body: "This account did more today than one person can, so Valhalla stays closed for it until tomorrow. What it wrote is still there.",
+  },
   closed: {
     title: "Valhalla does not open right now",
     body: "We keep trying, and it opens by itself as soon as it can.",
   },
 };
+
+/** Where another wallet may lead inside. */
+const isTheirs = (place: Place) =>
+  place === "no-god" || place === "god-on-its-way" || place === "shut-out" || place === "used-up";
 
 const LARGE = "min-h-13.5 w-full rounded-[15px] text-[1.0625rem]";
 
@@ -97,7 +105,7 @@ function Asking({ place }: { place: Place }) {
           </a>
         )}
       </div>
-      {(place === "no-god" || place === "god-on-its-way" || place === "shut-out") && (
+      {isTheirs(place) && (
         <button
           type="button"
           className="mt-3 px-4 py-2 text-[0.9375rem] font-semibold text-accent"
@@ -119,8 +127,16 @@ function Asking({ place }: { place: Place }) {
   );
 }
 
+/** Valhalla needs the wallet only to know whose it is. */
+const letGoOfWallet = () => disconnectWallet(wagmiConfig).catch(() => undefined);
+
 async function useAnotherWallet() {
-  if (await signOut()) await disconnectWallet(wagmiConfig).catch(() => undefined);
+  if (await signOut()) await letGoOfWallet();
+}
+
+function signedIn() {
+  void letGoOfWallet();
+  comeIn();
 }
 
 function SignIn() {
@@ -152,7 +168,7 @@ function SignIn() {
         </a>
         .
       </p>
-      <SignInDialog dialog={dialog} onSignedIn={comeIn} />
+      <SignInDialog dialog={dialog} onSignedIn={signedIn} />
     </>
   );
 }

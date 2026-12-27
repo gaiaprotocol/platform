@@ -1,8 +1,8 @@
 import { LIMITS } from "@gaiaprotocol/valhalla";
 import { Check, ChevronLeft } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { directWith } from "../lib/known.ts";
-import { go, goBack } from "../lib/route.ts";
+import { go, goBack, screen } from "../lib/route.ts";
 import { ask, openRoom, useKnown } from "../lib/valhalla.ts";
 import { aboutOf, count, nameOf } from "../lib/words.ts";
 import { TitleField } from "./About.tsx";
@@ -15,6 +15,8 @@ export function NewChat() {
   const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
   const [title, setTitle] = useState("");
   const [isBusy, setBusy] = useState(false);
+  /** The group that was asked for. When its answer got lost, asking again does not make another. */
+  const asked = useRef<{ id: string; what: string }>(undefined);
   const [first] = chosen;
   const isGroup = chosen.size > 1;
 
@@ -24,14 +26,19 @@ export function NewChat() {
       const room = directWith(known, first);
       return go(room ? { at: "chat", room: room.id } : { at: "to", person: first }, "replace");
     }
+    const what = JSON.stringify([title.trim(), ...chosen]);
+    if (asked.current?.what !== what) asked.current = { id: crypto.randomUUID(), what };
+    const { id } = asked.current;
     setBusy(true);
-    const room = await openRoom(ask("group", { title, people: [...chosen] }));
+    const room = await openRoom(ask("group", { id, title, people: [...chosen] }));
     setBusy(false);
-    if (room !== undefined) go({ at: "chat", room }, "replace");
+    // Whoever has gone somewhere else meanwhile stays there.
+    if (room !== undefined && screen.get().here.at === "new") go({ at: "chat", room }, "replace");
   };
 
   return (
     <form
+      data-busy={chosen.size ? "" : undefined}
       className="flex h-full flex-col"
       onSubmit={(event) => {
         event.preventDefault();

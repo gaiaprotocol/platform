@@ -8,8 +8,11 @@ export interface Presence {
   stirred: () => void;
 }
 
-/** Notices whether someone is there. Those who are not get push messages instead. */
-export function watchPresence({ changed, stirred }: Presence): () => boolean {
+/**
+ * Notices whether someone is there. Those who are not get push messages instead. Answers whether
+ * someone is there now.
+ */
+export function watchPresence({ changed, stirred }: Presence): boolean {
   let here = document.visibilityState === "visible";
   let idle: ReturnType<typeof setTimeout> | undefined;
 
@@ -42,6 +45,6 @@ export function watchPresence({ changed, stirred }: Presence): () => boolean {
       },
       { capture: true, passive: true },
     );
-  stir();
-  return () => here;
+  if (here) idle = setTimeout(() => set(false), IDLE);
+  return here;
 }

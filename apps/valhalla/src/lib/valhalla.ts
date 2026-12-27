@@ -2,42 +2,35 @@ import {
   type Answers,
   type Asks,
   CLOSED,
-  type Draft,
+  MARK,
   type Message,
   type News,
   type Reaction,
   type Room,
+  type Welcome,
 } from "@gaiaprotocol/valhalla";
 import { accountApi, API, call } from "@gaiaprotocol/wallet/api";
+import { type Drafts, forgetAll, forgetHall, keep, keptBefore, recall, writeNow } from "./kept.ts";
 import {
-  type Drafts,
-  dropOutgoing,
-  forgetAll,
-  keep,
-  keepDrafts,
-  keepOutgoing,
-  keptBefore,
-  recall,
-  roomsWithBlocked,
-  writeNow,
-} from "./kept.ts";
-import {
+  bare,
   type Changes,
   enter,
   hear,
+  isHeldBack,
+  isSame,
   type Known,
-  otherIn,
   stillTyping,
   unreadInAll,
-  withNewest,
   withNewestOnly,
   withOlder,
+  withPage,
 } from "./known.ts";
-import { Link, Lost } from "./link.ts";
+import { Link } from "./link.ts";
+import { deliverAll, dropArrived, dropStranded, saveDrafts } from "./outbox.ts";
 import type { Outgoing } from "./outgoing.ts";
-import { forgetPhoto, forgetPhotos, rememberPhoto, upload } from "./photo.ts";
+import { forgetPhotos } from "./photo.ts";
 import { watchPresence } from "./presence.ts";
-import { forgetPush } from "./push.ts";
+import { clearNotices, forgetPush } from "./push.ts";
 import { Store } from "./store.ts";
 
 /** Where someone is. Only those inside see any of Valhalla. */
@@ -51,12 +44,20 @@ export type Place =
   /** They took everything back and left. */
   | "erased"
   | "shut-out"
+  /** They did more in a day than one person can. */
+  | "used-up"
   | "closed";
 
 export interface App {
   place: Place;
   /** Whether there is a connection. */
   on: boolean;
+  /** Whether someone has the app in front of them and uses it. */
+  here: boolean;
+  /**
+   * What this phone knows. It can be there before someone is inside. Then it is not certain that it
+   * belongs to whoever looks at the screen, so nothing of it may show.
+   */
   known?: Known | undefined;
   /** What has not reached the hall so far, oldest first. */
   outbox: readonly Outgoing[];
@@ -65,7 +66,13 @@ export interface App {
   notice?: { text: string } | undefined;
 }
 
-export const app = new Store<App>({ place: "opening", on: false, outbox: [], drafts: {} });
+export const app = new Store<App>({
+  place: "opening",
+  on: false,
+  here: true,
+  outbox: [],
+  drafts: {},
+});
 
 /** The part of the app that everyone inside has. */
 export const useKnown = <Part>(part: (known: Known) => Part): Part =>
@@ -76,10 +83,11 @@ export const useKnown = <Part>(part: (known: Known) => Part): Part =>
 
 const SECOND = 1_000;
 const HOUR = 60 * 60 * SECOND;
+const DAY = 24 * HOUR;
 
 export const say = (text: string) => app.set({ notice: { text } });
 
-const reasonOf = (error: unknown) => {
+export const reasonOf = (error: unknown) => {
   // That is all browsers say of a request that got nowhere.
   if (error instanceof TypeError) return "There is no connection at the moment. Try again.";
   return error instanceof Error ? error.message : "Something went wrong. Try again.";
@@ -97,10 +105,18 @@ export async function attempt<T>(work: Promise<T>): Promise<{ value: T } | undef
 
 // The connection
 
-let isHere = () => true;
+/** Which sign-in this browser has. See MARK in packages/valhalla. */
+const markHere = () =>
+  document.cookie
+    .split("; ")
+    .find((cookie) => cookie.startsWith(`${MARK}=`))
+    ?.slice(MARK.length + 1);
+/** What it was when this app last came to the door, or went out of it. */
+let markThen: string | undefined;
 
-const link: Link = new Link({
+export const link: Link = new Link({
   address: () => {
+    markThen = markHere();
     const { known } = app.get();
     const since = known ? `?hall=${encodeURIComponent(known.hall)}&since=${known.rev}` : "";
     return `${API.replace(/^http/, "ws")}/valhalla/socket${since}`;
@@ -109,30 +125,39 @@ const link: Link = new Link({
   turned: (on) => {
     app.set({ on });
     if (!on) return;
-    if (!isHere()) link.tell({ t: "away", on: true });
+    if (!app.get().here) link.tell({ t: "away", on: true });
+    renewSignIn();
     deliverAll();
   },
   hungUp: (code) => {
-    const { known } = app.get();
+    const isInside = app.get().place === "inside";
     switch (code) {
       case CLOSED.signedOut:
-        return void leave("signed-out");
+        // They may have signed in again since, in another app of ours. The next answer counts, once
+        // this browser knows of it.
+        if (!isInside) return void leave("signed-out");
+        app.set({ place: "opening" });
+        return 2 * SECOND;
       case CLOSED.noGod:
         return void leave("no-god");
       case CLOSED.erased:
-        void accountApi.signOut().catch(() => undefined);
+        void endSignIn();
         return void leave("erased");
       case CLOSED.shutOut:
         return void leave("shut-out");
       case CLOSED.startAgain:
-        void forget();
+        forgetTheHall();
         return 0;
       case CLOSED.godOnItsWay:
-        if (!known) app.set({ place: "god-on-its-way" });
+        if (!isInside) app.set({ place: "god-on-its-way" });
         return 60 * SECOND;
       case CLOSED.notNow:
-        if (!known) app.set({ place: "closed" });
+        if (!isInside) app.set({ place: "closed" });
         return 30 * SECOND;
+      case CLOSED.usedUp:
+        if (isInside) say("That was a lot for one day. Valhalla opens for you again tomorrow.");
+        else app.set({ place: "used-up" });
+        return HOUR;
       case CLOSED.tooFast:
         return 10 * SECOND;
       case CLOSED.tooMany:
@@ -149,37 +174,98 @@ const link: Link = new Link({
 /** Opens the app: with what this phone knows at once, and with the rest as soon as it comes. */
 export async function start() {
   const { known, outbox, drafts } = await recall();
-  app.set({ outbox, drafts, ...(known ? { known, place: "inside" } : {}) });
-  isHere = watchPresence({
-    changed: (here) => {
-      link.tell({ t: "away", on: !here });
+  // Someone else may have signed in since, in another app of ours.
+  const isTheirs = known !== undefined && known.rev > 0 && known.mark === markHere();
+  const here = watchPresence({
+    changed: (isHere) => {
+      app.set({ here: isHere });
+      link.tell({ t: "away", on: !isHere });
+      if (isHere) return;
       // The app may never run again after it went to the background.
-      if (!here) void writeNow();
+      saveDrafts();
+      void writeNow();
     },
-    stirred: () => link.check(),
+    stirred,
   });
+  app.set({ known, outbox, drafts, here, place: isTheirs ? "inside" : "opening" });
   setInterval(forgetTyping, SECOND);
   link.open();
 }
 
+/** Someone uses the app. */
+function stirred() {
+  if (markHere() !== markThen) {
+    // Someone signed in or out in another app of ours. Until the hall knows them, nothing shows.
+    app.set({ place: "opening" });
+    return comeIn();
+  }
+  link.check();
+  renewSignIn();
+}
+
 /** Comes to the door again: after signing in, for another go, or as another god. */
 export function comeIn() {
-  if (!app.get().known) app.set({ place: "opening" });
+  if (app.get().place !== "inside") app.set({ place: "opening" });
   link.close();
   link.open();
 }
 
-/** Forgets what this phone knows of Valhalla. */
-async function forget() {
+let renewedAt = 0;
+
+/** A sign-in ends when nobody uses it for a while, and the connection does not count as use. */
+function renewSignIn() {
+  if (!app.get().on || Date.now() - renewedAt < DAY) return;
+  renewedAt = Date.now();
+  void accountApi.me().catch(() => undefined);
+}
+
+/** Goes up when what this phone knows turns into someone else's, or into nobody's. */
+let turn = 0;
+
+/** For what takes a while: whoever is inside then may be someone else. */
+export function sameTurn(): () => boolean {
+  const then = turn;
+  return () => then === turn;
+}
+
+/** Forgets everything that this phone has of someone. */
+function forget() {
+  const { known } = app.get();
+  turn++;
   app.set({ place: "opening", known: undefined, outbox: [], drafts: {} });
-  await Promise.all([forgetAll(), forgetPhotos()]);
+  void forgetAll(known);
+  void forgetPhotos();
+  void clearNotices().catch(() => undefined);
+}
+
+/** Forgets everything but what someone was about to send. */
+function forgetTheHall() {
+  const { known } = app.get();
+  turn++;
+  app.set({ place: "opening", known: known && bare(known) });
+  if (known) void forgetHall(known);
+  void forgetPhotos();
+  void clearNotices().catch(() => undefined);
 }
 
 function leave(place: Place) {
   link.close();
-  void forget();
+  forget();
   void forgetPush().catch(() => undefined);
+  markThen = markHere();
   app.set({ place });
+}
+
+/** For someone who has left. Whether or not our servers hear it, they are out. */
+async function endSignIn() {
+  await accountApi.signOut().catch(() => undefined);
+  markThen = markHere();
+}
+
+/** For when the app broke, because what this phone has kept may be the reason. */
+export async function startOver(how: "with what they wrote" | "with nothing") {
+  link.close();
+  await (how === "with nothing" ? forgetAll() : forgetHall());
 }
 
 /** Signs out on this phone. Answers whether it worked. */
@@ -199,7 +285,7 @@ export async function takeAllBack() {
   const path = "/valhalla/me";
   if (!(await attempt(call<void>(path, { method: "DELETE", signedIn: true })))) return;
   // Or they would have a new seat as soon as they open the app again.
-  void accountApi.signOut().catch(() => undefined);
+  void endSignIn();
   leave("erased");
 }
 
@@ -207,42 +293,43 @@ export async function takeAllBack() {
 
 function learn([known, changes]: [Known, Changes]) {
   app.set({ known });
-  keep(changes);
+  keep(known, changes);
 }
 
-function hearNews(news: News) {
+export function hearNews(news: News) {
+  if (news.t === "welcome") return settleIn(news);
   const { known } = app.get();
-  if (news.t !== "welcome") {
-    if (!known) return;
-    learn(hear(known, news));
-    if (news.t === "message") dropPhotosOf(known, news.message);
-    if (news.t === "me") seeAgain(known.me.blocked.filter((id) => !news.me.blocked.includes(id)));
-    return;
-  }
-  const { me, hall } = news;
-  // Another account signed in, or another hall opened. What this phone knows is of no use there.
-  const same = known?.hall === hall && known.me.id === me.id && known.me.covered === me.covered;
-  if (known && !same) {
-    void forget();
-    if (known.hall === hall) void forgetPush().catch(() => undefined);
+  if (!known) return;
+  learn(hear(known, news));
+  if (news.t === "message") dropArrived([news.message]);
+  if (news.t === "left-room") dropStranded();
+  if (news.t === "me") seeAgain();
+}
+
+function settleIn(news: Welcome) {
+  const { known } = app.get();
+  // Another account signed in, or another hall opened. What this phone has is of no use there.
+  const isOther = known !== undefined && !isSame(known, news);
+  if (isOther || (known?.rev && known.me.covered !== news.me.covered)) {
+    if (!isOther) forgetTheHall();
+    else {
+      forget();
+      if (known.hall === news.hall) void forgetPush().catch(() => undefined);
+    }
+    // It said only what is new to whoever was here before.
     link.close();
     return link.open();
   }
   learn(enter(known, news));
   app.set({ place: "inside" });
+  dropArrived(news.messages);
+  dropStranded();
   // What was read while there was no connection.
   for (const { id, read } of news.rooms) {
     const seq = app.get().known?.rooms.get(id)?.read ?? 0;
     if (seq > read) link.tell({ t: "read", room: id, seq });
   }
-  if (known) seeAgain(known.me.blocked.filter((id) => !me.blocked.includes(id)));
-}
-
-/** A photo that was taken back goes from this phone too. */
-function dropPhotosOf(known: Known, message: Message) {
-  if (!message.gone) return;
-  const before = known.messages.get(message.room)?.find(({ seq }) => seq === message.seq);
-  if (before?.photo) void forgetPhoto(before.photo.id);
+  seeAgain();
 }
 
 function forgetTyping() {
@@ -253,18 +340,28 @@ function forgetTyping() {
   if (count(typing) !== count(known.typing)) app.set({ known: { ...known, typing } });
 }
 
-/** Gets what people wrote while they were blocked. */
-function seeAgain(people: number[]) {
-  for (const person of people)
-    void roomsWithBlocked(person)
-      .then((rooms) => Promise.all(rooms.map(renew)))
-      .catch(() => undefined);
+/** Gets what people wrote while they were blocked, where it would show. */
+function seeAgain() {
+  // What does not work now is made up for with the next connection.
+  for (const room of app.get().known?.rooms.keys() ?? []) void fillIn(room).catch(() => undefined);
 }
 
-async function renew(room: number) {
-  const page = await link.ask("history", { room });
+async function fillIn(room: number) {
+  for (let before = Infinity; ;) {
+    const { known } = app.get();
+    const blank = known?.messages
+      .get(room)
+      ?.findLast((one) => one.seq < before && isHeldBack(one, known.me));
+    if (!blank) return;
+    const page = await link.ask("history", { room, before: blank.seq + 1 });
+    takePage(room, page);
+    before = Math.min(blank.seq, page.messages[0]?.seq ?? 0);
+  }
+}
+
+function takePage(room: number, page: Answers["history"]) {
   const { known } = app.get();
-  if (known) learn(withNewest(known, room, page));
+  if (known) learn(withPage(known, room, page));
 }
 
 const loading = new Map<number, Promise<boolean>>();
@@ -283,20 +380,26 @@ export function loadOlder(room: number): Promise<boolean> {
 }
 
 async function getOlder(id: number): Promise<boolean> {
+  const isStillTheirs = sameTurn();
   const oldest = oldestIn(id);
   if (oldest === undefined) return false;
-  const kept = await keptBefore(id, oldest);
-  if (kept.length) return addOlder(id, kept);
-  const page = await link.ask("history", { room: id, before: oldest });
+  const { known: before } = app.get();
+  const kept = before ? await keptBefore(before, id, oldest) : [];
   const { known } = app.get();
   const room = known?.rooms.get(id);
-  if (!known || !room) return false;
-  const changed = { ...room, purged: page.purged };
-  learn([
-    { ...known, rooms: new Map(known.rooms).set(id, changed) },
-    { rooms: [changed], messages: page.messages },
-  ]);
-  return addOlder(id, page.messages);
+  if (!known || !room || !isStillTheirs()) return false;
+  // The hall deletes what is old. This phone may have it for longer.
+  const canAsk = oldest > room.purged + 1;
+  if (canAsk && (!kept.length || kept.some((one) => isHeldBack(one, known.me)))) {
+    try {
+      const page = await link.ask("history", { room: id, before: oldest });
+      takePage(id, page);
+      return page.messages.length > 0;
+    } catch (error) {
+      if (!kept.length) throw error;
+    }
+  }
+  return addOlder(id, kept);
 }
 
 /** The oldest message that shows, or undefined when nothing can come before it. */
@@ -340,15 +443,6 @@ export function markRead(id: number, seq: number) {
   link.tell({ t: "read", room: id, seq });
 }
 
-let typedAt = 0;
-
-export function tellTyping(room: number) {
-  const now = Date.now();
-  if (now - typedAt < 3 * SECOND) return;
-  typedAt = now;
-  link.tell({ t: "typing", room });
-}
-
 /** Shuts someone out of Valhalla, or lets them in again. Only accounts of Gaia itself can. */
 export async function shutOut(who: number, on: boolean) {
   const done = await ask("shut-out", { who, on });
@@ -367,120 +461,13 @@ export async function openRoom(asked: Promise<{ value: Room } | undefined>) {
   return room?.id;
 }
 
-// Drafts
-
-let draftsLater: ReturnType<typeof setTimeout> | undefined;
-
-export function keepDraft(place: string, text: string) {
-  const { [place]: _, ...rest } = app.get().drafts;
-  app.set({ drafts: text ? { ...rest, [place]: text } : rest });
-  clearTimeout(draftsLater);
-  draftsLater = setTimeout(() => void keepDrafts(app.get().drafts), SECOND / 2);
-}
-
-// The outbox
-
-export type Words = Pick<Outgoing, "text" | "god" | "reply" | "photo">;
-
-/** Sends something, now or as soon as there is a connection. */
-export function send(to: Outgoing["to"], words: Words) {
-  const outgoing: Outgoing = { ...words, id: crypto.randomUUID(), to, at: Date.now() };
-  app.set({ outbox: [...app.get().outbox, outgoing] });
-  void keepOutgoing(outgoing);
-  typedAt = 0;
-  void deliver(laneOf(to));
-}
-
-function change(id: string, how: (outgoing: Outgoing) => Outgoing) {
-  const outbox = app.get().outbox.map((one) => (one.id === id ? how(one) : one));
-  app.set({ outbox });
-  const changed = outbox.find((one) => one.id === id);
-  if (changed) void keepOutgoing(changed);
-}
-
-export function dropFromOutbox(id: string) {
-  app.set({ outbox: app.get().outbox.filter((one) => one.id !== id) });
-  void dropOutgoing(id);
-}
-
-export function sendAgain(outgoing: Outgoing) {
-  change(outgoing.id, (one) => {
-    const { error: _, photo, ...rest } = one;
-    if (!photo) return rest;
-    const { id, ...own } = photo;
-    // The hall lets go of photos that are in no message after a day.
-    const there = id !== undefined && Date.now() - outgoing.at < 20 * HOUR;
-    return { ...rest, photo: there ? photo : own };
-  });
-  void deliver(laneOf(outgoing.to));
-}
-
-/** Messages to one place arrive in the order they were written in. Others do not wait for them. */
-const laneOf = (to: Outgoing["to"]) => ("room" in to ? `room ${to.room}` : `person ${to.person}`);
-const busy = new Set<string>();
-
-function deliverAll() {
-  for (const lane of new Set(app.get().outbox.map(({ to }) => laneOf(to)))) void deliver(lane);
-}
-
-async function deliver(lane: string) {
-  if (busy.has(lane)) return;
-  busy.add(lane);
-  try {
-    for (;;) {
-      const { on, outbox } = app.get();
-      const next = outbox.find(({ to, error }) => laneOf(to) === lane && !error);
-      // It goes on when there is a connection again.
-      if (!on || !next) return;
-      try {
-        await deliverOne(next);
-      } catch (error) {
-        if (!(error instanceof Lost))
-          change(next.id, (one) => ({ ...one, error: reasonOf(error) }));
-        else if (app.get().on) await new Promise((done) => setTimeout(done, 3 * SECOND));
-      }
-    }
-  } finally {
-    busy.delete(lane);
-  }
-}
-
-async function deliverOne({ id, to, text, god, reply, photo }: Outgoing) {
-  let sent = photo?.id;
-  if (photo && !sent) {
-    sent = await upload(photo.jpeg);
-    await rememberPhoto(sent, photo.jpeg);
-    const known = { ...photo, id: sent };
-    change(id, (one) => ({ ...one, photo: known }));
-  }
-  const draft: Draft = {
-    id,
-    ...(text === undefined ? {} : { text }),
-    ...(god === undefined ? {} : { god }),
-    ...(reply === undefined ? {} : { reply }),
-    ...(sent === undefined ? {} : { photo: sent }),
-  };
-  const { message, room } = await link.ask(
-    "send",
-    "room" in to ? { room: to.room, draft } : { to: to.person, draft },
-  );
-  const { known } = app.get();
-  if (!known) return;
-  if (room) hearNews({ t: "room", room });
-  hearNews({ t: "message", rev: known.rev, message });
-  dropFromOutbox(id);
-}
-
-/** What waits to be sent in a room, or to someone there is no room with so far. */
-export const waitingIn = (outbox: readonly Outgoing[], room: Room, me: number) =>
-  outbox.filter(({ to }) => ("room" in to ? to.room === room.id : to.person === otherIn(room, me)));
-
-let shownUnread = 0;
+/** Undefined until the first time, because the icon can have a number from before. */
+let shownUnread: number | undefined;
 
 /** The number on the icon of the app. */
 app.watch(() => {
-  const { known } = app.get();
-  const unread = known ? unreadInAll(known) : 0;
+  const { known, place } = app.get();
+  const unread = known && place === "inside" ? unreadInAll(known) : 0;
   if (unread === shownUnread) return;
   shownUnread = unread;
   document.title = unread ? `(${unread}) Valhalla` : "Valhalla";

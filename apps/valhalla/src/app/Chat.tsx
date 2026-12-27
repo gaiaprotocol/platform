@@ -10,35 +10,45 @@ import {
   Search,
   UsersRound,
 } from "lucide-react";
-import { type ReactNode, useEffect } from "react";
+import { type ReactNode, useEffect, useMemo } from "react";
 import { directWith, otherIn, unreadIn } from "../lib/known.ts";
 import type { Outgoing } from "../lib/outgoing.ts";
-import { go, goBack, openSearch } from "../lib/route.ts";
+import { go, goBack, type OpenChat, openSearch } from "../lib/route.ts";
 import { app, ask, openRoom, useKnown } from "../lib/valhalla.ts";
-import { aboutOf, count, dayOf, nameOf, shortNameOf, timeOf, titleOf } from "../lib/words.ts";
+import { aboutOf, count, endOf, nameOf, shortNameOf, titleOf } from "../lib/words.ts";
 import { Composer } from "./Composer.tsx";
 import { RoomFace } from "./Face.tsx";
 import { askToBlock } from "./MessageMenu.tsx";
 import { Messages } from "./Messages.tsx";
 import { closeSheet, confirm, openSheet, Row, SheetRows, SheetText } from "./Sheet.tsx";
 
-/** A room, open to read and write. */
-export function Chat({ id }: { id: number }) {
-  const room = useKnown(({ rooms }) => rooms.get(id));
-  if (!room) return <Missing>You are not in this chat any more.</Missing>;
-  return <Conversation room={room} to={{ room: id }} />;
-}
-
-/** Someone to whom nobody here has written so far. The first message opens a room. */
-export function FirstChat({ id }: { id: number }) {
-  const person = useKnown(({ people }) => people.get(id));
+/**
+ * A chat, open to read and write. With someone to whom nobody here has written so far, the first
+ * message makes a room of it.
+ */
+export function Chat({ at }: { at: OpenChat }) {
+  const person = at.at === "to" ? at.person : undefined;
+  const room = useKnown((known) =>
+    at.at === "to" ? directWith(known, at.person) : known.rooms.get(at.room),
+  );
   const me = useKnown((known) => known.me.id);
-  const room = useKnown((known) => directWith(known, id));
+  const other = useKnown(({ people }) => people.get(person ?? 0));
+  const standIn = useMemo(
+    () => (other && !other.erased && other.id !== me ? noRoom([me, other.id]) : undefined),
+    [me, other],
+  );
+  const id = room?.id;
   useEffect(() => {
-    if (room) go({ at: "chat", room: room.id }, "replace");
-  }, [room]);
-  if (!person || person.erased || id === me) return <Missing>They are not in Valhalla.</Missing>;
-  return <Conversation room={room ?? noRoom([me, id])} to={{ person: id }} />;
+    if (person !== undefined && id !== undefined) go({ at: "chat", room: id }, "replace");
+  }, [person, id]);
+
+  if (room) return <Conversation room={room} to={{ room: room.id }} />;
+  if (standIn && person !== undefined) return <Conversation room={standIn} to={{ person }} />;
+  return (
+    <Missing>
+      {person === undefined ? "You are not in this chat any more." : "They are not in Valhalla."}
+    </Missing>
+  );
 }
 
 /** Stands in for the room of two people until there is one. */
@@ -84,7 +94,7 @@ function Conversation({ room, to }: { room: Room; to: Outgoing["to"] }) {
             {room.waiting && (
               <Closed>{`${nameOf(other)} has not said yes to you so far. They get up to three messages.`}</Closed>
             )}
-            <Composer to={to} room={room} key={room.id} />
+            <Composer to={to} room={room} />
           </>
         ))
       )}
@@ -101,7 +111,7 @@ function whyNot(
   if (me.mutedUntil > Date.now())
     return (
       <Closed>
-        {`You cannot write until ${dayOf(me.mutedUntil)}, ${timeOf(me.mutedUntil)}, because several of your messages were hidden.`}
+        {`You cannot write until ${endOf(me.mutedUntil)}, because several of your messages were hidden.`}
       </Closed>
     );
   if (room.kind !== "direct") return;
@@ -328,7 +338,7 @@ function RoomMenu({ room, other }: { room: Room; other: Person | undefined }) {
           Leave
         </Row>
       )}
-      {other && (
+      {other && !covered && (
         <Row icon={Ban} red onClick={() => askToBlock(other.id, nameOf(other))}>
           Block
         </Row>

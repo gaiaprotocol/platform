@@ -44,6 +44,13 @@ describe("a seat", () => {
     expect(ana.raw.join()).not.toContain(bel.who.account);
   });
 
+  it("says which sign-in it is for, so that apps know whose things they have kept", async () => {
+    const ana = await Phone.open({ session: "0123456789abcdef" });
+    expect(ana.welcome.mark).toBe("0123456789abcdef");
+    const covered = await Phone.open({ session: "0123456789abcdef", covered: true });
+    expect(covered.welcome.mark).toBe("0123456789abcdef-covered");
+  });
+
   it("is news only when something about it changed", async () => {
     const [ana, ben] = [await Phone.open(), await Phone.open()];
     await ana.rest("came", "person");

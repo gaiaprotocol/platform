@@ -24,6 +24,16 @@ export const LIMITS = {
   unanswered: 3,
 } as const;
 
+/**
+ * One sign-in covers all of our apps, and none of them can read its cookie. This is the name of a
+ * cookie that they can read. It says which sign-in this browser has, and whether Valhalla covers
+ * what others write there. It changes when either of them does, so an app that keeps something on
+ * the device can tell whether that still belongs to whoever opens it. It gives nobody anything.
+ */
+export const MARK = "gaia_seat";
+export const markOf = (session: string, covered: boolean) =>
+  covered ? `${session}-covered` : session;
+
 /** How long the server keeps a message. The phones of the people in the room keep it longer. */
 export const KEEP_DAYS = 90;
 
@@ -168,6 +178,8 @@ export interface Welcome {
   hall: string;
   /** Send it back when you connect again, to get only what changed since. */
   rev: number;
+  /** What the cookie MARK says for as long as this sign-in lasts and gets the same. */
+  mark: string;
   me: Me;
   people: Person[];
   /** All of your rooms. */
@@ -256,7 +268,8 @@ export interface Asks {
   accept: { room: number };
   /** Leaves a group, or closes a conversation until something new comes. */
   leave: { room: number };
-  group: { title: string; people: number[] };
+  /** The id is a name like that of a message: asking twice makes one group. */
+  group: { id: string; title: string; people: number[] };
   add: { room: number; people: number[] };
   remove: { room: number; who: number };
   rename: { room: number; title: string };

@@ -1,15 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
+  bare,
   enter,
   hear,
+  isHeldBack,
   type Known,
   merge,
   messageAt,
+  placeOf,
   stillTyping,
   unreadIn,
   unreadInAll,
-  withNewest,
   withOlder,
+  withPage,
 } from "../../src/lib/known.ts";
 import { ME, me, message, messages, person, room, welcome } from "./hall.ts";
 
@@ -83,13 +86,38 @@ describe("coming in", () => {
 
   it("takes away what someone took back meanwhile", () => {
     const before = inside({ rooms: [room(1, { last: 2 })], messages: messages(1, 1, 2) });
-    const erased = { ...person(2), erased: true as const };
+    const erased = person(2, { erased: true, erasedAt: 5_000 });
     const [known, changes] = enter(
       before,
       welcome({ people: [erased], rooms: [room(1, { last: 2 })] }),
     );
     expect(JSON.stringify([...known.messages.values()])).not.toContain("Message 1");
-    expect(changes.erased).toEqual([2]);
+    expect(changes.erased).toEqual([{ id: 2, at: 5_000 }]);
+    // Once is enough.
+    expect(enter(known, welcome({ people: [erased] }))[1].erased).toEqual([]);
+  });
+
+  it("leaves what someone wrote after they had taken back everything", () => {
+    const before = inside({ rooms: [room(1, { last: 3 })], messages: messages(1, 1, 3) });
+    const [known] = enter(
+      before,
+      welcome({ people: [person(2, { erasedAt: 2_000 })], rooms: [room(1, { last: 3 })] }),
+    );
+    expect(known.messages.get(1)?.map(({ text, gone }) => text ?? gone)).toEqual([
+      "unsent",
+      "unsent",
+      "Message 3",
+    ]);
+  });
+
+  it("begins anew where only the owner of the phone is known", () => {
+    const before = inside({ rooms: [room(1, { last: 1 })], messages: [message(1, 1)] });
+    const nothing = bare(before);
+    expect(nothing).toMatchObject({ hall: "a", rev: 0, me: { id: ME } });
+    expect([nothing.people.size, nothing.rooms.size, nothing.messages.size]).toEqual([0, 0, 0]);
+    expect(enter(nothing, welcome())[1].anew).toBe(true);
+    expect(enter(undefined, welcome())[1].anew).toBe(true);
+    expect(enter(before, welcome())[1].anew).toBeUndefined();
   });
 });
 
@@ -118,13 +146,13 @@ describe("news", () => {
   });
 
   it("of someone who took everything back leaves none of their words", () => {
-    const gone = person(2, { erased: true, inside: false });
+    const gone = person(2, { erased: true, erasedAt: 9_000, inside: false });
     const [next, changes] = hear(known, { t: "person", rev: 7, person: gone });
     expect(seqsIn(next, 1)).toEqual([1, 2]);
     expect(next.messages.get(1)?.every(({ text, gone: is }) => !text && is === "unsent")).toBe(
       true,
     );
-    expect(changes.erased).toEqual([2]);
+    expect(changes.erased).toEqual([{ id: 2, at: 9_000 }]);
   });
 
   it("of someone typing ends with their message", () => {
@@ -139,6 +167,7 @@ describe("news", () => {
 
   it("of a room that is not known changes nothing", () => {
     expect(hear(known, { t: "seen", room: 9, seq: 1 })[0]).toBe(known);
+    expect(hear(known, { t: "message", rev: 5, message: message(9, 1) })[0]).toBe(known);
     expect(hear(known, { t: "from the future" } as never)[0]).toBe(known);
   });
 
@@ -168,11 +197,33 @@ describe("older messages", () => {
     expect(withOlder(known, 5, messages(5, 1, 3))).toBe(known);
   });
 
-  it("can take the place of all others", () => {
-    const [next, changes] = withNewest(known, 1, { messages: messages(1, 60, 99), purged: 10 });
-    expect(seqsIn(next, 1)?.[0]).toBe(60);
-    expect(changes.forget).toEqual([{ room: 1, after: 10 }]);
+  it("come in pages from the hall, which also says what it has deleted", () => {
+    const [next, changes] = withPage(known, 1, { messages: messages(1, 4, 6), purged: 3 });
+    expect(seqsIn(next, 1)).toEqual([4, 5, 6, 7, 8, 9]);
+    expect(next.rooms.get(1)?.purged).toBe(3);
+    expect(changes).toMatchObject({ rooms: [{ id: 1, purged: 3 }], messages: messages(1, 4, 6) });
+    expect(withPage(known, 5, { messages: messages(5, 1, 3), purged: 0 })[0]).toBe(known);
   });
+
+  it("can be some that are there, with their words this time", () => {
+    const blank = message(1, 8, { gone: "blocked" });
+    const [blocked] = hear(known, { t: "message", rev: 2, message: blank });
+    expect(isHeldBack(blank, { ...me, blocked: [2] })).toBe(false);
+    expect(isHeldBack(blank, me)).toBe(true);
+    const [next] = withPage(blocked, 1, { messages: messages(1, 6, 8), purged: 0 });
+    expect(seqsIn(next, 1)).toEqual([7, 8, 9]);
+    expect(messageAt(next.messages.get(1), 8)?.text).toBe("Message 8");
+  });
+});
+
+it("calls a chat with someone the same before and after it has a room", () => {
+  const nobody = inside();
+  expect(placeOf({ person: 2 }, nobody)).toBe("person 2");
+  const known = inside({ rooms: [room(4, { kind: "direct" }), room(5)] });
+  expect(placeOf({ person: 2 }, known)).toBe("person 2");
+  expect(placeOf({ room: 4 }, known)).toBe("person 2");
+  expect(placeOf({ room: 5 }, known)).toBe("room 5");
+  expect(placeOf({ room: 9 }, known)).toBe("room 9");
 });
 
 it("counts only what someone could have read", () => {

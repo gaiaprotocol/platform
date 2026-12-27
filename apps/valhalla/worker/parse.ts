@@ -100,8 +100,8 @@ export function parseCommand(frame: string | ArrayBuffer): Command | undefined {
     case "leave":
       return isCount(room) ? { t, n, room } : undefined;
     case "group":
-      return isText(said.title, 1_000) && isCounts(said.people)
-        ? { t, n, title: said.title, people: said.people }
+      return isId(said.id) && isText(said.title, 1_000) && isCounts(said.people)
+        ? { t, n, id: said.id, title: said.title, people: said.people }
         : undefined;
     case "add":
       return isCount(room) && isCounts(said.people)

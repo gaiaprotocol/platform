@@ -63,7 +63,7 @@ interface Screen {
   search: OpenSearch | undefined;
 }
 
-type OpenChat = Extract<Route, { at: "chat" | "to" }>;
+export type OpenChat = Extract<Route, { at: "chat" | "to" }>;
 type OpenSearch = Extract<Route, { at: "search" }>;
 
 const chatAt = (here: Route, before?: OpenChat): OpenChat | undefined =>
@@ -124,6 +124,8 @@ function show(here: Route, move: Move) {
 }
 
 export function go(to: Route, how: "push" | "replace" = "push") {
+  // Someone who is there already does not want to go back to the same place.
+  if (pathOf(to) === pathOf(wanted.here)) how = "replace";
   if (how === "push") history.pushState({ depth: depth() + 1 }, "", pathOf(to));
   else history.replaceState({ depth: depth() }, "", pathOf(to));
   // iPhones only bring up the keyboard for a field that is there at once.

@@ -8,6 +8,7 @@ import {
   HALL,
   KEEP_DAYS,
   LIMITS,
+  markOf,
   type Me,
   type Message,
   type News,
@@ -305,7 +306,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     if (this.store.devicesOf(person).length) this.store.removeDevicesOf(person);
   }
 
-  private welcome(viewer: Viewer, since: number): Welcome {
+  private welcome(viewer: Seat, since: number): Welcome {
     const rooms: Room[] = [];
     const messages: Message[] = [];
     const behind: number[] = [];
@@ -326,6 +327,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
       t: "welcome",
       hall: this.store.hall,
       rev: this.store.newestRev,
+      mark: markOf(viewer.session, viewer.covered),
       me: this.meView(viewer),
       people: this.store.peopleSince(since).map((person) => personView(person, viewer)),
       rooms,
@@ -517,7 +519,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
       case "leave":
         return this.leave(seat, command.room);
       case "group":
-        return this.makeGroup(seat, command.title, command.people, socket);
+        return this.makeGroup(seat, command, socket);
       case "add":
         return this.add(seat, command.room, command.people);
       case "remove":
@@ -970,8 +972,12 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     this.tellOf(row);
   }
 
-  private addEvent = (room: number, sender: number, event: RoomEvent) =>
-    this.store.addMessage({ room, sender, id: crypto.randomUUID(), event: JSON.stringify(event) });
+  private addEvent = (
+    room: number,
+    sender: number,
+    event: RoomEvent,
+    id: string = crypto.randomUUID(),
+  ) => this.store.addMessage({ room, sender, id, event: JSON.stringify(event) });
 
   /** Those of a list who can be in a group with someone. */
   private canJoin(viewer: Viewer, people: number[], already: number[] = []): number[] {
@@ -985,12 +991,14 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
 
   private makeGroup(
     viewer: Viewer,
-    title: string,
-    people: number[],
+    command: Extract<Command, { t: "group" }>,
     socket: WebSocket,
   ): Answers["group"] {
-    const clean = cleanTitle(title);
-    const joining = this.canJoin(viewer, people);
+    // An app that did not hear our answer asks for the same group again.
+    const known = this.store.messageCalled(viewer.person, command.id);
+    if (known) return this.roomView(this.mine(viewer, known.room).room, viewer);
+    const clean = cleanTitle(command.title);
+    const joining = this.canJoin(viewer, command.people);
     if (!joining.length) throw new Refused("Choose at least one person who can join.");
     if (joining.length >= LIMITS.group)
       throw new Refused(`A group has at most ${LIMITS.group} people.`);
@@ -1006,7 +1014,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
           invited: !this.knows(person, viewer.person),
           first: 0,
         });
-      const row = this.addEvent(id, viewer.person, { kind: "created" });
+      const row = this.addEvent(id, viewer.person, { kind: "created" }, command.id);
       this.store.setRead(id, viewer.person, row.seq);
       return { room: this.store.room(id), row };
     });

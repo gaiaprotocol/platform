@@ -179,15 +179,17 @@ function More({ person }: { person: Person }) {
             Groups you share
           </Row>
         )}
-        <Row
-          icon={Ban}
-          red={!blocked}
-          onClick={() =>
-            blocked ? void ask("block", { who: id, on: false }) : askToBlock(id, name)
-          }
-        >
-          {blocked ? "Unblock" : "Block"}
-        </Row>
+        {!covered && (
+          <Row
+            icon={Ban}
+            red={!blocked}
+            onClick={() =>
+              blocked ? void ask("block", { who: id, on: false }) : askToBlock(id, name)
+            }
+          >
+            {blocked ? "Unblock" : "Block"}
+          </Row>
+        )}
         {!covered && (
           <Row icon={Flag} red onClick={() => openSheet(<ReportWhich person={person} />)}>
             Report

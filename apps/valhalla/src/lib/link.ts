@@ -1,7 +1,15 @@
 import type { Answer, Answers, Asks, Command, News, Result } from "@gaiaprotocol/valhalla";
 
 /** The hall said no, in words for the person. */
-export class Refusal extends Error {}
+export class Refusal extends Error {
+  constructor(
+    message: string,
+    /** It only came too soon, and works after so many milliseconds. */
+    readonly wait?: number,
+  ) {
+    super(message);
+  }
+}
 
 /** The connection broke before there was an answer, so nobody knows whether it was done. */
 export class Lost extends Error {
@@ -83,10 +91,14 @@ export class Link {
     });
   }
 
-  /** Hangs up, and stays that way. */
+  /**
+   * Hangs up, and stays that way. Nothing that was asked for is asked later: someone else may be
+   * signed in by then.
+   */
   close() {
     this.wanted = false;
     this.letGo();
+    for (const asked of this.asked.values()) asked.settle(undefined);
   }
 
   /** For when the app is used again or the network has changed. */
@@ -95,6 +107,11 @@ export class Link {
     if (!this.wanted) return;
     if (!this.socket && now >= this.notBefore) this.open();
     else if (this.on && now - this.heardAt > FRESH) this.ping(PATIENCE_WHEN_BACK);
+  }
+
+  /** Finds out soon whether the connection still works, for when something else did not. */
+  test() {
+    if (this.on) this.ping(PATIENCE_WHEN_BACK);
   }
 
   /** Says something that needs no answer. It is not worth saying later. */
@@ -112,7 +129,7 @@ export class Link {
           this.asked.delete(n);
           if (!result) reject(new Lost());
           else if (result.ok) resolve(result.value as Answers[T]);
-          else reject(new Refusal(result.error));
+          else reject(new Refusal(result.error, result.wait));
         },
       };
       this.asked.set(n, asked);

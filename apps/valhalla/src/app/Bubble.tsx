@@ -9,13 +9,14 @@ import {
   SmilePlus,
   X,
 } from "lucide-react";
-import { memo, type ReactNode, useRef } from "react";
+import { memo, type ReactNode, type SyntheticEvent, useRef } from "react";
 import type { Shown } from "../lib/arrange.ts";
 import { useGod } from "../lib/gods.ts";
 import { messageAt } from "../lib/known.ts";
+import { dropFromOutbox, editAgain, sendAgain } from "../lib/outbox.ts";
 import type { Outgoing } from "../lib/outgoing.ts";
 import { useOwnPhoto, usePhoto } from "../lib/photo.ts";
-import { app, dropFromOutbox, react, sendAgain, useKnown } from "../lib/valhalla.ts";
+import { app, react, useKnown } from "../lib/valhalla.ts";
 import { isOnlyEmoji, lineOf, nameOf, partsOf, timeOf } from "../lib/words.ts";
 import { useTouches } from "./hooks.ts";
 import { askAboutLink, isOurs, MessageMenu, ReactionRow } from "./MessageMenu.tsx";
@@ -134,6 +135,9 @@ function GodCard({ id, mine }: { id: number; mine: boolean }) {
   );
 }
 
+/** A photo that fills the screen is still a part of its message, but touching it is not. */
+const alone = (event: SyntheticEvent) => event.stopPropagation();
+
 const MOST_WIDE = 256;
 const MOST_TALL = 320;
 /** Words under a photo are as wide as it is, and they need some room. */
@@ -163,7 +167,16 @@ function PhotoFrame({
           children
         )}
       </button>
-      <dialog ref={viewer} className="viewer" onClick={() => viewer.current?.close()}>
+      <dialog
+        ref={viewer}
+        className="viewer"
+        onPointerDown={alone}
+        onPointerMove={alone}
+        onPointerUp={alone}
+        onPointerCancel={alone}
+        onContextMenu={alone}
+        onClick={() => viewer.current?.close()}
+      >
         <img src={address} alt="" className="size-full object-contain" />
         <button
           type="button"
@@ -220,6 +233,11 @@ function NotSent({ outgoing }: { outgoing: Outgoing }) {
       <button type="button" className="py-1 font-semibold" onClick={() => sendAgain(outgoing)}>
         Try again
       </button>
+      {outgoing.text !== undefined && (
+        <button type="button" className="py-1 font-semibold" onClick={() => editAgain(outgoing)}>
+          {outgoing.photo ? "Without the photo" : "Edit"}
+        </button>
+      )}
       <button
         type="button"
         className="py-1 font-semibold"
@@ -245,6 +263,13 @@ function Covered({ seq, lines }: { seq: number; lines: number }) {
     </span>
   );
 }
+
+/** For those who listen to the screen. They cannot hold a message like others do. */
+const MoreForListeners = ({ menu }: { menu: () => void }) => (
+  <button type="button" className="sr-only [@media(hover:hover)]:hidden" onClick={menu}>
+    More
+  </button>
+);
 
 /** What a mouse finds next to a message. */
 function Tools({ message, menu }: { message: Message; menu: () => void }) {
@@ -344,6 +369,7 @@ export const Bubble = memo(function Bubble({ message, room, mine, seen, last, ju
           {isLarge && <span className="flex justify-end pt-1">{when("")}</span>}
         </div>
         {isOpen && <Tools message={message} menu={menu} />}
+        {isOpen && <MoreForListeners menu={menu} />}
       </div>
       {reactions && <Reactions message={message} mine={mine} />}
       {outgoing?.error && <NotSent outgoing={outgoing} />}

@@ -41,7 +41,7 @@ describe("a covered account", () => {
     const photo = await sendPhoto(ana, HALL, WORDS.caption);
     await ana.ask("send", { room: HALL, draft: { id: crypto.randomUUID(), god: 3_210 } });
     const people = [gaia.id, ben.id];
-    const { id: room } = await ana.ask("group", { title: WORDS.title, people });
+    const { id: room } = await ana.makeGroup(WORDS.title, people);
     await gaia.ask("accept", { room });
     await ana.say(room, WORDS.group);
     await ana.ask("rename", { room, title: WORDS.newTitle });
@@ -169,7 +169,7 @@ describe("the database", () => {
     const [ana, ben] = [await Phone.open(), await Phone.open()];
     await ana.say(HALL, WORDS.hall);
     await ana.write(ben.id, WORDS.reply);
-    const { id: room } = await ana.ask("group", { title: WORDS.title, people: [ben.id] });
+    const { id: room } = await ana.makeGroup(WORDS.title, [ben.id]);
     await ana.say(room, WORDS.group);
     await ana.ask("rename", { room, title: WORDS.newTitle });
     const everything = await runInDurableObject(hall(), (_, { storage: { sql } }) =>

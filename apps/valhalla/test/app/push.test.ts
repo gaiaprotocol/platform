@@ -9,11 +9,13 @@ const toBytes = (key: string) =>
 /** What the app is to notifications. */
 const valhalla = vi.hoisted(() => ({
   known: undefined as unknown,
+  place: "inside",
   ask: vi.fn(async (_what: string, _with: unknown): Promise<unknown> => ({ value: null })),
 }));
 vi.mock("../../src/lib/valhalla.ts", () => ({
-  app: { get: () => ({ known: valhalla.known }) },
+  app: { get: () => ({ known: valhalla.known, place: valhalla.place }) },
   ask: valhalla.ask,
+  link: { ask: valhalla.ask },
 }));
 
 /** A phone, with the push service of its browser. */
@@ -24,6 +26,8 @@ function newPhone() {
     answer: "granted" as NotificationPermission,
     subscribed: null as { endpoint: string; key: string } | null,
     made: 0,
+    /** Whether its push service can be reached. */
+    works: true,
     remembered: new Map<string, string>(),
   };
   const subscription = () =>
@@ -40,6 +44,7 @@ function newPhone() {
     pushManager: {
       getSubscription: async () => subscription(),
       subscribe: async ({ applicationServerKey }: { applicationServerKey: string }) => {
+        if (!phone.works) throw new DOMException("Registration failed", "AbortError");
         phone.subscribed = {
           endpoint: `https://push.example/${++phone.made}`,
           key: applicationServerKey,
@@ -83,6 +88,7 @@ const told = () => valhalla.ask.mock.calls;
 beforeEach(() => {
   phone = newPhone();
   valhalla.known = { me: { ...me, pushKey: KEY } };
+  valhalla.place = "inside";
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -139,15 +145,57 @@ describe("notifications", () => {
     expect(told()).toHaveLength(3);
   });
 
+  it("come back once the push service of the browser works again", async () => {
+    await (await open()).turnOnPush();
+    phone.subscribed = null;
+    phone.works = false;
+    const { lookAtPush, state } = await open();
+    await lookAtPush();
+    expect(state()).toBe("off");
+    phone.works = true;
+    await lookAtPush();
+    expect(state()).toBe("on");
+  });
+
   it("do not pass to whoever signs in next", async () => {
     const { turnOnPush, forgetPush, lookAtPush, state } = await open();
     await turnOnPush();
     await forgetPush();
     expect(phone.subscribed).toBeNull();
+    expect(state()).toBe("unknown");
     valhalla.known = { me: { ...me, id: 2, pushKey: KEY } };
     await lookAtPush();
     expect(state()).toBe("off");
     expect(phone.subscribed).toBeNull();
+  });
+
+  it("do not go to someone who signed in while they were being turned on", async () => {
+    const { turnOnPush, state } = await open();
+    const turning = turnOnPush();
+    valhalla.known = { me: { ...me, id: 2, pushKey: KEY } };
+    await turning;
+    expect(told()).toEqual([]);
+    expect(state()).toBe("off");
+  });
+
+  it("are not looked at before it is certain who is there", async () => {
+    await (await open()).turnOnPush();
+    valhalla.place = "opening";
+    const { lookAtPush, state } = await open();
+    await lookAtPush();
+    expect(state()).toBe("unknown");
+    expect(told()).toHaveLength(1);
+  });
+
+  it("follow what someone changes in the settings of their browser", async () => {
+    const { turnOnPush, lookAtPush, state } = await open();
+    await turnOnPush();
+    phone.permission = "denied";
+    await lookAtPush();
+    expect(state()).toBe("denied");
+    phone.permission = "granted";
+    await lookAtPush();
+    expect(state()).toBe("on");
   });
 
   it("can be turned off", async () => {
@@ -159,6 +207,15 @@ describe("notifications", () => {
     const again = await open();
     await again.lookAtPush();
     expect(again.state()).toBe("off");
+  });
+
+  it("can be turned off without a connection to the hall", async () => {
+    const { turnOnPush, turnOffPush, state } = await open();
+    await turnOnPush();
+    valhalla.ask.mockRejectedValueOnce(new Error("There is no connection"));
+    await turnOffPush();
+    expect(state()).toBe("off");
+    expect(phone.subscribed).toBeNull();
   });
 
   it("are not asked for twice when someone said no", async () => {

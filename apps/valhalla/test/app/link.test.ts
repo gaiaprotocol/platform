@@ -1,39 +1,8 @@
-import { type Answer, CLOSED, type News } from "@gaiaprotocol/valhalla";
+import { CLOSED } from "@gaiaprotocol/valhalla";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Ends, Link, Lost, Refusal } from "../../src/lib/link.ts";
 import { welcome } from "./hall.ts";
-
-/** The other end of every connection that the link makes. */
-class FakeSocket extends EventTarget {
-  static all: FakeSocket[] = [];
-  static get last() {
-    const last = FakeSocket.all.at(-1);
-    if (!last) throw new Error("There was no connection");
-    return last;
-  }
-  readonly sent: string[] = [];
-  isClosed = false;
-
-  constructor(readonly address: string) {
-    super();
-    FakeSocket.all.push(this);
-  }
-
-  send(frame: string) {
-    this.sent.push(frame);
-  }
-  close() {
-    this.isClosed = true;
-  }
-
-  say(what: News | Answer | "pong") {
-    const data = typeof what === "string" ? what : JSON.stringify(what);
-    this.dispatchEvent(new MessageEvent("message", { data }));
-  }
-  hangUp(code = 1006) {
-    this.dispatchEvent(Object.assign(new Event("close"), { code }));
-  }
-}
+import { FakeSocket } from "./socket.ts";
 
 let link: Link;
 const hear = vi.fn<Ends["hear"]>();
@@ -60,11 +29,6 @@ function comeIn() {
   FakeSocket.last.say(welcome());
   return FakeSocket.last;
 }
-const asked = (socket: FakeSocket) =>
-  socket.sent
-    .filter((frame) => frame !== "ping")
-    .map((frame) => JSON.parse(frame) as { n: number });
-
 describe("asking the hall", () => {
   it("gets the answer to each question", async () => {
     const socket = comeIn();
@@ -72,7 +36,7 @@ describe("asking the hall", () => {
       link.ask("rename", { room: 1, title: "A" }),
       link.ask("leave", { room: 1 }),
     ]);
-    const [first, second] = asked(socket);
+    const [first, second] = socket.asked();
     socket.say({ t: "answer", n: second?.n ?? 0, ok: false, error: "You cannot leave." });
     socket.say({ t: "answer", n: first?.n ?? 0, ok: true, value: null });
     const [renamed, left] = await both;
@@ -80,10 +44,26 @@ describe("asking the hall", () => {
     expect(left).toMatchObject({ reason: new Refusal("You cannot leave.") });
   });
 
+  it("hears how long to wait when it came too soon", async () => {
+    const socket = comeIn();
+    const answer = link.ask("leave", { room: 1 }).catch((error: unknown) => error);
+    socket.say({ t: "answer", n: 1, ok: false, error: "Not so fast.", wait: 1_500 });
+    expect(await answer).toEqual(new Refusal("Not so fast.", 1_500));
+    expect(await answer).toMatchObject({ wait: 1_500 });
+  });
+
+  it("asks nothing later once nobody wants the connection", async () => {
+    // Someone else may be signed in by then.
+    const answer = link.ask("leave", { room: 1 }).catch((error: unknown) => error);
+    link.close();
+    expect(await answer).toBeInstanceOf(Lost);
+    expect(comeIn().asked()).toEqual([]);
+  });
+
   it("waits a moment for a connection", async () => {
     const answer = link.ask("leave", { room: 1 });
     const socket = comeIn();
-    expect(asked(socket)).toEqual([{ t: "leave", n: 1, room: 1 }]);
+    expect(socket.asked()).toEqual([{ t: "leave", n: 1, room: 1 }]);
     socket.say({ t: "answer", n: 1, ok: true, value: null });
     expect(await answer).toBeNull();
   });
@@ -93,7 +73,7 @@ describe("asking the hall", () => {
     await vi.advanceTimersByTimeAsync(8_000);
     expect(await answer).toBeInstanceOf(Lost);
     // What was given up is not done later behind the person's back.
-    expect(asked(comeIn())).toEqual([]);
+    expect(comeIn().asked()).toEqual([]);
   });
 
   it("says so when the connection breaks before the answer", async () => {
@@ -152,6 +132,16 @@ describe("a connection", () => {
     expect(socket.sent).toEqual([]);
     await vi.advanceTimersByTimeAsync(12_000);
     link.check();
+    expect(socket.sent).toEqual(["ping"]);
+    await vi.advanceTimersByTimeAsync(4_000);
+    expect(socket.isClosed).toBe(true);
+  });
+
+  it("is looked at when something got lost, however fresh it is", async () => {
+    link.test();
+    expect(FakeSocket.all).toEqual([]);
+    const socket = comeIn();
+    link.test();
     expect(socket.sent).toEqual(["ping"]);
     await vi.advanceTimersByTimeAsync(4_000);
     expect(socket.isClosed).toBe(true);
