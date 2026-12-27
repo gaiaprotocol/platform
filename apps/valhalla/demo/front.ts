@@ -9,7 +9,10 @@ const APP = "http://localhost:4321/";
 const cookie = (name: string, value: string, more = "") =>
   `__Host-${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Strict${more}`;
 
-/** The API, with two things that only the demo can do. */
+/** Closed while the demo begins: the clock of the hall goes back then, which nobody else expects. */
+let isClosed = false;
+
+/** The API, with a few things that only the demo can do. */
 export default {
   async fetch(request, env) {
     const { pathname, searchParams } = new URL(request.url);
@@ -17,6 +20,9 @@ export default {
       case "/demo/clock":
         await env.CLOCK.set(Number(searchParams.get("ahead")));
         return new Response("Set");
+      case "/demo/door":
+        isClosed = searchParams.get("closed") === "yes";
+        return new Response("Done");
       case "/demo/enter": {
         // Signs someone in without a wallet. In the demo everyone's session is their name.
         const headers = new Headers({ location: APP });
@@ -26,6 +32,8 @@ export default {
         return new Response(null, { status: 302, headers });
       }
       default:
+        if (isClosed && !request.headers.has("x-demo"))
+          return new Response("It has not begun", { status: 503 });
         return env.API.fetch(request);
     }
   },

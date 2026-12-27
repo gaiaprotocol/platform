@@ -127,6 +127,13 @@ function serve() {
 
 // The people
 
+/** What someone's requests carry. The people of the demo come in while its door is closed. */
+const headersOf = (key: string) => ({
+  cookie: `__Host-gaia_session=${key}`,
+  origin: APP,
+  "x-demo": "yes",
+});
+
 class Phone {
   readonly rooms = new Map<number, Room>();
   me = 0;
@@ -143,7 +150,7 @@ class Phone {
   }
 
   static async open(who: Character): Promise<Phone> {
-    const headers = { cookie: `__Host-gaia_session=${who.key}`, origin: APP };
+    const headers = headersOf(who.key);
     // Browsers cannot send headers along, but Node can.
     const options = { headers } as unknown as string[];
     const socket = new WebSocket(`${API.replace("http", "ws")}/valhalla/socket`, options);
@@ -161,9 +168,11 @@ class Phone {
         if (news.t === "room") phone.rooms.set(news.room.id, news.room);
         phone.heard(news);
       });
-      socket.addEventListener("close", ({ code }) =>
-        fail(new Error(`${who.key}: closed, ${code}`)),
-      );
+      socket.addEventListener("close", ({ code }) => {
+        const error = `closed, ${code}`;
+        fail(new Error(`${who.key}: ${error}`));
+        for (const [n, settle] of phone.waiting) settle({ t: "answer", n, ok: false, error });
+      });
     });
     const ping = () => socket.readyState === WebSocket.OPEN && socket.send("ping");
     setInterval(ping, 30_000).unref();
@@ -202,11 +211,7 @@ async function takePhoto(key: string): Promise<string> {
   const jpeg = await (await fetch(thumbnail)).arrayBuffer();
   const response = await fetch(`${API}/valhalla/photos`, {
     method: "POST",
-    headers: {
-      cookie: `__Host-gaia_session=${key}`,
-      origin: APP,
-      "content-type": "image/jpeg",
-    },
+    headers: { ...headersOf(key), "content-type": "image/jpeg" },
     body: jpeg,
   });
   const { id, error } = (await response.json()) as { id?: string; error?: string };
@@ -368,8 +373,11 @@ for (let tries = 0; ; tries++) {
   await wait(500);
 }
 
+const door = (closed: "yes" | "no") => fetch(`${API}/demo/door?closed=${closed}`);
+await door("yes");
 for (const who of people) phones.set(who.key, await Phone.open(who));
 await replay();
+await door("no");
 answerYou();
 for (const [key, phone] of phones) if (!phone.who.here && key !== YOU) phone.close();
 phoneOf(YOU).close();
