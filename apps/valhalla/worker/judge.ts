@@ -6,6 +6,9 @@ import { Buffer } from "node:buffer";
  */
 const MODEL = "@cf/google/gemma-4-26b-a4b-it";
 
+/** The model answers in about a second. After this long it is not going to. */
+const PATIENCE = 15_000;
+
 const RULES = `It is BAD if it
 - threatens someone, or calls for violence or self-harm,
 - harasses or degrades a person, or attacks people for who they are,
@@ -49,8 +52,11 @@ export function judgeWith(ai: Ai): Judge {
           { role: "user", content },
         ],
         temperature: 0,
-        max_completion_tokens: 1_000,
+        // It judges as well without thinking first, and that took up to twenty seconds.
+        chat_template_kwargs: { enable_thinking: false },
+        max_completion_tokens: 10,
       } as never,
+      { signal: AbortSignal.timeout(PATIENCE) },
     )) as { choices?: { message?: { content?: string | null } }[]; response?: string };
     return verdictIn(answer.choices?.[0]?.message?.content ?? answer.response ?? "");
   };

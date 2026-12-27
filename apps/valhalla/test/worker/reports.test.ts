@@ -1,7 +1,7 @@
 import { reset, runDurableObjectAlarm } from "cloudflare:test";
 import { HALL } from "@gaiaprotocol/valhalla";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { verdictIn } from "../../worker/judge.ts";
+import { judgeWith, verdictIn } from "../../worker/judge.ts";
 import { sendPhoto } from "./photo.ts";
 import { hall, Phone, setJudge } from "./phone.ts";
 
@@ -109,8 +109,25 @@ describe("someone whose messages are hidden again and again", () => {
   });
 });
 
-describe("what the AI says", () => {
-  it("is its last word", () => {
+describe("the AI", () => {
+  it("sees a photo as it is, and has to answer at once", async () => {
+    const inputs: unknown[] = [];
+    const run = async (_model: string, input: unknown) => {
+      inputs.push(input);
+      return { choices: [{ message: { content: "BAD" } }] };
+    };
+    const judge = judgeWith({ run } as unknown as Ai);
+    expect(await judge.photo(new Uint8Array([255, 216, 255, 217]))).toBe("bad");
+    expect(inputs[0]).toMatchObject({
+      messages: [
+        { role: "system" },
+        { content: [{ image_url: { url: "data:image/jpeg;base64,/9j/2Q==" } }] },
+      ],
+      chat_template_kwargs: { enable_thinking: false },
+    });
+  });
+
+  it("is taken at its last word", () => {
     expect(verdictIn("OK")).toBe("ok");
     expect(verdictIn(" bad.\n")).toBe("bad");
     expect(verdictIn("Is it OK? It threatens someone, so BAD")).toBe("bad");

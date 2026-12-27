@@ -41,6 +41,9 @@ export async function shrink(file: Blob): Promise<NonNullable<Outgoing["photo"]>
   throw new Error("This picture cannot be sent. Try another one.");
 }
 
+/** Long enough for a large photo over a slow connection. */
+const PATIENCE = 120_000;
+
 /** Hands a photo to the hall. Answers what the hall calls it. */
 export async function upload(jpeg: ArrayBuffer): Promise<string> {
   let response: Response;
@@ -50,6 +53,7 @@ export async function upload(jpeg: ArrayBuffer): Promise<string> {
       credentials: "include",
       headers: { "content-type": "image/jpeg" },
       body: jpeg,
+      signal: AbortSignal.timeout(PATIENCE),
     });
   } catch {
     throw new Lost();
