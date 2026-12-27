@@ -297,6 +297,32 @@ describe("signing out", () => {
   });
 });
 
+describe("taking everything back", () => {
+  it("is for everyone who signs in, also without a god", async () => {
+    const browser = await signedIn(newWallet(), fakeChain());
+    expect(await refusal(browser)).toBe("noGod");
+    const response = await browser.fetch("DELETE", "/valhalla/me");
+    expect(response.status).toBe(204);
+    const account = (await browser.me())?.id;
+    expect(browser.hall.binding.erase.mock.calls).toEqual([[account]]);
+  });
+
+  it("is only for them, and only from our apps", async () => {
+    const stranger = new Browser();
+    expect((await stranger.fetch("DELETE", "/valhalla/me")).status).toBe(401);
+    const browser = await signedIn(newWallet());
+    const headers = { origin: "https://elsewhere.example" };
+    expect((await browser.fetch("DELETE", "/valhalla/me", undefined, headers)).status).toBe(403);
+    for (const { hall } of [stranger, browser]) expect(hall.binding.erase).not.toHaveBeenCalled();
+  });
+
+  it("says so when it did not work", async () => {
+    const browser = await signedIn(newWallet());
+    browser.hall.binding.erase.mockRejectedValue(new Error("down"));
+    expect((await browser.fetch("DELETE", "/valhalla/me")).status).toBe(503);
+  });
+});
+
 describe("the list of seats", () => {
   it("has every account with a god once", async () => {
     const [wallet, second] = [newWallet(), newWallet()];

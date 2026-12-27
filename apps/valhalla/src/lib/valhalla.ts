@@ -8,7 +8,7 @@ import {
   type Reaction,
   type Room,
 } from "@gaiaprotocol/valhalla";
-import { accountApi, API } from "@gaiaprotocol/wallet/api";
+import { accountApi, API, call } from "@gaiaprotocol/wallet/api";
 import {
   type Drafts,
   dropOutgoing,
@@ -78,8 +78,11 @@ const HOUR = 60 * 60 * SECOND;
 
 export const say = (text: string) => app.set({ notice: { text } });
 
-const reasonOf = (error: unknown) =>
-  error instanceof Error ? error.message : "Something went wrong. Try again.";
+const reasonOf = (error: unknown) => {
+  // That is all browsers say of a request that got nowhere.
+  if (error instanceof TypeError) return "There is no connection at the moment. Try again.";
+  return error instanceof Error ? error.message : "Something went wrong. Try again.";
+};
 
 /** Waits for something that can fail, and says so when it does. */
 export async function attempt<T>(work: Promise<T>): Promise<{ value: T } | undefined> {
@@ -116,7 +119,6 @@ const link: Link = new Link({
       case CLOSED.noGod:
         return void leave("no-god");
       case CLOSED.erased:
-        // Or they would have a new seat as soon as they open the app again.
         void accountApi.signOut().catch(() => undefined);
         return void leave("erased");
       case CLOSED.startAgain:
@@ -187,6 +189,15 @@ export async function signOut(): Promise<boolean> {
   }
   leave("signed-out");
   return true;
+}
+
+/** Takes back everything someone wrote. That works at the door too, for those who sold their god. */
+export async function takeAllBack() {
+  const path = "/valhalla/me";
+  if (!(await attempt(call<void>(path, { method: "DELETE", signedIn: true })))) return;
+  // Or they would have a new seat as soon as they open the app again.
+  void accountApi.signOut().catch(() => undefined);
+  leave("erased");
 }
 
 // What comes from the hall

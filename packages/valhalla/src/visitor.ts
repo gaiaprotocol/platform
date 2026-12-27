@@ -48,4 +48,6 @@ export interface Doorkeeper {
   keepOnly(accounts: string[], madeAt: number): Promise<void>;
   /** Hangs up on one sign-in, or on all of the account, and sends it no more push messages. */
   signOut(account: string, session?: string): Promise<void>;
+  /** Takes back everything that an account wrote. It does not have to hold a god any more. */
+  erase(account: string): Promise<void>;
 }

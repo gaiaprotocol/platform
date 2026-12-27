@@ -256,7 +256,7 @@ describe("someone who erases themselves", () => {
     await ana.say(room, "Words for Ben");
     await ana.say(group, "Words for all");
     await ben.say(HALL, "Mine stay");
-    await ana.ask("erase", {});
+    await hall().erase(ana.who.account);
     expect(await ana.closing()).toBe(4410);
 
     const { person } = await cat.hear("person", (news) => news.person.id === ana.id);
@@ -269,5 +269,18 @@ describe("someone who erases themselves", () => {
 
     // Whoever comes back is someone new.
     expect((await Phone.open(ana.who)).id).not.toBe(ana.id);
+  });
+
+  it("can still do it after selling their god", async () => {
+    const { ana, ben, room } = await friends();
+    await ana.say(room, "Words for Ben");
+    await hall().keepOnly([ben.who.account], Date.now() + 60 * 60 * 1_000);
+    expect(await ana.closing()).toBe(4403);
+    await hall().erase(ana.who.account);
+    const { person } = await ben.hear("person", (news) => Boolean(news.person.erased));
+    expect(person.id).toBe(ana.id);
+    expect((await Phone.open(ben.who)).raw.join()).not.toContain("Words for Ben");
+    // Someone who never was here has nothing to take back.
+    await hall().erase("nobody");
   });
 });

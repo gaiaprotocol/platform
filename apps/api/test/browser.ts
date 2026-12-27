@@ -66,6 +66,7 @@ export const fakeHall = () => {
       }),
       signOut: vi.fn(async () => {}),
       keepOnly: vi.fn(async () => {}),
+      erase: vi.fn(async () => {}),
     },
   };
 };

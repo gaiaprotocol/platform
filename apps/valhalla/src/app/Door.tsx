@@ -6,6 +6,7 @@ import right from "../assets/god-110.webp";
 import { install, isApple, isInsideApp } from "../lib/install.ts";
 import { app, comeIn, type Place, signOut } from "../lib/valhalla.ts";
 import { wagmiConfig } from "../lib/wallet.ts";
+import { askToTakeAllBack } from "./erase.ts";
 import { showInstall } from "./Invites.tsx";
 import { Threshold } from "./Threshold.tsx";
 
@@ -92,6 +93,15 @@ function Asking({ place }: { place: Place }) {
         >
           Use another wallet
         </button>
+      )}
+      {place === "no-god" && (
+        <p className="mt-3 text-[0.78125rem] text-balance text-faint">
+          Were you here before? You can still{" "}
+          <button type="button" className="underline underline-offset-3" onClick={askToTakeAllBack}>
+            take back what you wrote
+          </button>
+          .
+        </p>
       )}
     </>
   );

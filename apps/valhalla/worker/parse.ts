@@ -123,8 +123,6 @@ export function parseCommand(frame: string | ArrayBuffer): Command | undefined {
     }
     case "unpush":
       return isText(said.endpoint, 2_000) ? { t, n, endpoint: said.endpoint } : undefined;
-    case "erase":
-      return { t, n };
     default:
       return;
   }

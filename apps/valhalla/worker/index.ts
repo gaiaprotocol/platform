@@ -23,6 +23,10 @@ export class Messenger extends WorkerEntrypoint<Env> implements Doorkeeper {
   signOut(account: string, session?: string) {
     return hall(this.env).signOut(account, session);
   }
+
+  erase(account: string) {
+    return hall(this.env).erase(account);
+  }
 }
 
 /**

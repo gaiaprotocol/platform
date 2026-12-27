@@ -28,10 +28,13 @@ async function passOn(c: AppContext, caller: Caller | Visitor): Promise<Response
   try {
     return await c.env.VALHALLA?.fetch(new Request(c.req.raw, { headers }));
   } catch (error) {
-    // Its name alone. What an error says could quote what people wrote.
-    console.error(`Valhalla: ${error instanceof Error ? error.name : "failed"}`);
+    logFailure(error);
   }
 }
+
+/** Its name alone. What an error says could quote what people wrote. */
+const logFailure = (error: unknown) =>
+  console.error(`Valhalla: ${error instanceof Error ? error.name : "failed"}`);
 
 /** Without the list of operators, their own accounts would get what others write. */
 const isOpen = (env: Env) => Boolean(env.VALHALLA && operatorWallets(env));
@@ -78,17 +81,33 @@ export function valhallaRoutes(chain: ChainReader) {
     return (await passOn(c, caller)) ?? closed(c);
   };
 
-  return new Hono<{ Bindings: Env }>()
-    .get("/valhalla/socket", async (c) => {
-      if (c.req.header("upgrade")?.toLowerCase() !== "websocket")
-        return c.json({ error: "Connect with a WebSocket" }, 426);
-      // Other sites can open sockets too, and nothing but this stops them from reading along.
-      if (!isFromOurApps(c)) return c.json({ error: "This site may not use Gaia accounts" }, 403);
-      const visitor = await visitorFrom(c);
-      if (typeof visitor === "string") return hangUp(visitor);
-      return (await passOn(c, visitor)) ?? hangUp("notNow");
-    })
-    .use("/valhalla/photos/*", ...forOurApps)
-    .post("/valhalla/photos", photos)
-    .get("/valhalla/photos/:id", photos);
+  return (
+    new Hono<{ Bindings: Env }>()
+      .get("/valhalla/socket", async (c) => {
+        if (c.req.header("upgrade")?.toLowerCase() !== "websocket")
+          return c.json({ error: "Connect with a WebSocket" }, 426);
+        // Other sites can open sockets too, and nothing but this stops them from reading along.
+        if (!isFromOurApps(c)) return c.json({ error: "This site may not use Gaia accounts" }, 403);
+        const visitor = await visitorFrom(c);
+        if (typeof visitor === "string") return hangUp(visitor);
+        return (await passOn(c, visitor)) ?? hangUp("notNow");
+      })
+      .use("/valhalla/me", ...forOurApps)
+      // Whoever has sold their god cannot come in any more, but what they wrote is still theirs.
+      .delete("/valhalla/me", async (c) => {
+        if (!c.env.VALHALLA) return closed(c);
+        const session = await currentSession(c, db(c));
+        if (!session) return signInFirst(c);
+        try {
+          await c.env.VALHALLA.erase(session.userId);
+        } catch (error) {
+          logFailure(error);
+          return closed(c);
+        }
+        return c.body(null, 204);
+      })
+      .use("/valhalla/photos/*", ...forOurApps)
+      .post("/valhalla/photos", photos)
+      .get("/valhalla/photos/:id", photos)
+  );
 }

@@ -204,7 +204,6 @@ export interface Answers {
   block: null;
   push: null;
   unpush: null;
-  erase: null;
 }
 
 export type Result = { ok: true; value: Answers[keyof Answers] } | { ok: false; error: string };
@@ -245,8 +244,6 @@ export interface Asks {
   block: { who: number; on: boolean };
   push: { device: PushDevice };
   unpush: { endpoint: string };
-  /** Takes back everything you wrote and gives up your seat. */
-  erase: Record<never, never>;
 }
 
 export type Command =

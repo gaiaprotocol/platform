@@ -15,8 +15,9 @@ import { useState } from "react";
 import { chooseFace } from "../lib/gods.ts";
 import { install, isAndroid, isApple } from "../lib/install.ts";
 import { push, type Push, turnOffPush, turnOnPush } from "../lib/push.ts";
-import { ask, attempt, comeIn, say, signOut, useKnown } from "../lib/valhalla.ts";
+import { ask, attempt, comeIn, signOut, useKnown } from "../lib/valhalla.ts";
 import { aboutOf, nameOf } from "../lib/words.ts";
+import { askToTakeAllBack } from "./erase.ts";
 import { Face } from "./Face.tsx";
 import { GodPicker } from "./GodPicker.tsx";
 import { showInstall } from "./Invites.tsx";
@@ -82,7 +83,7 @@ export function You() {
           <Row icon={LogOut} onClick={askToSignOut}>
             Sign out
           </Row>
-          <Row icon={Undo2} red onClick={askToErase}>
+          <Row icon={Undo2} red onClick={askToTakeAllBack}>
             Take everything back and leave
           </Row>
         </div>
@@ -191,19 +192,4 @@ const askToSignOut = () =>
     body: "Your chats go from this device. They come back when you sign in again, but only what was said in the last 90 days.",
     yes: "Sign out",
     onYes: () => void signOut(),
-  });
-
-const askToErase = () =>
-  confirm({
-    title: "Take everything back and leave?",
-    body: "Every message and photo you ever sent goes away for everyone, in all chats, and you leave your groups. Others see that something was taken back.",
-    yes: "Go on",
-    onYes: () =>
-      confirm({
-        title: "This cannot be undone",
-        body: "Nobody can bring it back, and neither can we.",
-        yes: "Take it all back",
-        onYes: () =>
-          void ask("erase", {}).then((done) => done && say("Everything was taken back.")),
-      }),
   });

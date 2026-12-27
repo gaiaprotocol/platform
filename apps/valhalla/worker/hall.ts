@@ -306,6 +306,13 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
         this.hangUp(socket, CLOSED.signedOut);
   }
 
+  async erase(account: string) {
+    const person = this.store.personWith(account);
+    if (!person) return;
+    this.forget(person.id);
+    this.hangUpOn(person.id, CLOSED.erased);
+  }
+
   // Connections
 
   private sockets = () => this.ctx.getWebSockets().filter(isOpen);
@@ -365,7 +372,6 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     try {
       if (!command) throw new Refused("Your app is out of date. Close it and open it again.");
       answer({ ok: true, value: this.carryOut(command, seat, socket) ?? null });
-      if (command.t === "erase") this.hangUpOn(seat.person, CLOSED.erased);
     } catch (error) {
       if (!(error instanceof Refused)) logFailure(command?.t ?? "unknown command", error);
       answer({
@@ -411,9 +417,6 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
         return this.addDevice(seat, command.device);
       case "unpush":
         return this.removeDevice(command.endpoint);
-      case "erase":
-        this.erase(seat.person);
-        return null;
       case "read":
         return this.read(seat, command.room, command.seq, socket);
       case "typing":
@@ -1238,7 +1241,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     this.store.forgetStrikes(now - WEEK);
     this.store.forgetDevices(now - 60 * DAY);
     const gone = this.store.longGone(keepFrom, 20);
-    for (const person of gone) this.erase(person);
+    for (const person of gone) this.forget(person);
     if (gone.length) return true;
     this.store.startDay();
     this.store.keep("day", today());
@@ -1246,7 +1249,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
   }
 
   /** Someone leaves for good, with everything they wrote. */
-  private erase(person: number) {
+  private forget(person: number) {
     for (const { id } of this.store.roomsOf(person)) if (id !== HALL) this.takeOut(person, id);
     const { row, photos } = this.store.together(() => this.store.erase(person));
     this.blocks.clear();
