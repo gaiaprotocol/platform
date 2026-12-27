@@ -89,7 +89,7 @@ function Layer({ under = false, children }: { under?: boolean; children: ReactNo
 
 function Nothing() {
   return (
-    <div className="grid h-full place-content-center justify-items-center gap-4 text-faint">
+    <div className="grid h-full place-content-center justify-items-center gap-4 bg-bg text-faint">
       <img src={emblem.src} alt="" className="emblem w-28 opacity-60" />
       <p>Choose a chat to read it here.</p>
     </div>

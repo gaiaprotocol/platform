@@ -133,6 +133,8 @@ function GodCard({ id, mine }: { id: number; mine: boolean }) {
 
 const MOST_WIDE = 256;
 const MOST_TALL = 320;
+/** Words under a photo are as wide as it is, and they need some room. */
+const LEAST_WIDE = 180;
 
 function PhotoFrame({
   width,
@@ -149,8 +151,8 @@ function PhotoFrame({
         aria-label="Look at the photo"
         disabled={!address}
         onClick={() => viewer.current?.showModal()}
-        className="grid max-w-full place-items-center overflow-hidden bg-raised text-[0.8125rem] text-muted"
-        style={{ width: Math.max(width * scale, 120), aspectRatio: `${width} / ${height}` }}
+        className="grid max-h-80 min-h-20 max-w-full place-items-center overflow-hidden bg-raised text-[0.8125rem] text-muted"
+        style={{ width: Math.max(width * scale, LEAST_WIDE), aspectRatio: `${width} / ${height}` }}
       >
         {address ? (
           <img src={address} alt="" draggable={false} className="size-full object-cover" />
@@ -323,7 +325,7 @@ export const Bubble = memo(function Bubble({ message, room, mine, seen, last, ju
               className={
                 isLarge
                   ? "text-[2.75rem] leading-none"
-                  : `text-base leading-[1.34] whitespace-pre-wrap ${isPicture ? "px-3.25 pt-2 pb-2.25" : ""}`
+                  : `text-base leading-[1.34] whitespace-pre-wrap ${isPicture ? "flow-root w-0 min-w-full px-3.25 pt-2 pb-2.25" : ""}`
               }
             >
               {isLarge ? text : <Words text={text} />}

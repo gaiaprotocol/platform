@@ -2,7 +2,7 @@ import { HALL, KEEP_DAYS, type Room } from "@gaiaprotocol/valhalla";
 import { ArrowDown } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import hall from "../assets/hall.webp";
-import { arrange, type Item, keyOf, withWaiting } from "../lib/arrange.ts";
+import { arrange, type Item, keyOf, type Look, withWaiting } from "../lib/arrange.ts";
 import { messageAt, unreadIn } from "../lib/known.ts";
 import { clearNotices } from "../lib/push.ts";
 import { go } from "../lib/route.ts";
@@ -27,6 +27,11 @@ export function openAt(room: number, seq: number) {
   go({ at: "chat", room });
 }
 
+const lookAt = ({ read, first }: Room): Look => ({
+  since: Date.now(),
+  readUpTo: Math.max(read, first),
+});
+
 export function Messages({ room }: { room: Room }) {
   const { id } = room;
   const messages = useKnown((known) => known.messages.get(id)) ?? none;
@@ -39,7 +44,7 @@ export function Messages({ room }: { room: Room }) {
   const [isDown, setDown] = useState(true);
   /** Nothing comes before the oldest message that shows. */
   const [isAll, setAll] = useState(false);
-  const [readUpTo, setReadUpTo] = useState(Math.max(room.read, room.first));
+  const [looking, setLooking] = useState(() => lookAt(room));
 
   const waiting = useMemo(() => waitingIn(outbox, room, me.id), [outbox, room, me.id]);
   const items = useMemo(
@@ -47,9 +52,9 @@ export function Messages({ room }: { room: Room }) {
       arrange(withWaiting(messages, waiting, me.id), {
         me: me.id,
         blocked: new Set(me.blocked),
-        readUpTo,
+        look: looking,
       }),
-    [messages, waiting, me, readUpTo],
+    [messages, waiting, me, looking],
   );
   const nameIn = (who: number) => (who === me.id ? "You" : nameOf(people.get(who)));
 
@@ -71,15 +76,18 @@ export function Messages({ room }: { room: Room }) {
   }, [id, last]);
 
   useEffect(() => {
-    const changed = () => {
-      if (document.visibilityState === "visible") {
-        look();
-        void clearNotices(id);
-      }
-      // What comes while nobody looks is new to them when they come back.
-      else setReadUpTo(app.get().known?.rooms.get(id)?.read ?? 0);
+    const read = () => {
+      look();
+      void clearNotices(id);
     };
-    changed();
+    const changed = () => {
+      if (document.visibilityState === "hidden") return;
+      // What came while nobody looked is new to whoever comes back.
+      const now = app.get().known?.rooms.get(id);
+      if (now) setLooking(lookAt(now));
+      read();
+    };
+    if (document.visibilityState === "visible") read();
     document.addEventListener("visibilitychange", changed);
     return () => document.removeEventListener("visibilitychange", changed);
   }, [id, look]);

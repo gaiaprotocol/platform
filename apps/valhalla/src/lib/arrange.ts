@@ -10,7 +10,7 @@ const PAUSE = 5 * 60 * 1_000;
 
 export type Item =
   | { kind: "day"; key: string; at: number }
-  /** What follows was not read before. */
+  /** What follows came before someone looked, and they have not read it. */
   | { kind: "new"; key: string }
   /** Something that happened, or messages that are gone, in place of words. */
   | { kind: "note"; key: string; message: Shown; count: number }
@@ -46,24 +46,30 @@ export const withWaiting = (
       ]
     : messages;
 
+/** Since when someone looks at a conversation, and how much of it they had read by then. */
+export interface Look {
+  since: number;
+  readUpTo: number;
+}
+
 /** Lays out a conversation: days, who speaks, and what is new. */
 export function arrange(
   messages: readonly Shown[],
-  { me, blocked, readUpTo }: { me: number; blocked: ReadonlySet<number>; readUpTo?: number },
+  { me, blocked, look }: { me: number; blocked: ReadonlySet<number>; look: Look },
 ): Item[] {
   const items: Item[] = [];
   let before: Shown | undefined;
-  let marked = readUpTo === undefined;
+  let marked = false;
 
   for (const message of messages) {
     if (message.gone === "blocked" || (blocked.has(message.from) && !message.event)) continue;
     const key = keyOf(message);
     if (!before || !isSameDay(before.at, message.at))
       items.push({ kind: "day", key: `day ${key}`, at: message.at });
-    if (!marked && message.seq > (readUpTo ?? 0) && message.from !== me) {
+    if (!marked && message.seq > look.readUpTo && message.from !== me) {
       marked = true;
-      // At the very top there is nothing that it could divide from the rest.
-      if (before) items.push({ kind: "new", key: "new" });
+      // What comes while someone looks needs no mark. Neither does what has nothing before it.
+      if (before && message.at < look.since) items.push({ kind: "new", key: "new" });
     }
     const last = items.at(-1);
     if (message.event || message.gone) {

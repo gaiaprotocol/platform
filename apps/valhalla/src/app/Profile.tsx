@@ -43,17 +43,19 @@ function Picture({ person }: { person: Person }) {
   const where = !inside ? ", not in Valhalla any more" : here ? ", here now" : "";
   return (
     <header className="relative h-[27.875rem] wide:h-[34rem]">
-      {/* The large picture takes a moment. Until then the small one stands in for it. */}
-      {[image, largeImage(image)].map((address, i) => (
-        <img
-          key={address}
-          src={address}
-          alt=""
-          draggable={false}
-          onLoad={() => i === 1 && setLoaded(true)}
-          className={`absolute inset-0 size-full object-cover object-[50%_6%] transition-opacity duration-300 ${i === 1 && !isLoaded ? "opacity-0" : ""}`}
-        />
-      ))}
+      <div className="absolute inset-y-0 left-1/2 w-full max-w-136 -translate-x-1/2 wide:mask-[linear-gradient(90deg,transparent,#000_22%,#000_78%,transparent)]">
+        {/* The large picture takes a moment. Until then the small one stands in for it. */}
+        {[image, largeImage(image)].map((address, i) => (
+          <img
+            key={address}
+            src={address}
+            alt=""
+            draggable={false}
+            onLoad={() => i === 1 && setLoaded(true)}
+            className={`absolute inset-0 size-full object-cover object-[50%_6%] transition-opacity duration-300 ${i === 1 && !isLoaded ? "opacity-0" : ""}`}
+          />
+        ))}
+      </div>
       <span
         aria-hidden="true"
         className="absolute inset-0 bg-[linear-gradient(rgb(11_10_8/0.5),transparent_24%,transparent_54%,var(--color-bg)_99%)]"

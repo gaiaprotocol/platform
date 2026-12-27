@@ -107,7 +107,7 @@ function whyNot(
     );
   if (room.kind !== "direct") return;
   if (me.covered) return <Closed>Private chats are closed for this account.</Closed>;
-  if (!other?.inside) return <Closed>{`${nameOf(other)} is not in Valhalla any more.`}</Closed>;
+  if (!other?.inside) return <Closed>They are not in Valhalla any more.</Closed>;
   if (other.official) return <Closed>This account does not take private messages.</Closed>;
   if (me.blocked.includes(other.id))
     return (

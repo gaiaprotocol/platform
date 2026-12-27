@@ -15,11 +15,14 @@ const say = (from: number, minutes: number, more: Partial<Message> = {}): Shown 
   text: "Hello",
   ...more,
 });
-const lay = (messages: Shown[], readUpTo?: number, blocked: number[] = []) =>
+const lay = (
+  messages: Shown[],
+  { readUpTo = Infinity, since = Infinity, blocked = [] as number[] } = {},
+) =>
   arrange(messages, {
     me: ME,
     blocked: new Set(blocked),
-    ...(readUpTo === undefined ? {} : { readUpTo }),
+    look: { since, readUpTo },
   }).map((item) =>
     item.kind === "turn"
       ? `${item.from}×${item.messages.length}`
@@ -41,15 +44,31 @@ describe("a conversation", () => {
   it("marks where the new messages begin, once", () => {
     const messages = [say(2, 0), say(2, 1), say(2, 2), say(3, 3)];
     const read = messages[1]?.seq ?? 0;
-    expect(lay(messages, read)).toEqual(["day", "2×2", "new", "2×1", "3×1"]);
-    expect(lay(messages, messages[3]?.seq)).not.toContain("new");
+    expect(lay(messages, { readUpTo: read })).toEqual(["day", "2×2", "new", "2×1", "3×1"]);
+    expect(lay(messages, { readUpTo: messages[3]?.seq ?? 0 })).not.toContain("new");
     // There is nothing before them that they could be divided from.
-    expect(lay(messages, 0)).not.toContain("new");
+    expect(lay(messages, { readUpTo: 0 })).not.toContain("new");
+  });
+
+  it("does not mark what comes while someone looks", () => {
+    const messages = [say(2, 0), say(2, 1), say(3, 2)];
+    const readUpTo = messages[0]?.seq ?? 0;
+    const cameAt = NOON + 0.5 * MINUTE;
+    expect(lay(messages, { readUpTo, since: cameAt })).not.toContain("new");
+    // One was there before, so the mark stands before both.
+    const later = NOON + 1.5 * MINUTE;
+    expect(lay(messages, { readUpTo, since: later })).toEqual(["day", "2×1", "new", "2×1", "3×1"]);
   });
 
   it("does not call one's own messages new", () => {
     const messages = [say(2, 0), say(ME, 1), say(2, 2)];
-    expect(lay(messages, messages[0]?.seq)).toEqual(["day", "2×1", "1×1", "new", "2×1"]);
+    expect(lay(messages, { readUpTo: messages[0]?.seq ?? 0 })).toEqual([
+      "day",
+      "2×1",
+      "1×1",
+      "new",
+      "2×1",
+    ]);
   });
 
   it("counts what was taken back, instead of saying it each time", () => {
@@ -60,10 +79,10 @@ describe("a conversation", () => {
 
   it("leaves out those who are blocked", () => {
     const messages = [say(2, 0), say(3, 1), say(2, 2), say(4, 3, { gone: "blocked" })];
-    expect(lay(messages, undefined, [3])).toEqual(["day", "2×2"]);
+    expect(lay(messages, { blocked: [3] })).toEqual(["day", "2×2"]);
     // What they did in a group still shows, or nobody would understand it.
     const event = say(3, 4, { event: { kind: "left" } });
-    expect(lay([event], undefined, [3])).toEqual(["day", "note×1"]);
+    expect(lay([event], { blocked: [3] })).toEqual(["day", "note×1"]);
   });
 });
 
