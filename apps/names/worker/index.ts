@@ -29,7 +29,7 @@ function describe({ name, available, reason, holder }: NameRecord): string {
   if (available) return `Nobody has ${name}.gaia yet. Holders of The Gods can register it.`;
   switch (reason) {
     case "reserved":
-      return `${name}.gaia is reserved.`;
+      return `Gaia Protocol keeps ${name}.gaia.`;
     case "on-ens":
       return `${name}.gaia was given up, but is still on ENS.`;
     case "claiming":

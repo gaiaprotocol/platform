@@ -57,7 +57,7 @@ describe("the page of a name", () => {
 
   it.each([
     ["nike", "drawn", "Nobody has nike.gaia yet. Holders of The Gods can register it."],
-    ["gaia", "bare", "gaia.gaia is reserved."],
+    ["gaia", "bare", "Gaia Protocol keeps gaia.gaia."],
     ["selene", "bare", "selene.gaia was given up a short while ago and is not free yet."],
     ["luna", "bare", "luna.gaia was given up, but is still on ENS."],
     ["ares", "bare", "Someone may be registering ares.gaia right now."],

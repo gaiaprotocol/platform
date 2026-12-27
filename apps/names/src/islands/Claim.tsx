@@ -47,7 +47,7 @@ export function Claim({
     );
   }
   if (record.reason === "reserved")
-    return <Answer>{full} is reserved. Nobody can register it.</Answer>;
+    return <Answer>Gaia Protocol keeps {full}, so that nobody can pose as us.</Answer>;
   /** Whose it is on ENS. */
   const there = onEns.data?.holder;
   const isMineThere =

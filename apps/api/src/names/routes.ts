@@ -94,7 +94,7 @@ function refusal(c: AppContext, result: Refusal | VoucherRefusal) {
     case "no-god-here":
       return c.json({ error: "This wallet holds no god. Use one that does." }, 403);
     case "reserved":
-      return c.json({ error: "This name is reserved" }, 403);
+      return c.json({ error: "Gaia Protocol keeps this name, so that nobody can pose as us" }, 403);
     case "taken":
       return c.json({ error: "Someone else holds this name" }, 409);
     case "too-long":

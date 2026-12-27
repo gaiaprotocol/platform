@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { givenUpNames, gods, names } from "../src/db/schema.ts";
 import worker from "../src/index.ts";
 import type { MyNames, NameRecord } from "../src/names/names.ts";
-import { parseName } from "../src/names/rules.ts";
+import { isReserved, parseName } from "../src/names/rules.ts";
 import { Browser, fakeChain, newWallet } from "./browser.ts";
 
 const db = drizzle(env.DB);
@@ -104,6 +104,35 @@ describe("what can be a name", () => {
     expect(await lookUp(name)).toMatchObject({ available: false, reason: "reserved" });
     expect((await take(browser, name)).status).toBe(403);
   });
+
+  it.each([
+    "gaiaprotocol-official",
+    "thegaiaprotocol",
+    "ga1aprotocol",
+    "galaprotocol",
+    "gaía",
+    "_gaia",
+    "$gaia",
+    "🔥gaia",
+    "가이아지원",
+    "the-gods",
+    "support✅",
+    "supp0rt",
+    "support-team",
+    "customer-support-24",
+    "admins",
+    "공식계정",
+  ])("sees that %s would pass for ours", (name) => {
+    expect(parseName(name)).toEqual({ ok: true, name });
+    expect(isReserved(name)).toBe(true);
+  });
+
+  it.each(["gala", "galaxy", "god", "godswar", "steam", "teamwork", "customer", "7", "🔥", "지원"])(
+    "leaves %s to anyone",
+    (name) => {
+      expect(isReserved(name)).toBe(false);
+    },
+  );
 });
 
 describe("taking a name", () => {

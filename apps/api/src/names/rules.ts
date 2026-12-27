@@ -2,24 +2,40 @@ import { normalize } from "viem/ens";
 
 export const MAX_LENGTH = 32;
 
-/** Words that would pass for Gaia itself, for its staff, or for an address of its own. */
-const RESERVED = new Set([
-  "gaia",
-  "gaiaprotocol",
-  "gaianames",
-  "gaiawar",
+/** Digits that pass for a letter at a glance. */
+const LOOK_ALIKES: Record<string, string> = {
+  a: "4",
+  e: "3",
+  i: "1",
+  l: "1",
+  o: "0",
+  s: "5",
+  t: "7",
+};
+const spelled = (word: string) =>
+  [...word].map((letter) => `[${letter}${LOOK_ALIKES[letter] ?? ""}]`).join("");
+const anyOf = (words: string[]) => `(?:${words.map(spelled).join("|")})`;
+
+/** Gaia itself, also with an l for the i. A name with one of these anywhere in it would pass for ours. */
+const GAIA = new RegExp(anyOf(["gaia", "galaprotocol", "가이아"]));
+
+/** Gaia's apps, its staff and addresses of its own. A name of nothing else would pass for ours too. */
+const OURS = anyOf([
   "gods",
-  "thegods",
   "godmode",
   "names",
   "personas",
+  "protocol",
   "valhalla",
   "admin",
   "administrator",
-  "helpdesk",
+  "help",
+  "mod",
   "moderator",
   "official",
+  "operator",
   "security",
+  "service",
   "staff",
   "support",
   "team",
@@ -29,10 +45,30 @@ const RESERVED = new Set([
   "root",
   "undefined",
   "www",
+  "고객센터",
+  "고객지원",
+  "공식",
+  "관리자",
+  "운영자",
+  "운영진",
+  "운영팀",
 ]);
+/** What can stand around those without making them someone else's, as in customer-support-24. */
+const AROUND = `(?:${anyOf(["the", "real", "account", "care", "center", "customer", "desk", "계정"])}|\\d)*`;
+const ONLY_OURS = new RegExp(`^${AROUND}(?:${OURS}s?${AROUND})+$`);
 
-/** Whether nobody may take this name. Hyphens do not make a reserved word another one. */
-export const isReserved = (name: string) => RESERVED.has(name.replaceAll(/[-_]/g, ""));
+/**
+ * Whether nobody may take this name, because it would pass for Gaia itself. Accents, hyphens,
+ * emoji and digits for letters do not make it another one. A wallet of ours can still get it,
+ * by hand: see the README.
+ */
+export function isReserved(name: string): boolean {
+  const letters = name
+    .normalize("NFD")
+    .replaceAll(/[^\p{L}\p{N}]/gu, "")
+    .normalize("NFC");
+  return GAIA.test(letters) || ONLY_OURS.test(letters);
+}
 
 export type ParsedName = { ok: true; name: string } | { ok: false; error: string };
 

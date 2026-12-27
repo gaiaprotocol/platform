@@ -674,3 +674,44 @@ describe("a name on ENS whose holder sold every god", () => {
     expect(await mine(seller)).toEqual(["ate"]);
   });
 });
+
+describe("a reserved name that we gave a wallet of ours by hand", () => {
+  const give = (name: string, { wallet }: { wallet: Address }) =>
+    db.insert(names).values({ name, address: lower(wallet), createdAt: new Date() });
+
+  it("is that wallet's here, and only that wallet can put it on ENS", async () => {
+    const [ours, other] = [await person(), await person()];
+    await give("gaiaprotocol", ours);
+    expect(await lookUp("gaiaprotocol")).toMatchObject({
+      available: false,
+      reason: "taken",
+      holder: { address: ours.wallet, godMode: true },
+    });
+    expect((await take(other, "gaiaprotocol")).status).toBe(403);
+    expect((await ask(other, "gaiaprotocol")).status).toBe(403);
+    await putOnEns(ours, "gaiaprotocol");
+    expect((await lookUp("gaiaprotocol")).ens).toBe(true);
+  });
+
+  it("stays there when the wallet has no god left", async () => {
+    const [ours, other] = [await person(), await person()];
+    await give("gaia", ours);
+    await putOnEns(ours, "gaia");
+    await ours.sellGod();
+    pass(2 * 60 * MINUTE);
+    await followEns(db, ethereum.reader);
+    expect((await take(other, "gaia")).status).toBe(403);
+    expect((await ask(other, "gaia")).status).toBe(403);
+    expect(await lookUp("gaia")).toMatchObject({ available: false, reason: "taken" });
+    expect(await holderHere("gaia")).toBe(ours.wallet);
+  });
+
+  it("is nobody's again when the wallet takes another one", async () => {
+    const [ours, other] = [await person(), await person()];
+    await give("official", ours);
+    expect((await take(ours, "hephaestus")).status).toBe(200);
+    expect(await lookUp("official")).toMatchObject({ reason: "reserved", holder: null });
+    expect((await take(other, "official")).status).toBe(403);
+    expect((await take(ours, "official")).status).toBe(403);
+  });
+});
