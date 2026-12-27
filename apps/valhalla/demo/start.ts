@@ -229,12 +229,22 @@ const find = (word: string) => {
   return found.message;
 };
 
+/** The hall counts what is said in a day. It notices a new one when someone comes in. */
+async function beginDay() {
+  (await Phone.open(phoneOf("demo").who)).close();
+  await wait(300);
+}
+
 /** Has everyone say what they said, when they said it. */
 async function replay() {
   const start = Date.now();
   const groups = new Map([[GREAT_HALL, 1]]);
+  let day = "";
   for (const line of talk) {
     await fetch(`${API}/demo/clock?ahead=${start - line.ago - Date.now()}`);
+    const today = new Date(start - line.ago).toISOString().slice(0, 10);
+    if (day && today !== day) await beginDay();
+    day = today;
     const phone = phoneOf(line.from);
     if (line.to === FIRE_CIRCLE && !groups.has(FIRE_CIRCLE)) {
       const invited = circle.filter((key) => key !== line.from);
