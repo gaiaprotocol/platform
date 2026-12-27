@@ -1,0 +1,20 @@
+// Valhalla: the app as static files, and the server that carries what people say.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gaia-valhalla",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  "routes": [{ "pattern": "valhalla.gaia.cc", "custom_domain": true }],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+  },
+  "durable_objects": { "bindings": [{ "name": "HALL", "class_name": "Hall" }] },
+  "exports": { "Hall": { "type": "durable-object", "storage": "sqlite" } },
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "valhalla-photos" }],
+  "ai": { "binding": "AI" },
+  // No log of who came when. What the code itself logs never has anyone's words in it.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
+}

@@ -1,0 +1,31 @@
+import { WorkerEntrypoint } from "cloudflare:workers";
+import type { Doorkeeper } from "@gaiaprotocol/valhalla/visitor";
+import type { Env } from "./env.ts";
+
+export { Hall } from "./hall.ts";
+
+/** Everything that people see of Valhalla is in one object, close to most of them. */
+const hall = (env: Env) => env.HALL.getByName("hall", { locationHint: "apac" });
+
+/**
+ * The way into the hall. Only gaia-api can come here, over a service binding, once it knows who
+ * someone is and that they hold a god. Nothing on the internet reaches it.
+ */
+export class Messenger extends WorkerEntrypoint<Env> implements Doorkeeper {
+  override fetch(request: Request) {
+    return hall(this.env).fetch(request);
+  }
+
+  keepOnly(accounts: string[], madeAt: number) {
+    return hall(this.env).keepOnly(accounts, madeAt);
+  }
+
+  signOut(account: string, session?: string) {
+    return hall(this.env).signOut(account, session);
+  }
+}
+
+/** What the internet gets: the app itself. */
+export default {
+  fetch: (request, env) => env.ASSETS.fetch(request),
+} satisfies ExportedHandler<Env>;
