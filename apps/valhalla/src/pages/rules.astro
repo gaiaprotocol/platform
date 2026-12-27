@@ -1,0 +1,152 @@
+---
+import { KEEP_DAYS, LIMITS } from "@gaiaprotocol/valhalla";
+import { ChevronLeft } from "lucide-react";
+import emblem from "../assets/emblem.webp";
+import Layout from "../layouts/Layout.astro";
+
+/** The AI goes by the same rules (worker/judge.ts). */
+const forbidden = [
+  "Threats, and calls for violence or self-harm.",
+  "Harassing someone, or attacking people for who they are.",
+  "Sex and nudity, in words or pictures.",
+  "Anything sexual about someone who is or looks under 18.",
+  "Gore and cruelty.",
+  "Someone else's private details, such as an address, a phone number or an identity card.",
+  "Tricks to get at someone's money, private keys or seed phrase.",
+];
+---
+
+<Layout
+  title="Terms and house rules of Valhalla"
+  description="Who can come into Valhalla, what does not belong there, and what happens to what you write."
+>
+  <main class="prose mx-auto max-w-2xl px-5 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-[max(4rem,env(safe-area-inset-bottom))]">
+    <a href="/" class="-ml-2 inline-flex min-h-11 items-center gap-1 pr-3 text-accent">
+      <ChevronLeft className="size-6" strokeWidth={1.75} aria-hidden="true" />
+      Valhalla
+    </a>
+    <img src={emblem.src} alt="" width="288" height="288" class="emblem mt-4 w-16" />
+    <h1 class="mt-3 font-display text-3xl leading-tight">Terms and house rules</h1>
+    <p>
+      Valhalla is a messenger for people who hold one of The Gods. By using it you accept what this
+      page says.
+    </p>
+
+    <h2>Who can come in</h2>
+    <ul>
+      <li>You are at least 18 years old.</li>
+      <li>
+        A wallet on your Gaia account holds one of The Gods. When none does any more, your seat
+        closes within minutes, and it opens again when you hold one again.
+      </li>
+      <li>
+        Others see the god you chose as your face, the .gaia name of the wallet that holds it, and
+        the other gods in that wallet. They do not see your other wallets.
+      </li>
+    </ul>
+
+    <h2>What does not belong here</h2>
+    <ul>
+      {forbidden.map((rule) => (
+        <li>{rule}</li>
+      ))}
+    </ul>
+    <p>
+      Being rude, critical or silly is not against the rules, and neither is talking about markets
+      and prices. Nobody from Gaia ever asks for your seed phrase, here or anywhere else.
+    </p>
+
+    <h2>What happens to those who break the rules</h2>
+    <ul>
+      <li>
+        You can report any message. An AI model at Cloudflare then reads that message, and hides it
+        for everyone if it breaks the rules. If three people report it, it is hidden right away. Its
+        sender does not learn who reported it.
+      </li>
+      <li>
+        The same model looks at every photo before it is sent, and turns down those that break the
+        rules.
+      </li>
+      <li>
+        Whoever has three messages hidden by the model within a week cannot write for a week. The
+        model can be wrong. Nobody at Gaia reads messages to check on it.
+      </li>
+      <li>
+        You can block anyone. You no longer see what they write, and they cannot write to you alone.
+      </li>
+    </ul>
+
+    <h2>What happens to what you write</h2>
+    <ul>
+      <li>
+        Our server keeps messages and photos for {KEEP_DAYS} days, encrypted with a key of ours, and
+        then deletes them. The devices of the people in a chat can keep them for longer.
+      </li>
+      <li>
+        This is not end-to-end encryption. The server opens messages to pass them on, and to have
+        reports and photos looked at.
+      </li>
+      <li>
+        What others write is not sent to the accounts of the people who run Gaia. They see how many
+        messages there are, and not what is in them.
+      </li>
+      <li>Notifications say who wrote to you, never what.</li>
+      <li>
+        You can take back any message, and it goes away for everyone. Under “You” you can take back
+        everything at once and leave. A screenshot that someone made is out of our reach.
+      </li>
+    </ul>
+
+    <h2>Chats</h2>
+    <ul>
+      <li>
+        Someone new to you can send up to {LIMITS.unanswered} messages. They wait until you say yes,
+        and you can block the sender instead.
+      </li>
+      <li>A group has at most {LIMITS.group} people. Whoever made it can take others out of it.</li>
+    </ul>
+
+    <h2>What we do not promise</h2>
+    <p>
+      Valhalla comes as it is. It can be down or lose messages, and we may change it, change these
+      rules or close it. What people write is their own responsibility, not ours. Nothing here is
+      advice on what to buy or sell.
+    </p>
+    <p>
+      How Gaia handles your data in general is in the{" "}
+      <a href="https://gaiaprotocol.com/privacy">privacy policy</a>. How we protect children is in
+      the <a href="https://gaiaprotocol.com/child-safety-policy">child safety policy</a>.
+    </p>
+  </main>
+</Layout>
+
+<style>
+  .prose {
+    line-height: 1.6;
+
+    & h2 {
+      margin-top: 2.25rem;
+      font-size: 1.25rem;
+      font-weight: 600;
+    }
+    & p,
+    & ul {
+      margin-top: 0.75rem;
+      color: var(--color-muted);
+    }
+    & ul {
+      display: grid;
+      gap: 0.5rem;
+      padding-left: 1.25rem;
+      list-style: disc;
+    }
+    & li::marker {
+      color: var(--color-accent);
+    }
+    & p a {
+      color: var(--color-fg);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+</style>

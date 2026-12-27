@@ -1,0 +1,394 @@
+@import "tailwindcss";
+@import "@gaiaprotocol/ui/theme.css";
+@import "@gaiaprotocol/wallet/styles.css";
+@import "@fontsource/cinzel/latin-500.css";
+@import "@fontsource-variable/inter/index.css";
+
+/* The hall at night: darker than our sites, with a soft gold light. */
+@theme {
+  --color-bg: #0b0a08;
+  --color-bar: #0f0e0b;
+  --color-surface: #191711;
+  --color-raised: #221f17;
+  --color-bubble: #1e1b14;
+  --color-muted: #a69f90;
+  --color-faint: #8f8877;
+  --color-line: rgb(200 164 93 / 0.15);
+  --color-hair: rgb(241 235 223 / 0.06);
+  /* What lies on gold. */
+  --color-ink: #17130a;
+  --color-error: #e08a75;
+
+  --breakpoint-wide: 900px;
+
+  --animate-dot: dot 1.2s ease-in-out infinite;
+  --animate-flash: flash 1.6s ease-out;
+  --animate-rise: rise 180ms ease-out;
+
+  @keyframes dot {
+    30% {
+      opacity: 1;
+      translate: 0 -2px;
+    }
+    0%,
+    60%,
+    100% {
+      opacity: 0.35;
+    }
+  }
+  @keyframes flash {
+    0%,
+    40% {
+      background-color: rgb(200 164 93 / 0.22);
+    }
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      translate: 0 8px;
+    }
+  }
+}
+
+@layer base {
+  html {
+    background-color: var(--color-bg);
+    color: var(--color-fg);
+    color-scheme: dark;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    line-height: 1.35;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button {
+    cursor: pointer;
+    touch-action: manipulation;
+
+    &:disabled {
+      cursor: default;
+    }
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: var(--color-accent);
+    color: var(--color-ink);
+  }
+
+  ::view-transition-group(root) {
+    animation-duration: 260ms;
+  }
+}
+
+/* The app fills the screen, down to the keyboard. Only what is in it scrolls. */
+@utility app {
+  position: fixed;
+  top: var(--top, 0);
+  right: 0;
+  left: 0;
+  height: var(--height, 100dvh);
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+@utility scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(200 164 93 / 0.25) transparent;
+}
+
+/* Every face in Valhalla is a god in an arch. */
+@utility arch {
+  border-radius: 999px 999px 4px 4px;
+  background-color: #14120d;
+  box-shadow: 0 0 0 1px rgb(200 164 93 / 0.55);
+}
+
+@utility arch-gold {
+  box-shadow:
+    0 0 0 2px var(--color-accent),
+    0 0 22px rgb(200 164 93 / 0.45);
+}
+
+/* A god as the picture of an arch: the head has to be in it. */
+@utility head {
+  object-fit: cover;
+  object-position: 50% 10%;
+}
+
+/* Black in our emblem lets through what is behind it. */
+@utility emblem {
+  mix-blend-mode: lighten;
+}
+
+@utility gold-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0 1.125rem;
+  border-radius: 13px;
+  background-color: var(--color-accent);
+  color: var(--color-ink);
+  font-weight: 600;
+
+  &:active {
+    filter: brightness(0.9);
+  }
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+
+@utility dark-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 3rem;
+  padding: 0 1.125rem;
+  border-radius: 13px;
+  background-color: var(--color-raised);
+  box-shadow: inset 0 0 0 1px rgb(200 164 93 / 0.18);
+  font-weight: 600;
+
+  &:active {
+    filter: brightness(1.25);
+  }
+  &:disabled {
+    opacity: 0.5;
+  }
+}
+
+/* An icon that is easy to hit. */
+@utility tap {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 999px;
+
+  &:active {
+    background-color: rgb(200 164 93 / 0.12);
+  }
+}
+
+@utility bubble {
+  position: relative;
+  max-width: min(17.625rem, 100%);
+  border-radius: 19px;
+  background-color: var(--color-bubble);
+  overflow-wrap: anywhere;
+}
+
+@utility bubble-mine {
+  background-image: linear-gradient(#54431f, #453718);
+  box-shadow: inset 0 0 0 1px rgb(200 164 93 / 0.26);
+  color: #fbf5e8;
+}
+
+/* Stands in for words that were not sent here. */
+@utility bar {
+  display: block;
+  height: 11px;
+  border-radius: 6px;
+  background-image: linear-gradient(90deg, #5a4e36, rgb(58 51 36 / 0.4));
+}
+
+@utility field {
+  width: 100%;
+  min-height: 2.5rem;
+  border-radius: 21px;
+  background-color: #1a1811;
+  box-shadow: inset 0 0 0 1px rgb(200 164 93 / 0.2);
+  /* Anything smaller, and Safari zooms in on it. */
+  font-size: 16px;
+
+  &::placeholder {
+    color: var(--color-faint);
+  }
+  &:focus-within,
+  &:focus {
+    outline: none;
+    box-shadow: inset 0 0 0 1px rgb(200 164 93 / 0.5);
+  }
+}
+
+@utility rows {
+  overflow: hidden;
+  border-radius: 14px;
+  background-color: var(--color-surface);
+
+  & > * {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    width: 100%;
+    min-height: 3.0625rem;
+    padding: 0.625rem 0.9375rem;
+    text-align: left;
+  }
+  & > * + * {
+    border-top: 1px solid var(--color-hair);
+  }
+  & > :is(button, a):active {
+    background-color: var(--color-raised);
+  }
+}
+
+/* Holding a message opens its menu. The phone must not select text or offer its own. */
+@media (pointer: coarse) {
+  .holdable {
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+}
+
+/* Sheets come up from below on a phone, and stand in the middle of a larger screen. */
+.sheet {
+  position: fixed;
+  inset: auto 0 0;
+  width: 100%;
+  max-width: none;
+  max-height: min(85dvh, calc(var(--height, 100dvh) - 1rem));
+  margin: 0;
+  padding: 0 0 max(0.75rem, env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: 20px 20px 0 0;
+  background-color: #14120d;
+  color: var(--color-fg);
+  box-shadow: 0 -1px 0 rgb(200 164 93 / 0.3);
+  transition:
+    translate 240ms cubic-bezier(0.2, 0.9, 0.3, 1),
+    opacity 200ms,
+    display 240ms allow-discrete,
+    overlay 240ms allow-discrete;
+  translate: 0 100%;
+
+  &::backdrop {
+    background-color: rgb(0 0 0 / 0.6);
+    opacity: 0;
+    transition:
+      opacity 200ms,
+      display 200ms allow-discrete,
+      overlay 200ms allow-discrete;
+  }
+  &[open] {
+    translate: 0 0;
+
+    &::backdrop {
+      opacity: 1;
+    }
+  }
+  @starting-style {
+    &[open] {
+      translate: 0 100%;
+
+      &::backdrop {
+        opacity: 0;
+      }
+    }
+  }
+
+  @media (width >= 900px) {
+    inset: 0;
+    width: min(26rem, calc(100vw - 2rem));
+    height: fit-content;
+    margin: auto;
+    padding-bottom: 0.75rem;
+    border-radius: 20px;
+    box-shadow:
+      0 0 0 1px rgb(200 164 93 / 0.25),
+      0 24px 80px #000;
+    opacity: 0;
+    translate: 0 16px;
+
+    &[open] {
+      opacity: 1;
+    }
+    @starting-style {
+      &[open] {
+        opacity: 0;
+        translate: 0 16px;
+      }
+    }
+  }
+}
+
+/* A photo over the whole screen. */
+.viewer {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  background-color: rgb(5 4 3 / 0.96);
+  touch-action: pinch-zoom;
+}
+
+/* Screens slide over each other, as they do in apps. */
+html[data-move]::view-transition-old(root),
+html[data-move]::view-transition-new(root) {
+  animation: none 260ms cubic-bezier(0.25, 0.8, 0.3, 1) both;
+  mix-blend-mode: normal;
+}
+html[data-move="in"]::view-transition-new(root) {
+  animation-name: slide-in;
+}
+html[data-move="in"]::view-transition-old(root) {
+  animation-name: step-back;
+}
+html[data-move="out"]::view-transition-old(root) {
+  z-index: 1;
+  animation-name: slide-out;
+}
+html[data-move="out"]::view-transition-new(root) {
+  animation-name: step-forward;
+}
+@keyframes slide-in {
+  from {
+    translate: 100% 0;
+  }
+}
+@keyframes slide-out {
+  to {
+    translate: 100% 0;
+  }
+}
+@keyframes step-back {
+  to {
+    translate: -24% 0;
+    filter: brightness(0.5);
+  }
+}
+@keyframes step-forward {
+  from {
+    translate: -24% 0;
+    filter: brightness(0.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after,
+  ::backdrop {
+    transition-duration: 1ms !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

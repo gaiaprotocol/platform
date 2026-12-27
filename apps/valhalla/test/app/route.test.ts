@@ -1,0 +1,164 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Route } from "../../src/lib/route.ts";
+
+/** As much of a browser as moving between screens takes. */
+class Browser {
+  readonly entries: { path: string; state: unknown }[];
+  at = 0;
+  wide = false;
+  /** Changes of the screen that the browser has not made so far. */
+  readonly waiting: (() => void)[] = [];
+  private readonly events = new EventTarget();
+
+  constructor(path: string) {
+    this.entries = [{ path, state: null }];
+    const { events } = this;
+    vi.stubGlobal("location", {
+      get pathname() {
+        return browser.entries[browser.at]?.path;
+      },
+    });
+    vi.stubGlobal("history", {
+      get state() {
+        return browser.entries[browser.at]?.state;
+      },
+      pushState: (state: unknown, _: string, to: string) =>
+        this.entries.splice(++this.at, Infinity, { path: to, state }),
+      replaceState: (state: unknown, _: string, to: string) =>
+        void (this.entries[this.at] = { path: to, state }),
+      back: () => {
+        this.at--;
+        events.dispatchEvent(new Event("popstate"));
+      },
+    });
+    vi.stubGlobal("addEventListener", events.addEventListener.bind(events));
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: this.wide && query.includes("width"),
+    }));
+    vi.stubGlobal("document", {
+      hidden: false,
+      documentElement: { dataset: {} },
+      startViewTransition: (update: () => void) => {
+        this.waiting.push(update);
+        return { ready: Promise.resolve(), finished: Promise.resolve() };
+      },
+    });
+  }
+
+  /** Lets the browser catch up. */
+  paint() {
+    for (const update of this.waiting.splice(0)) update();
+  }
+
+  get path() {
+    return this.entries[this.at]?.path;
+  }
+}
+
+let browser: Browser;
+
+/** The app, opened at an address. */
+async function openAt(path: string, wide = false) {
+  browser = new Browser(path);
+  browser.wide = wide;
+  const route = await import("../../src/lib/route.ts");
+  route.followHistory();
+  return route;
+}
+
+beforeEach(() => vi.resetModules());
+afterEach(() => vi.unstubAllGlobals());
+
+describe("addresses", () => {
+  it("lead to the same screen that they were made for", async () => {
+    const { pathOf, routeAt } = await openAt("/");
+    const routes: Route[] = [
+      { at: "chats" },
+      { at: "gods" },
+      { at: "you" },
+      { at: "new" },
+      { at: "to", person: 7 },
+      { at: "person", person: 7 },
+      { at: "chat", room: 12 },
+      { at: "about", room: 12 },
+    ];
+    for (const route of routes) expect(routeAt(pathOf(route))).toEqual(route);
+    expect(new Set(routes.map(pathOf)).size).toBe(routes.length);
+  });
+
+  it("lead to the chats when they make no sense", async () => {
+    const { routeAt } = await openAt("/");
+    for (const path of ["/chat", "/chat/x", "/chat/0", "/p/-1", "/to/1e3", "/nowhere", ""])
+      expect(routeAt(path)).toEqual({ at: "chats" });
+  });
+});
+
+describe("moving around", () => {
+  it("goes back to where someone came from", async () => {
+    const { go, goBack, screen } = await openAt("/");
+    go({ at: "chat", room: 4 });
+    browser.paint();
+    expect(screen.get()).toMatchObject({ here: { at: "chat", room: 4 }, tab: "chats" });
+    goBack();
+    browser.paint();
+    expect(screen.get()).toMatchObject({ here: { at: "chats" }, chat: undefined });
+    expect(browser.path).toBe("/");
+  });
+
+  it("shows the chats when there is nowhere to go back to", async () => {
+    const { goBack, screen } = await openAt("/chat/4");
+    expect(screen.get().here).toEqual({ at: "chat", room: 4 });
+    goBack();
+    browser.paint();
+    expect(browser.path).toBe("/");
+    expect(screen.get().here).toEqual({ at: "chats" });
+    expect(browser.entries).toHaveLength(1);
+  });
+
+  it("ends up where someone went last, also when the browser is slow", async () => {
+    const { go, screen } = await openAt("/");
+    go({ at: "chat", room: 4 });
+    // Back at once, before the chat was on the screen.
+    history.back();
+    browser.paint();
+    expect(browser.path).toBe("/");
+    expect(screen.get()).toMatchObject({ here: { at: "chats" }, chat: undefined });
+  });
+
+  it("keeps a chat open under what is opened from it", async () => {
+    const { go, screen } = await openAt("/chat/4");
+    go({ at: "about", room: 4 });
+    go({ at: "person", person: 7 });
+    browser.paint();
+    expect(screen.get()).toMatchObject({
+      here: { at: "person", person: 7 },
+      chat: { at: "chat", room: 4 },
+    });
+    go({ at: "to", person: 7 });
+    browser.paint();
+    expect(screen.get().chat).toEqual({ at: "to", person: 7 });
+  });
+
+  it("does not pile up tabs", async () => {
+    const { goToTab, screen } = await openAt("/");
+    goToTab("gods");
+    goToTab("you");
+    goToTab("gods");
+    expect(browser.entries).toHaveLength(2);
+    expect(screen.get().tab).toBe("gods");
+    goToTab("chats");
+    expect(browser.path).toBe("/");
+    expect(screen.get().tab).toBe("chats");
+    expect(browser.waiting).toEqual([]);
+  });
+
+  it("leaves a chat open next to the tabs of a wide screen", async () => {
+    const { go, goToTab, screen } = await openAt("/", true);
+    go({ at: "chat", room: 4 });
+    goToTab("gods");
+    expect(screen.get()).toMatchObject({ here: { at: "chat", room: 4 }, tab: "gods" });
+    expect(browser.path).toBe("/chat/4");
+    history.back();
+    expect(screen.get()).toMatchObject({ here: { at: "chats" }, tab: "chats" });
+  });
+});

@@ -107,14 +107,17 @@ describe("the hall", () => {
     expect(Object.keys(worker)).toEqual(["fetch"]);
     expect(Messenger.name).toBe("Messenger");
     const assets = vi.fn(async () => new Response("the app"));
-    const headers = withCaller(new Headers(), visitor());
-    const request = new Request("https://valhalla.gaia.cc/valhalla/socket", { headers });
-    const response = await worker.fetch(
-      request as never,
-      { ...env, ASSETS: { fetch: assets } } as never,
-    );
-    expect(await response.text()).toBe("the app");
-    expect(assets).toHaveBeenCalledOnce();
+    const get = (path: string, headers = new Headers()) =>
+      worker.fetch(
+        new Request(`https://valhalla.gaia.cc${path}`, { headers }) as never,
+        { ...env, ASSETS: { fetch: assets } } as never,
+      );
+    const socket = await get("/valhalla/socket", withCaller(new Headers(), visitor()));
+    expect(socket.status).toBe(404);
+    expect(assets).not.toHaveBeenCalled();
+    // An old browser that opens an address of the app.
+    const page = await get("/chat/1", new Headers({ accept: "text/html,*/*" }));
+    expect(await page.text()).toBe("the app");
     // And even there, someone has to say who it is.
     expect(() => callerOf(new Request("https://api.gaia.cc/"))).toThrow("Nobody said");
   });
