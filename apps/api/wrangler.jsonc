@@ -16,6 +16,8 @@
   // Stacks a god's layers into its image when its holder saves a new look. The
   // Workers Free plan allows a Worker 10 ms of CPU, too little to do it itself.
   "images": { "binding": "IMAGES" },
+  // The hall of Valhalla. Deploy apps/valhalla first: this Worker cannot be without it.
+  "services": [{ "binding": "VALHALLA", "service": "gaia-valhalla", "entrypoint": "Messenger" }],
   "vars": {
     "APP_ORIGINS": "https://gods.gaia.cc,https://names.gaia.cc,https://personas.gaia.cc,https://valhalla.gaia.cc",
   },
@@ -24,6 +26,8 @@
     { "name": "SAVE_LIMIT", "namespace_id": "2", "simple": { "limit": 10, "period": 60 } },
   ],
   // What each of them does is in src/index.ts.
-  "triggers": { "crons": ["*/10 * * * *", "5,15,25,35,45,55 * * * *", "17 3 * * *"] },
+  "triggers": {
+    "crons": ["*/10 * * * *", "2,12,22,32,42,52 * * * *", "5,15,25,35,45,55 * * * *", "17 3 * * *"],
+  },
   "observability": { "enabled": true },
 }

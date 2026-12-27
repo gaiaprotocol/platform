@@ -49,6 +49,8 @@ export const users = sqliteTable("users", {
   /** Last answer from the chain, refreshed when it gets old. */
   godMode: integer("god_mode", { mode: "boolean" }),
   godCheckedAt: integer("god_checked_at", { mode: "timestamp_ms" }),
+  /** The token ID of the god they want others to see them as. It counts while they hold it. */
+  face: integer(),
 });
 
 /** One person can hold several wallets; a wallet belongs to exactly one person. */

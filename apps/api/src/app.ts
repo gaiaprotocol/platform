@@ -6,6 +6,7 @@ import type { Env } from "./env.ts";
 import type { ImageMaker } from "./gods/images.ts";
 import { godRoutes } from "./gods/routes.ts";
 import { nameRoutes } from "./names/routes.ts";
+import { valhallaRoutes } from "./valhalla/routes.ts";
 
 /** imagesFor gives what stacks a god's layers, from the bindings of the request. */
 export function createApp(chain: ChainReader, imagesFor: (env: Env) => ImageMaker) {
@@ -23,6 +24,7 @@ export function createApp(chain: ChainReader, imagesFor: (env: Env) => ImageMake
     .route("/", godRoutes)
     .route("/", nameRoutes(chain))
     .route("/", accountRoutes(chain, imagesFor))
+    .route("/", valhallaRoutes(chain))
     .notFound((c) => c.json({ error: "Not found" }, 404))
     .onError((error, c) => {
       // Log what failed and where, never the request body or headers.

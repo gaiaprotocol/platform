@@ -26,6 +26,14 @@ export const randomToken = () => {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
+export interface Session {
+  userId: string;
+  /** Tells this sign-in from the person's others. It gives nothing away about the cookie. */
+  name: string;
+}
+
+const nameOf = (tokenHash: string) => tokenHash.slice(0, 16);
+
 const hash = async (token: string) => {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
@@ -41,11 +49,11 @@ export async function startSession(c: Context, db: DrizzleD1Database, userId: st
   writeCookie(c, token);
 }
 
-/** The signed-in person's id. Sessions in use keep renewing themselves. */
-export async function currentUserId(
+/** The sign-in of this browser. Sessions in use keep renewing themselves. */
+export async function currentSession(
   c: Context,
   db: DrizzleD1Database,
-): Promise<string | undefined> {
+): Promise<Session | undefined> {
   const token = getCookie(c, COOKIE, "host");
   if (!token) return;
   const tokenHash = await hash(token);
@@ -61,13 +69,21 @@ export async function currentUserId(
     await db.update(sessions).set({ expiresAt }).where(eq(sessions.tokenHash, tokenHash));
     writeCookie(c, token);
   }
-  return session.userId;
+  return { userId: session.userId, name: nameOf(tokenHash) };
 }
 
-export async function endSession(c: Context, db: DrizzleD1Database) {
+/** The signed-in person's id. */
+export const currentUserId = async (c: Context, db: DrizzleD1Database) =>
+  (await currentSession(c, db))?.userId;
+
+/** Signs this browser out. Answers the sign-in that ended, if there was one. */
+export async function endSession(c: Context, db: DrizzleD1Database): Promise<Session | undefined> {
   const token = getCookie(c, COOKIE, "host");
-  if (token) await db.delete(sessions).where(eq(sessions.tokenHash, await hash(token)));
   deleteCookie(c, COOKIE, cookieOptions);
+  if (!token) return;
+  const tokenHash = await hash(token);
+  const [ended] = await db.delete(sessions).where(eq(sessions.tokenHash, tokenHash)).returning();
+  return ended && { userId: ended.userId, name: nameOf(tokenHash) };
 }
 
 export async function endAllSessions(c: Context, db: DrizzleD1Database, userId: string) {

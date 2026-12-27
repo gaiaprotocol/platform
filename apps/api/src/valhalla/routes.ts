@@ -1,0 +1,94 @@
+import { CLOSED } from "@gaiaprotocol/valhalla";
+import { type Caller, type Visitor, withCaller } from "@gaiaprotocol/valhalla/visitor";
+import { Hono } from "hono";
+import { getAccount } from "../account/accounts.ts";
+import { currentSession } from "../auth/session.ts";
+import type { ChainReader } from "../chain.ts";
+import type { Env } from "../env.ts";
+import { type AppContext, db, forOurApps, isFromOurApps, signInFirst } from "../http.ts";
+import { walletsOf } from "../names/store.ts";
+import { faceOf } from "./door.ts";
+import { isCoveredBrowser, isOperator, operatorWallets } from "./operators.ts";
+
+/** Browsers do not tell an app why a socket was refused, but they do tell why one was closed. */
+function hangUp(why: keyof typeof CLOSED): Response {
+  const { 0: theirs, 1: ours } = new WebSocketPair();
+  ours.accept();
+  ours.close(CLOSED[why]);
+  return new Response(null, { status: 101, webSocket: theirs });
+}
+
+/**
+ * Hands a request on to the hall, with who it is from and without their cookie. Answers nothing
+ * when the hall is not there.
+ */
+async function passOn(c: AppContext, caller: Caller | Visitor): Promise<Response | undefined> {
+  const headers = withCaller(new Headers(c.req.raw.headers), caller);
+  headers.delete("cookie");
+  try {
+    return await c.env.VALHALLA?.fetch(new Request(c.req.raw, { headers }));
+  } catch (error) {
+    // Its name alone. What an error says could quote what people wrote.
+    console.error(`Valhalla: ${error instanceof Error ? error.name : "failed"}`);
+  }
+}
+
+/** Without the list of operators, their own accounts would get what others write. */
+const isOpen = (env: Env) => Boolean(env.VALHALLA && operatorWallets(env));
+
+const closed = (c: AppContext) => c.json({ error: "Valhalla is closed at the moment" }, 503);
+
+/**
+ * The door of Valhalla. This API knows who someone is and what they hold, and the hall in
+ * apps/valhalla believes what it is told here. Nobody can reach it in another way.
+ */
+export function valhallaRoutes(chain: ChainReader) {
+  const visitorFrom = async (c: AppContext): Promise<Visitor | keyof typeof CLOSED> => {
+    if (!isOpen(c.env)) return "notNow";
+    const session = await currentSession(c, db(c));
+    if (!session) return "signedOut";
+    const { wallets, godMode } = await getAccount(db(c), chain, session.userId);
+    if (godMode === null) return "notNow";
+    if (!godMode) return "noGod";
+    const face = await faceOf(db(c), session.userId);
+    if (!face) return "godOnItsWay";
+    const official = isOperator(c.env, wallets);
+    return {
+      account: session.userId,
+      session: session.name,
+      covered: official || isCoveredBrowser(c),
+      official,
+      ...face,
+    };
+  };
+
+  /** For photos, where the hall itself knows whether someone has a seat. */
+  const callerFrom = async (c: AppContext): Promise<Caller | undefined> => {
+    const session = await currentSession(c, db(c));
+    if (!session) return;
+    const covered =
+      isCoveredBrowser(c) || isOperator(c.env, await walletsOf(db(c), session.userId));
+    return { account: session.userId, session: session.name, covered };
+  };
+
+  const photos = async (c: AppContext) => {
+    if (!isOpen(c.env)) return closed(c);
+    const caller = await callerFrom(c);
+    if (!caller) return signInFirst(c);
+    return (await passOn(c, caller)) ?? closed(c);
+  };
+
+  return new Hono<{ Bindings: Env }>()
+    .get("/valhalla/socket", async (c) => {
+      if (c.req.header("upgrade")?.toLowerCase() !== "websocket")
+        return c.json({ error: "Connect with a WebSocket" }, 426);
+      // Other sites can open sockets too, and nothing but this stops them from reading along.
+      if (!isFromOurApps(c)) return c.json({ error: "This site may not use Gaia accounts" }, 403);
+      const visitor = await visitorFrom(c);
+      if (typeof visitor === "string") return hangUp(visitor);
+      return (await passOn(c, visitor)) ?? hangUp("notNow");
+    })
+    .use("/valhalla/photos/*", ...forOurApps)
+    .post("/valhalla/photos", photos)
+    .get("/valhalla/photos/:id", photos);
+}

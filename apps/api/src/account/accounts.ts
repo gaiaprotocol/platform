@@ -1,8 +1,8 @@
-import { and, asc, eq, exists, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, exists, inArray, isNull, ne, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { type Address, getAddress } from "viem";
 import type { ChainReader } from "../chain.ts";
-import { givenUpNames, names, users, wallets } from "../db/schema.ts";
+import { givenUpNames, gods, names, users, wallets } from "../db/schema.ts";
 import { watchAgain } from "../names/ens.ts";
 
 const GOD_CHECK_MAX_AGE_MS = 5 * 60 * 1000;
@@ -127,6 +127,24 @@ export async function removeWallet(
     forgetGodCheck(db, userId),
   ]);
   return results[3].length ? "removed" : "last-wallet";
+}
+
+/** Makes a god the face of its holder. Answers false when it is not theirs. */
+export async function chooseFace(db: DrizzleD1Database, userId: string, god: number) {
+  const mine = db
+    .select({ address: wallets.address })
+    .from(wallets)
+    .where(eq(wallets.userId, userId));
+  const isMine = db
+    .select({ id: gods.tokenId })
+    .from(gods)
+    .where(and(eq(gods.tokenId, god), inArray(gods.owner, mine)));
+  const chosen = await db
+    .update(users)
+    .set({ face: god })
+    .where(and(eq(users.id, userId), exists(isMine)))
+    .returning({ id: users.id });
+  return chosen.length > 0;
 }
 
 const forgetGodCheck = (db: DrizzleD1Database, userId: string) =>

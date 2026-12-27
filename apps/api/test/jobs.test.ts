@@ -6,16 +6,22 @@ import { jobs } from "../src/db/schema.ts";
 import { OWNERS_JOB } from "../src/gods/owners.ts";
 import worker from "../src/index.ts";
 import config from "../wrangler.jsonc?raw";
+import { fakeHall } from "./browser.ts";
 
+const { binding } = fakeHall();
 const run = (cron: string) =>
-  worker.scheduled({ cron, scheduledTime: Date.now(), noRetry() {} }, env);
+  worker.scheduled(
+    { cron, scheduledTime: Date.now(), noRetry() {} },
+    { ...env, VALHALLA: binding as never },
+  );
 
 it("has a job for every time in wrangler.jsonc, and for no other", async () => {
   const crons = JSON.parse(/"crons":\s*(\[[^\]]*\])/.exec(config)?.[1] ?? "[]") as string[];
-  expect(crons).toHaveLength(3);
+  expect(crons).toHaveLength(4);
   await drizzle(env.DB).insert(jobs).values({ name: OWNERS_JOB, block: 5, finishedAt: new Date() });
   const safeBlock = vi.spyOn(chainReader, "safeBlock").mockResolvedValue(5n);
   for (const cron of crons) await run(cron);
   expect(safeBlock).toHaveBeenCalledOnce();
+  expect(binding.keepOnly).toHaveBeenCalledOnce();
   await expect(run("0 0 1 1 *")).rejects.toThrow("No job");
 });

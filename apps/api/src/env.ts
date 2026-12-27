@@ -1,4 +1,5 @@
 import type { RateLimit } from "@cloudflare/workers-types";
+import type { Doorkeeper } from "@gaiaprotocol/valhalla/visitor";
 import type { Hex } from "viem";
 
 export interface Env {
@@ -11,8 +12,15 @@ export interface Env {
   AUTH_LIMIT: RateLimit;
   /** Look changes per account. */
   SAVE_LIMIT: RateLimit;
+  /** The hall of Valhalla, in the Worker gaia-valhalla. This API decides who gets in. */
+  VALHALLA?: Fetcher & Doorkeeper;
   /** Origins of the Gaia apps that may sign people in, separated by commas. */
   APP_ORIGINS: string;
+  /**
+   * Secret: the wallets of the people who run Gaia, separated by commas. Valhalla never sends
+   * them what others write, and without this secret it lets nobody in.
+   */
+  OPERATOR_WALLETS?: string;
   /** Secret: the private key that signs vouchers for ENS. Without it, names cannot be put on ENS. */
   NAMES_SIGNER_KEY?: Hex;
   /** Optional secret. When set, OpenSea is asked to reload a god's metadata after its look changes. */

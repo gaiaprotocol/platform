@@ -1,10 +1,13 @@
 import { env } from "cloudflare:test";
+import { type Caller, callerOf, type Visitor } from "@gaiaprotocol/valhalla/visitor";
 import { type Address, type LocalAccount } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { createSiweMessage } from "viem/siwe";
 import { createApp } from "../src/app.ts";
 import type { ChainReader, Now } from "../src/chain.ts";
+import type { Env } from "../src/env.ts";
 import type { ImageMaker } from "../src/gods/images.ts";
+import { vi } from "vitest";
 
 export const APP = "https://valhalla.gaia.cc";
 export const newWallet = () => privateKeyToAccount(generatePrivateKey());
@@ -48,6 +51,28 @@ export const fakeImages = () => {
   return { maker, calls };
 };
 
+/** A stand-in for the hall of Valhalla, which runs in a Worker of its own. */
+export const fakeHall = () => {
+  /** What it was handed. */
+  const requests: Request[] = [];
+  return {
+    requests,
+    lastCaller: () =>
+      callerOf<Visitor | Caller>(requests.at(-1) ?? new Request("https://none.example")),
+    binding: {
+      fetch: vi.fn(async (request: Request) => {
+        requests.push(request);
+        return new Response("from the hall");
+      }),
+      signOut: vi.fn(async () => {}),
+      keepOnly: vi.fn(async () => {}),
+    },
+  };
+};
+
+/** The wallet of someone who runs Gaia. */
+export const operator = newWallet();
+
 type MessageOverrides = Partial<Parameters<typeof createSiweMessage>[0]>;
 
 const newIp = () =>
@@ -59,6 +84,13 @@ export class Browser {
   /** Attempts are limited per client address, so every browser gets its own. */
   private ip = newIp();
   readonly app;
+  readonly hall = fakeHall();
+  /** What the API has to work with. */
+  readonly env: Env = {
+    ...env,
+    VALHALLA: this.hall.binding as never,
+    OPERATOR_WALLETS: operator.address,
+  };
   constructor(
     chain: ChainReader = fakeChain(),
     readonly origin: string = APP,
@@ -86,7 +118,7 @@ export class Browser {
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       },
-      env,
+      this.env,
     );
     for (const cookie of response.headers.getSetCookie()) {
       const [pair = "", ...attributes] = cookie.split("; ");

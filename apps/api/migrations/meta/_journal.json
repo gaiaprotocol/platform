@@ -43,6 +43,13 @@
       "when": 1798174800632,
       "tag": "0005_ens",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1798380844045,
+      "tag": "0006_faces",
+      "breakpoints": true
     }
   ]
 }

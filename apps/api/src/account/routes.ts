@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import { cors } from "hono/cors";
 import { createMiddleware } from "hono/factory";
 import { isAddress, isHex } from "viem";
 import { consumeNonce, issueNonce } from "../auth/nonce.ts";
@@ -11,20 +10,11 @@ import { forgetCached } from "../cache.ts";
 import type { ImageMaker } from "../gods/images.ts";
 import { myGods, refreshOpenSea, saveLook } from "../gods/looks.ts";
 import { godRecord } from "../gods/routes.ts";
-import { type AppContext, db, isRecord, signInFirst } from "../http.ts";
+import { type AppContext, appOrigins, db, forOurApps, isRecord, signInFirst } from "../http.ts";
 import { myNameRoutes } from "../names/routes.ts";
-import { addWallet, findOrCreateUser, getAccount, removeWallet } from "./accounts.ts";
-
-const appOrigins = (env: Env) => env.APP_ORIGINS.split(",").map((origin) => origin.trim());
-
-/** Only our own apps may change anything. Browsers always send Origin with these requests. */
-const fromOurApps = createMiddleware<{ Bindings: Env }>(async (c, next) => {
-  const origin = c.req.header("origin");
-  if (c.req.method !== "GET" && (!origin || !appOrigins(c.env).includes(origin))) {
-    return c.json({ error: "This site may not use Gaia accounts" }, 403);
-  }
-  await next();
-});
+import { leaveValhalla } from "../valhalla/door.ts";
+import { coverOperators } from "../valhalla/operators.ts";
+import { addWallet, chooseFace, findOrCreateUser, getAccount, removeWallet } from "./accounts.ts";
 
 const limitAttempts = createMiddleware<{ Bindings: Env }>(async (c, next) => {
   const { success } = await c.env.AUTH_LIMIT.limit({
@@ -77,24 +67,15 @@ export function accountRoutes(chain: ChainReader, imagesFor: (env: Env) => Image
       401,
     );
 
-  const guards = [
-    cors({
-      origin: (origin, c: AppContext) => (appOrigins(c.env).includes(origin) ? origin : null),
-      allowMethods: ["GET", "POST", "PUT", "DELETE"],
-      allowHeaders: ["content-type"],
-      credentials: true,
-      maxAge: 600,
-    }),
-    fromOurApps,
-    createMiddleware<{ Bindings: Env }>(async (c, next) => {
-      await next();
-      c.header("Cache-Control", "no-store");
-    }),
-  ] as const;
+  const answerAccount = async (c: AppContext, userId: string) => {
+    const account = await getAccount(db(c), chain, userId);
+    coverOperators(c, account.wallets);
+    return c.json(account);
+  };
 
   return new Hono<{ Bindings: Env }>()
-    .use("/auth/*", ...guards)
-    .use("/me/*", ...guards)
+    .use("/auth/*", ...forOurApps)
+    .use("/me/*", ...forOurApps)
     .post("/auth/nonce", limitAttempts, async (c) => {
       const body: unknown = await c.req.json().catch(() => ({}));
       const linking =
@@ -112,24 +93,37 @@ export function accountRoutes(chain: ChainReader, imagesFor: (env: Env) => Image
       const address = await signer(c, "sign-in");
       if (!address) return rejected(c);
       const userId = await findOrCreateUser(db(c), address);
-      await endSession(c, db(c));
+      const before = await endSession(c, db(c));
       await startSession(c, db(c), userId);
-      return c.json(await getAccount(db(c), chain, userId));
+      if (before) await later(c, leaveValhalla(c.env, before.userId, before.name));
+      return answerAccount(c, userId);
     })
     .post("/auth/sign-out", async (c) => {
-      await endSession(c, db(c));
+      const ended = await endSession(c, db(c));
+      if (ended) await later(c, leaveValhalla(c.env, ended.userId, ended.name));
       return c.body(null, 204);
     })
     .post("/auth/sign-out-everywhere", async (c) => {
       const userId = await currentUserId(c, db(c));
       if (!userId) return signInFirst(c);
       await endAllSessions(c, db(c), userId);
+      await later(c, leaveValhalla(c.env, userId));
       return c.body(null, 204);
     })
     .get("/me", async (c) => {
       const userId = await currentUserId(c, db(c));
       if (!userId) return signInFirst(c);
-      return c.json(await getAccount(db(c), chain, userId));
+      return answerAccount(c, userId);
+    })
+    .put("/me/face", async (c) => {
+      const userId = await currentUserId(c, db(c));
+      if (!userId) return signInFirst(c);
+      const body: unknown = await c.req.json().catch(() => undefined);
+      const god = isRecord(body) ? body.god : undefined;
+      if (typeof god !== "number") return c.json({ error: "Send the god as { god: number }" }, 400);
+      if (!(await chooseFace(db(c), userId, god)))
+        return c.json({ error: "This god is not in your wallets" }, 403);
+      return c.json({ god });
     })
     .post("/me/wallets", limitAttempts, async (c) => {
       const userId = await currentUserId(c, db(c));
@@ -141,7 +135,7 @@ export function accountRoutes(chain: ChainReader, imagesFor: (env: Env) => Image
         return c.json({ error: "This wallet already belongs to another account" }, 409);
       if (result === "too-many")
         return c.json({ error: "Your account has as many wallets as it can have" }, 409);
-      return c.json(await getAccount(db(c), chain, userId));
+      return answerAccount(c, userId);
     })
     .delete("/me/wallets/:address", async (c) => {
       const userId = await currentUserId(c, db(c));
@@ -154,7 +148,7 @@ export function accountRoutes(chain: ChainReader, imagesFor: (env: Env) => Image
         return c.json({ error: "This wallet is not on your account" }, 404);
       if (result === "last-wallet")
         return c.json({ error: "Add another wallet before removing this one" }, 409);
-      return c.json(await getAccount(db(c), chain, userId));
+      return answerAccount(c, userId);
     })
     .route("/me/names", myNameRoutes(chain))
     .get("/me/gods", async (c) => {

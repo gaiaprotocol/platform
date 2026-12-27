@@ -9,6 +9,7 @@ import type { Env } from "./env.ts";
 import { cloudflareImages } from "./gods/cloudflare-images.ts";
 import { followTransfers } from "./gods/owners.ts";
 import { followEns, signVoucher } from "./names/ens.ts";
+import { keepSeats } from "./valhalla/door.ts";
 
 /*
  * Two things take long the first time: checking or making a signature, and reading a name with
@@ -24,6 +25,7 @@ const app = createApp(chainReader, (env) => cloudflareImages(env.IMAGES));
 /** The times in wrangler.jsonc. Each run has 10 ms of CPU, so every job has a time of its own. */
 const HOLDERS = "*/10 * * * *";
 const NAMES = "5,15,25,35,45,55 * * * *";
+const SEATS = "2,12,22,32,42,52 * * * *";
 const DAILY = "17 3 * * *";
 
 export default {
@@ -36,6 +38,9 @@ export default {
         break;
       case NAMES:
         await followEns(db, chainReader);
+        break;
+      case SEATS:
+        await keepSeats(env);
         break;
       case DAILY: {
         // Drop what has expired: sessions, nonces, the rest of given-up names, and look counts
