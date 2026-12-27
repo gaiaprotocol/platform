@@ -2,13 +2,12 @@ import { Bell, Smartphone, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { install, installNow, isAndroid, isApple } from "../lib/install.ts";
 import { push, turnOnPush } from "../lib/push.ts";
+import { remember, remembers } from "../lib/remember.ts";
 import { useKnown } from "../lib/valhalla.ts";
 import { openSheet, SheetText } from "./Sheet.tsx";
 
-const LATER = "valhalla:later";
-
-/** What someone put off. It says nothing about them, so it may stay in the browser. */
-const isLater = (what: string) => localStorage.getItem(`${LATER}:${what}`) !== null;
+/** Whether someone put it off. */
+const isLater = (what: string) => remembers(`later:${what}`);
 
 /** Offers what makes this an app like any other: a place on the home screen, and notifications. */
 export function Invites() {
@@ -17,7 +16,7 @@ export function Invites() {
   const { state, busy } = push.use((now) => now);
   const [, look] = useState(0);
   const later = (what: string) => {
-    localStorage.setItem(`${LATER}:${what}`, "1");
+    remember(`later:${what}`);
     look((n) => n + 1);
   };
 
@@ -29,7 +28,7 @@ export function Invites() {
         title="Put Valhalla on your home screen"
         body={
           isApple
-            ? "It opens like any other app, and your iPhone can tell you when someone writes."
+            ? "It opens like any other app, and it can tell you when someone writes."
             : "It opens like any other app."
         }
         action="Show me how"

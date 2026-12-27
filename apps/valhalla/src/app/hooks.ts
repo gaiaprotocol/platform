@@ -31,6 +31,24 @@ const HOLD_MS = 420;
 /** So far to the left, and letting go answers the message. */
 const SWIPE = 56;
 
+/**
+ * Browsers can make a click of a held finger too, once it comes up. That would land on whatever the
+ * hold has opened under the finger, so it is left out. The next touch counts again.
+ */
+function skipClick() {
+  const over = new AbortController();
+  const options = { capture: true, signal: over.signal };
+  addEventListener(
+    "click",
+    (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    },
+    options,
+  );
+  addEventListener("pointerdown", () => over.abort(), options);
+}
+
 /** Holding a message, and pulling it to the left. A mouse has its right button for the first. */
 export function useTouches({
   held,
@@ -62,6 +80,7 @@ export function useTouches({
         if (touch.current?.pulling) return;
         touch.current = undefined;
         navigator.vibrate?.(8);
+        skipClick();
         held();
       }, HOLD_MS);
     },

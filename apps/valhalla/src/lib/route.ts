@@ -79,6 +79,7 @@ const depth = () => (history.state as { depth?: number } | null)?.depth ?? 0;
 let wantedDepth = globalThis.history ? depth() : 0;
 
 type Move = "in" | "out" | "none";
+let moves = 0;
 
 /** Wide screens show the tab and what was opened from it side by side. */
 const WIDE = "(min-width: 900px)";
@@ -92,12 +93,18 @@ function show(here: Route, move: Move) {
   const still =
     move === "none" || document.hidden || matchMedia(WIDE).matches || matchMedia(STILL).matches;
   if (still || !document.startViewTransition) return update();
-  const root = document.documentElement;
-  root.dataset.move = move;
+  const { dataset } = document.documentElement;
+  dataset.move = move;
+  const mine = ++moves;
   const { ready, finished } = document.startViewTransition(update);
   // Both fail when the browser would rather not move anything. The screen changes all the same.
   void ready.catch(() => undefined);
-  void finished.catch(() => undefined).then(() => delete root.dataset.move);
+  void finished
+    .catch(() => undefined)
+    .then(() => {
+      // Unless another one began meanwhile.
+      if (mine === moves) delete dataset.move;
+    });
 }
 
 export function go(to: Route, how: "push" | "replace" = "push") {

@@ -195,7 +195,7 @@ function List() {
   return (
     <>
       {me.covered && stats && <Covered stats={stats} />}
-      <ul>
+      <ul aria-label="Chats">
         {sorted.map((room) => (
           <ChatRow key={room.id} room={room} />
         ))}

@@ -39,8 +39,13 @@ class Browser {
       hidden: false,
       documentElement: { dataset: {} },
       startViewTransition: (update: () => void) => {
-        this.waiting.push(update);
-        return { ready: Promise.resolve(), finished: Promise.resolve() };
+        const finished = new Promise<void>((done) =>
+          this.waiting.push(() => {
+            update();
+            done();
+          }),
+        );
+        return { ready: Promise.resolve(), finished };
       },
     });
   }
@@ -123,6 +128,23 @@ describe("moving around", () => {
     browser.paint();
     expect(browser.path).toBe("/");
     expect(screen.get()).toMatchObject({ here: { at: "chats" }, chat: undefined });
+  });
+
+  it("moves the right way until the last screen is there", async () => {
+    const { go } = await openAt("/");
+    const { dataset } = document.documentElement;
+    go({ at: "chat", room: 4 });
+    expect(dataset["move"]).toBe("in");
+    const [first, ...others] = browser.waiting.splice(0);
+    history.back();
+    expect(dataset["move"]).toBe("out");
+    // The first one ends while the second one moves.
+    first?.();
+    await Promise.resolve();
+    expect(others).toEqual([]);
+    expect(dataset["move"]).toBe("out");
+    browser.paint();
+    await vi.waitFor(() => expect(dataset["move"]).toBeUndefined());
   });
 
   it("keeps a chat open under what is opened from it", async () => {

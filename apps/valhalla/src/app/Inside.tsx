@@ -129,15 +129,10 @@ function Tabs() {
   );
 }
 
-let hasLooked = false;
-
-/** Tells the hall where this phone can be reached, once each time the app is opened. */
+/** Tells the hall where this phone can be reached. */
 function usePush() {
   const on = app.use((now) => now.on);
-  const covered = useKnown((known) => known.me.covered);
   useEffect(() => {
-    if (!on || covered || hasLooked) return;
-    hasLooked = true;
-    void lookAtPush();
-  }, [on, covered]);
+    if (on) void lookAtPush();
+  }, [on]);
 }

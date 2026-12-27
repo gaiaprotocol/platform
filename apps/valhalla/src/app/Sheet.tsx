@@ -41,7 +41,7 @@ export function SheetHost() {
         pressed.current = event.target === event.currentTarget;
       }}
       onClick={(event) => {
-        // The finger that opened the sheet also comes up on it, and that is not a tap beside it.
+        // Selecting words can also end beside the sheet, and that is not a tap there.
         if (pressed.current && event.target === event.currentTarget) closeSheet();
       }}
     >

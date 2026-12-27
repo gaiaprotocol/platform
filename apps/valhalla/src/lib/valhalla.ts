@@ -37,6 +37,7 @@ import { Link, Lost } from "./link.ts";
 import type { Outgoing } from "./outgoing.ts";
 import { forgetPhoto, forgetPhotos, rememberPhoto, upload } from "./photo.ts";
 import { watchPresence } from "./presence.ts";
+import { forgetPush } from "./push.ts";
 import { Store } from "./store.ts";
 
 /** Where someone is. Only those inside see any of Valhalla. */
@@ -172,6 +173,7 @@ async function forget() {
 function leave(place: Place) {
   link.close();
   void forget();
+  void forgetPush().catch(() => undefined);
   app.set({ place });
 }
 
@@ -208,6 +210,7 @@ function hearNews(news: News) {
   const same = known?.hall === hall && known.me.id === me.id && known.me.covered === me.covered;
   if (known && !same) {
     void forget();
+    if (known.hall === hall) void forgetPush().catch(() => undefined);
     link.close();
     return link.open();
   }
