@@ -1,0 +1,64 @@
+---
+import { links } from "../data/links.ts";
+import Layout from "./Layout.astro";
+
+interface Props {
+  title: string;
+  description: string;
+  /** The day it took effect. */
+  since: string;
+}
+
+const { title, description, since } = Astro.props;
+const day = new Date(since).toLocaleDateString("en", { dateStyle: "long", timeZone: "UTC" });
+---
+
+<Layout title={`${title} · Gaia Protocol`} description={description}>
+  <article class="policy mx-auto w-full max-w-2xl px-6 pt-14 pb-20 sm:pt-20 sm:pb-28">
+    <h1 class="text-4xl leading-tight sm:text-5xl">{title}</h1>
+    <p>
+      In effect since <time datetime={since}>{day}</time>
+    </p>
+    <slot />
+    <h2>Questions</h2>
+    <p>
+      Write to <a href={links.email}>{links.email.slice("mailto:".length)}</a>.
+    </p>
+  </article>
+</Layout>
+
+<style is:global>
+  .policy {
+    line-height: 1.65;
+
+    & h2 {
+      margin-top: 2.75rem;
+      font-size: 1.5rem;
+      line-height: 1.3;
+    }
+    & h3 {
+      margin-top: 1.75rem;
+      font-family: var(--font-sans);
+      font-weight: 600;
+    }
+    & p,
+    & ul {
+      margin-top: 0.875rem;
+      color: var(--color-muted);
+    }
+    & ul {
+      display: grid;
+      gap: 0.5rem;
+      padding-left: 1.25rem;
+      list-style: disc;
+    }
+    & li::marker {
+      color: var(--color-accent);
+    }
+    & a {
+      color: var(--color-fg);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+</style>

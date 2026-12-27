@@ -1,0 +1,67 @@
+---
+import { links } from "../data/links.ts";
+import Policy from "../layouts/Policy.astro";
+---
+
+<Policy
+  title="Child safety policy"
+  description="What Gaia Protocol does against the sexual abuse and exploitation of children, and how to report it."
+  since="2026-12-28"
+>
+  <p>
+    Gaia Protocol does not tolerate the sexual abuse or exploitation of children in any of its apps.
+    This page says what is forbidden, what we do about it, and how to report it.
+  </p>
+
+  <h2>What is forbidden</h2>
+  <ul>
+    <li>
+      Pictures, words or links that show or describe the sexual abuse of children, or that sexualize
+      anyone who is or looks under 18. This includes drawings and pictures that a computer made.
+    </li>
+    <li>Asking for such material, offering it, or telling others where to find it.</li>
+    <li>
+      Approaching a child for sex, talking a child into sending pictures, blackmailing a child, and
+      trading in children.
+    </li>
+  </ul>
+
+  <h2>What we do</h2>
+  <ul>
+    <li>
+      Valhalla is our only app in which people write to each other. It is for people who are at
+      least 18 years old.
+    </li>
+    <li>
+      An AI model looks at every photo before it is sent there, and turns down those that sexualize
+      anyone who is or looks under 18.
+    </li>
+    <li>
+      Everyone can report any message in the app. The same model looks at it, and hides it for
+      everyone if it breaks the rules. When three people report a message, it is hidden right away.
+    </li>
+    <li>
+      We shut the accounts of those who do any of this out of Valhalla for good, and delete
+      everything that they wrote there.
+    </li>
+    <li>We work with the police and other authorities, and tell them what the law asks us to.</li>
+  </ul>
+
+  <h2>How to report it</h2>
+  <ul>
+    <li>If a child is in danger now, call the police first.</li>
+    <li>In Valhalla, hold the message and choose Report.</li>
+    <li>
+      You can also <a href={links.email}>write to us</a>. Tell us which app it was in, who did it
+      (the number of their god, or their name), and when. Do not send us the picture or the words
+      themselves: in many countries it is a crime to pass such material on, even to report it.
+    </li>
+    <li>
+      The hotlines of <a href="https://www.inhope.org">INHOPE</a> take reports in many countries,
+      also without your name.
+    </li>
+  </ul>
+
+  <h2>Changes</h2>
+  <p>When our apps change, we change this page and the date at its top.</p>
+</Policy>
