@@ -1,4 +1,3 @@
-import type { Buffer } from "node:buffer";
 import { DurableObject } from "cloudflare:workers";
 import {
   type Answer,
@@ -29,17 +28,22 @@ import {
   type Caller,
   callerOf,
   type Doorkeeper,
+  type Roster,
   type Visitor,
 } from "@gaiaprotocol/valhalla/visitor";
+import { Budget, today } from "./budget.ts";
 import type { Env } from "./env.ts";
 import { judgeWith } from "./judge.ts";
 import { Pace } from "./pace.ts";
 import { numberOf, parseCommand } from "./parse.ts";
+import { Photos, problem, readUpTo } from "./photos.ts";
 import { measureJpeg } from "./picture.ts";
 import { isDevice, type Notice, Push } from "./push.ts";
 import { Seal } from "./seal.ts";
 import {
   bothIn,
+  type CaseRow,
+  hasAgreed,
   type Listener,
   type MemberRow,
   type MessageRow,
@@ -59,12 +63,12 @@ const DAY = 24 * HOUR;
 
 /** The app says "ping" every 30 seconds. One that says nothing for this long has lost its connection. */
 const SILENCE = 100 * SECOND;
-/** Reading is written down this much later, once for all that was read in between. */
-const READ_DELAY = 20 * SECOND;
+/** What people read and used up is written down this much later, once for all of it. */
+const WRITE_DELAY = 20 * SECOND;
 /** A room makes someone's phone ring at most this often. */
 const PUSH_GAP = MINUTE;
-/** A Worker may call out 50 times per event. The rest waits for the next one. */
-const PUSHES_AT_ONCE = 40;
+/** A Worker may call out 50 times per event, and the AI may be asked in the same one. */
+const PUSHES_AT_ONCE = 30;
 const CASES_AT_ONCE = 5;
 const CASE_TRIES = 6;
 
@@ -72,10 +76,24 @@ const MOST_SOCKETS = 8;
 const MOST_DEVICES = 8;
 /** What an app that comes for the first time gets of every room. The rest comes when it scrolls. */
 const FIRST_PAGE = 20;
+/**
+ * What does not work any more when someone has used up their day. The rest, such as taking messages
+ * back and blocking people, works until they used it up twice.
+ */
+const NOT_ALWAYS: ReadonlySet<Command["t"]> = new Set(["send", "react", "group", "add", "rename"]);
+const USED_UP = "That was a lot for one day. Try again tomorrow.";
 const NEW_ROOMS_A_DAY = 30;
+
 const PHOTOS_AN_HOUR = 30;
+const PHOTOS_A_DAY = 100;
+/** A photo takes up several times its size while it comes in, and the hall has 128 MB in all. */
+const PHOTOS_AT_ONCE = 4;
+const PHOTOS_AT_ONCE_EACH = 2;
+/** How long a photo may take to get here. */
+const UPLOAD_PATIENCE = 90 * SECOND;
 /** R2 stores 10 GB for free. */
 const MOST_PHOTO_BYTES = 9_000_000_000;
+const MOST_PHOTO_BYTES_EACH = 300_000_000;
 
 /** So many people hide a message, whatever the AI says. */
 const REPORTS_TO_HIDE = 3;
@@ -122,14 +140,11 @@ const tagOf = (person: number) => `person:${person}`;
 const bodyPlace = (row: Pick<MessageRow, "room" | "sender" | "id">) =>
   `message:${row.room}:${row.sender}:${row.id}`;
 const titlePlace = (room: number) => `title:${room}`;
-const photoPlace = (id: string) => `photo:${id}`;
 const nameOf = (person: PersonRow | undefined) =>
   person?.name ? `${person.name}.gaia` : `God #${person?.god ?? "?"}`;
 const newMessages = (count: number) => (count === 1 ? "1 new message" : `${count} new messages`);
-const today = () => new Date().toISOString().slice(0, 10);
 /** When the day ends. */
 const midnight = () => Date.parse(today()) + DAY;
-const problem = (error: string, status: number) => Response.json({ error }, { status });
 
 function send(socket: WebSocket, news: News | Answer | string) {
   try {
@@ -165,26 +180,28 @@ const logFailure = (where: string, error: unknown) =>
  *
  * What people write is sealed before it is stored, and it is unsealed for the people in the room
  * alone. Viewers who are covered never get what others write, nor their names, photos, reactions
- * or the names of their groups. `view`, `personView`, `roomView` and `showPhoto` see to that, and
+ * or the names of their groups. `view`, `personView`, `roomView` and `maySee` see to that, and
  * nothing that people wrote leaves the hall in any other way, except in push messages, which
  * covered people do not get, and to the AI, one reported message or new photo at a time.
  */
 export class Hall extends DurableObject<Env> implements Doorkeeper {
   private readonly store: Store;
+  private readonly budget: Budget;
   private readonly seal: Seal;
+  private readonly photos: Photos;
   private readonly push: Push;
   /** Tests put another one here. */
   judge = judgeWith(this.env.AI);
 
-  // What one person can ask for. Nobody taps this fast for long, and everything that the hall reads
-  // and writes comes out of what the Workers Free plan has for a day.
+  // How fast one person can ask for things. Nobody taps this fast for long.
   private readonly frames = new Pace(120, SECOND);
   private readonly messages = new Pace(10, 1.5 * SECOND);
   private readonly pages = new Pace(40, 3 * SECOND);
   private readonly typings = new Pace(2, 2 * SECOND);
   private readonly reports = new Pace(10, 10 * MINUTE);
   private readonly uploads = new Pace(PHOTOS_AN_HOUR, HOUR / PHOTOS_AN_HOUR);
-  private readonly newRooms = new Pace(NEW_ROOMS_A_DAY, DAY / NEW_ROOMS_A_DAY);
+  /** Whose photos are coming in at the moment. */
+  private readonly uploading: number[] = [];
 
   /** Reading that is not written down so far, by room and person. */
   private readonly reading = new Map<string, { room: number; person: number; seq: number }>();
@@ -200,11 +217,13 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     super(ctx, env);
     // Without its keys there is no hall: everything that people write has to be sealed.
     this.seal = new Seal(env.MESSAGE_KEY);
+    this.photos = new Photos(env);
     this.push = new Push(env.PUSH_KEY, APP);
     this.store = new Store(ctx.storage);
+    this.budget = new Budget(this.store);
     if (this.store.recall("day") === undefined) {
       this.store.keep("day", today());
-      void ctx.storage.setAlarm(midnight());
+      this.wakeAt(midnight());
     }
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
@@ -222,26 +241,24 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     }
     if (pathname === "/valhalla/photos" && request.method === "POST")
       return this.takePhoto(request, callerOf(request));
-    const photo = /^\/valhalla\/photos\/([\w-]+)$/.exec(pathname)?.[1];
-    if (photo && request.method === "GET") return this.showPhoto(photo, callerOf(request));
     return problem("Not found", 404);
   }
 
   private enter(visitor: Visitor, since: number): Response {
-    if (this.store.isShutOut(visitor.account)) return turnAway(CLOSED.shutOut);
+    const from = this.store.used;
+    if (this.store.isShutOut(visitor)) return turnAway(CLOSED.shutOut);
+    const known = this.store.personWith(visitor.account);
+    if (known && this.budget.isUsedUp(known.id, 2)) return turnAway(CLOSED.usedUp);
     const now = Date.now();
     this.sweep(now);
-    const { person, changed } = this.store.arrive(visitor, now);
+    const { person, changed, earlier } = this.seat(visitor, now);
     const { id } = person;
-    const covered = Boolean(person.covered);
-    const before = this.socketsOf(id);
+    if (earlier.length) this.recognize(id, earlier);
     // An account that is covered from now on is covered on its other devices too.
-    if (covered) {
-      for (const socket of before)
-        if (!seatOf(socket).covered) this.hangUp(socket, CLOSED.startAgain);
-      this.store.removeDevicesOf(id);
-    }
-    for (const socket of before.slice(0, 1 - MOST_SOCKETS)) this.hangUp(socket, CLOSED.tooMany);
+    const covered = visitor.covered || Boolean(person.covered);
+    if (covered) this.drawCurtain(id);
+    for (const socket of this.socketsOf(id).slice(0, 1 - MOST_SOCKETS))
+      this.hangUp(socket, CLOSED.tooMany);
     const wasHere = this.isHere(id);
 
     const { 0: theirs, 1: ours } = new WebSocketPair();
@@ -252,12 +269,43 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     if (changed) this.tellEveryone(this.personNews(person), ours);
     if (!wasHere) this.tellEveryone(() => ({ t: "came", who: id }), ours);
     // In case the alarm of midnight failed.
-    if (this.store.recall("day") !== today()) void this.ctx.storage.setAlarm(now);
+    if (this.store.recall("day") !== today()) this.wakeAt(now);
+    this.charge(id, from);
     return new Response(null, { status: 101, webSocket: theirs });
   }
 
+  /**
+   * Once the day's rows are used up, nothing can be written any more. Those whom the hall knows can
+   * still come in then, and read.
+   */
+  private seat(visitor: Visitor, now: number): ReturnType<Store["arrive"]> {
+    try {
+      return this.store.together(() => this.store.arrive(visitor, now));
+    } catch (error) {
+      const person = this.store.personWith(visitor.account);
+      if (!person?.inside) throw error;
+      logFailure("An arrival", error);
+      return { person, changed: false, earlier: [] };
+    }
+  }
+
+  /** Someone was here before, with another account. Whoever blocked that one blocks this one too. */
+  private recognize(person: number, earlier: number[]) {
+    for (const one of earlier) this.budget.carryOver(one, person);
+    for (const blocker of this.store.blockersOf(person)) {
+      this.blocks.delete(blocker);
+      this.tellPerson(blocker, (me) => ({ t: "me", me: this.meView(me) }));
+    }
+  }
+
+  /** Someone gets nothing of what others write any more. What their devices have, they forget. */
+  private drawCurtain(person: number) {
+    for (const socket of this.socketsOf(person))
+      if (!seatOf(socket).covered) this.hangUp(socket, CLOSED.startAgain);
+    if (this.store.devicesOf(person).length) this.store.removeDevicesOf(person);
+  }
+
   private welcome(viewer: Viewer, since: number): Welcome {
-    this.writeReading();
     const rooms: Room[] = [];
     const messages: Message[] = [];
     const behind: number[] = [];
@@ -301,30 +349,69 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     shutOut: this.store.allShutOut(),
   });
 
-  async keepOnly(accounts: string[], madeAt: number) {
-    // Nobody at all would mean that something went wrong with the list.
-    if (!accounts.length) return;
-    for (const person of this.store.keepOnly(accounts, madeAt - 15 * MINUTE)) {
+  async compare({ madeAt, holders, sessions, operators }: Roster) {
+    // Nobody at all would mean that something went wrong with it.
+    if (!holders.length) return;
+    // Those who came in about when it was made may be missing from it. So may those whose god was
+    // on its way to them.
+    const [justNow, lately] = [madeAt - MINUTE, madeAt - 15 * MINUTE];
+    const live = new Set(sessions);
+    for (const socket of this.sockets()) {
+      const { session, since } = seatOf(socket);
+      if (since < justNow && !live.has(session)) this.hangUp(socket, CLOSED.signedOut);
+    }
+    // On a day whose rows are used up, nothing works from here on, and the next one makes up for it.
+    for (const account of operators) await this.cover(account);
+    this.store.keepDevicesOf(sessions, justNow);
+
+    const newcomers = this.sockets()
+      .map(seatOf)
+      .filter(({ since }) => since >= lately)
+      .map(({ person }) => person);
+    for (const person of this.store.keepOnly(holders, newcomers, lately)) {
       this.hangUpOn(person.id, CLOSED.noGod);
       this.store.removeDevicesOf(person.id);
       this.tellEveryone(this.personNews(person));
     }
   }
 
+  async cover(account: string) {
+    const person = this.store.personWith(account);
+    if (!person) return;
+    this.drawCurtain(person.id);
+    if (!person.covered) this.store.cover(person.id);
+  }
+
   async signOut(account: string, session?: string) {
     const person = this.store.personWith(account);
     if (!person) return;
-    this.store.removeDevicesOf(person.id, session);
     for (const socket of this.socketsOf(person.id))
       if (session === undefined || seatOf(socket).session === session)
         this.hangUp(socket, CLOSED.signedOut);
+    this.store.removeDevicesOf(person.id, session);
   }
 
   async erase(account: string) {
     const person = this.store.personWith(account);
     if (!person) return;
-    this.forget(person.id);
+    const from = this.store.used;
+    if (!person.erased) this.forget(person.id);
     this.hangUpOn(person.id, CLOSED.erased);
+    this.charge(person.id, from);
+  }
+
+  /** Whether someone may look at a photo. */
+  async maySee(id: string, caller: Caller): Promise<boolean> {
+    const person = this.store.personWith(caller.account);
+    const photo = this.store.photo(id);
+    if (!person?.inside || !photo) return false;
+    const viewer = { person: person.id, covered: caller.covered || Boolean(person.covered) };
+    if (photo.room === null || photo.seq === null) return photo.person === viewer.person;
+    try {
+      return Boolean(this.visible(viewer, photo.room, photo.seq));
+    } catch {
+      return false;
+    }
   }
 
   // Connections
@@ -358,7 +445,6 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
   }
 
   private noticeAbsence(person: number) {
-    this.writeReading();
     if (!this.isHere(person)) this.tellEveryone(() => ({ t: "went", who: person }));
   }
 
@@ -373,11 +459,15 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
   }
 
   override webSocketMessage(socket: WebSocket, frame: string | ArrayBuffer) {
+    // It may have been hung up on already. What was on its way then does not count any more.
+    if (!isOpen(socket)) return;
     const seat = seatOf(socket);
     const now = Date.now();
     if (!this.frames.allows(seat.person, now)) return this.hangUp(socket, CLOSED.tooFast);
+    if (this.budget.isUsedUp(seat.person, 2)) return this.hangUp(socket, CLOSED.usedUp);
     this.heardAt.set(socket, now);
     this.sweep(now);
+    const from = this.store.used;
     const command = parseCommand(frame);
     const n = command ? ("n" in command ? command.n : undefined) : numberOf(frame);
     const answer = (result: Result) => {
@@ -385,14 +475,25 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     };
     try {
       if (!command) throw new Refused("Your app is out of date. Close it and open it again.");
+      if (NOT_ALWAYS.has(command.t) && this.budget.isUsedUp(seat.person))
+        throw new Refused(USED_UP);
       answer({ ok: true, value: this.carryOut(command, seat, socket) ?? null });
     } catch (error) {
-      if (!(error instanceof Refused)) logFailure(command?.t ?? "unknown command", error);
-      answer({
-        ok: false,
-        error: error instanceof Refused ? error.message : "Something went wrong. Try again.",
-      });
+      if (!(error instanceof Refused)) {
+        logFailure(command?.t ?? "unknown command", error);
+        return answer({ ok: false, error: "Something went wrong. Try again." });
+      }
+      const { message, wait } = error;
+      answer({ ok: false, error: message, ...(wait === undefined ? {} : { wait }) });
+    } finally {
+      // Whoever shuts someone out does not pay for all that has to be deleted then.
+      if (command?.t !== "shut-out") this.charge(seat.person, from);
     }
+  }
+
+  /** Counts what the store has used since it said `from` as someone's. */
+  private charge(person: number, from: number) {
+    if (this.budget.charge(person, from)) this.writeLater();
   }
 
   private carryOut(
@@ -496,7 +597,8 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     });
   }
 
-  private roomView(room: RoomRow, viewer: Viewer, members = this.membersOf(room.id)): Room {
+  private roomView(room: RoomRow, viewer: Viewer): Room {
+    const members = this.membersOf(room.id);
     const me =
       members.find(({ person }) => person === viewer.person) ??
       this.store.member(room.id, viewer.person);
@@ -516,10 +618,12 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
       waiting: room.kind === "direct" && others.some(({ invited }) => invited),
       first,
       last: room.last,
-      read: me?.read ?? room.last,
+      read: me ? this.readBy(me) : room.last,
       seen: Math.max(
         first,
-        ...others.filter(({ invited, covered }) => !invited && !covered).map(({ read }) => read),
+        ...others
+          .filter(({ invited, covered }) => !invited && !covered)
+          .map((member) => this.readBy(member)),
       ),
       purged: room.purged,
       notify: me?.notify ?? "all",
@@ -527,10 +631,8 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
   }
 
   /** Who is in a room. The hall names nobody, because everyone is in it. */
-  private membersOf(room: number): Listener[] {
-    this.writeReading();
-    return room === HALL ? [] : this.store.membersOf(room);
-  }
+  private membersOf = (room: number): readonly Listener[] =>
+    room === HALL ? [] : this.store.membersOf(room);
 
   private meView(viewer: Viewer): Me {
     return {
@@ -575,8 +677,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
   private roomNews(id: number): NewsFor {
     const room = this.store.room(id);
     if (!room) throw new Error("There is no such room");
-    const members = this.membersOf(id);
-    return (viewer) => ({ t: "room", room: this.roomView(room, viewer, members) });
+    return (viewer) => ({ t: "room", room: this.roomView(room, viewer) });
   }
 
   private personNews =
@@ -650,21 +751,25 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
   /** Whether someone has said yes to the other one, in a conversation of the two. */
   private knows(person: number, other: number): boolean {
     const room = this.store.roomOfPair(pairOf(person, other));
-    if (!room) return false;
-    const member = this.store.member(room.id, person);
-    return member ? !member.invited : this.store.countBy(room.id, person, 1) > 0;
+    return room ? hasAgreed(room, person) : false;
   }
 
   private mayOpenRoom(viewer: Viewer) {
     this.mayWrite(viewer);
-    if (!this.newRooms.allows(viewer.person))
+    if (!this.budget.take("rooms", viewer.person, NEW_ROOMS_A_DAY))
       throw new Refused("You started many chats today. Try again tomorrow.");
   }
 
   private mayWrite(viewer: Viewer) {
-    const until = this.store.person(viewer.person)?.muted_until ?? 0;
-    if (until > Date.now())
+    const me = this.store.person(viewer.person);
+    if (!me?.inside) throw new Refused("You are not in Valhalla any more.");
+    if (me.muted_until > Date.now())
       throw new Refused("You cannot write for now, because several of your messages were hidden.");
+  }
+
+  private keepPace(pace: Pace, viewer: Viewer) {
+    const wait = pace.waitFor(viewer.person);
+    if (wait) throw new Refused("Slow down a little.", wait);
   }
 
   /** Makes sure that both are in their conversation. Answers those to whom it is new. */
@@ -674,12 +779,10 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     if (!mine) {
       const member = { room: room.id, person: viewer.person, invited: false, first: room.last };
       this.store.addMember(member);
-      fresh.push(viewer.person);
-    } else if (mine.invited) {
-      // Whoever answers has said yes.
-      this.store.accept(room.id, viewer.person);
-      fresh.push(viewer.person);
     }
+    if (!mine || mine.invited) fresh.push(viewer.person);
+    // Whoever writes has said yes.
+    if (mine?.invited || !hasAgreed(room, viewer.person)) this.store.accept(room, viewer.person);
     if (!this.store.member(room.id, other.id)) {
       const invited = !this.knows(other.id, viewer.person);
       this.store.addMember({ room: room.id, person: other.id, invited, first: room.last });
@@ -697,17 +800,19 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     // An app that did not hear our answer sends the same message again.
     const known = this.store.messageCalled(viewer.person, draft.id);
     if (known) {
-      const room = this.store.room(known.room);
+      // They may have left since.
+      const isThere = this.store.member(known.room, viewer.person);
+      const room = isThere && this.store.room(known.room);
       return {
         message: this.view(known, viewer),
         ...(room ? { room: this.roomView(room, viewer) } : {}),
       };
     }
     this.mayWrite(viewer);
-    if (!this.messages.allows(viewer.person)) throw new Refused("Slow down a little.");
+    this.keepPace(this.messages, viewer);
     const body = this.bodyFrom(draft, viewer);
 
-    const { row, fresh } = this.store.together(() => {
+    const { row, fresh, kind } = this.store.together(() => {
       const { room, fresh } =
         "to" in command
           ? this.conversationWith(viewer, command.to)
@@ -725,7 +830,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
       });
       if (body.photo) this.store.putPhotoIn(body.photo.id, room.id, row.seq);
       this.store.setRead(room.id, viewer.person, row.seq);
-      return { row, fresh };
+      return { row, fresh, kind: room.kind };
     });
 
     if (fresh.length) {
@@ -733,7 +838,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
       for (const person of fresh) this.tellPerson(person, news, socket);
     }
     this.tellOf(row, socket);
-    this.ringFor(row);
+    this.ringFor(row, kind);
     const room = fresh.includes(viewer.person) ? this.store.room(row.room) : undefined;
     return {
       message: this.view(row, viewer),
@@ -797,12 +902,12 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
       return this.talkIn(room, viewer, other);
     }
     if (!member.invited) return { room, fresh: [] };
-    this.store.accept(id, viewer.person);
+    this.store.accept(room, viewer.person);
     return { room, fresh: [viewer.person] };
   }
 
   private history(viewer: Viewer, id: number, before?: number): Answers["history"] {
-    if (!this.pages.allows(viewer.person)) throw new Refused("Slow down a little.");
+    this.keepPace(this.pages, viewer);
     const { room, member } = this.mine(viewer, id);
     const after = Math.max(member.first, room.purged);
     const rows = this.store.messagesBefore(id, before ?? Infinity, after, LIMITS.page);
@@ -827,9 +932,11 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
   }
 
   private accept(viewer: Viewer, id: number, socket: WebSocket): Room {
-    const { room } = this.mine(viewer, id);
-    this.store.accept(id, viewer.person);
-    this.tellRoom(id, this.roomNews(id), socket);
+    const { room, member } = this.mine(viewer, id);
+    if (member.invited) {
+      this.store.accept(room, viewer.person);
+      this.tellRoom(id, this.roomNews(id), socket);
+    }
     return this.roomView(room, viewer);
   }
 
@@ -906,8 +1013,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     if (!room) throw new Error("A group was not kept");
     this.tellRoom(room.id, this.roomNews(room.id), socket);
     this.tellOf(row);
-    for (const person of joining)
-      this.ring({ room: room.id, person, from: row.sender, why: "added" });
+    this.ringAdded(room.id, joining, viewer);
     return this.roomView(room, viewer);
   }
 
@@ -932,8 +1038,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     });
     this.tellRoom(id, this.roomNews(id));
     for (const row of rows) this.tellOf(row);
-    for (const person of joining)
-      this.ring({ room: id, person, from: viewer.person, why: "added" });
+    this.ringAdded(id, joining, viewer);
     return null;
   }
 
@@ -980,7 +1085,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     if (!this.store.person(viewer.person)?.official) throw new Refused("Only Gaia can do this.");
     if (on) {
       const person = this.store.person(who);
-      if (!person?.account) throw new Refused("They are not in Valhalla any more.");
+      if (!person || person.erased) throw new Refused("They are not in Valhalla any more.");
       if (person.official) throw new Refused("This is an account of Gaia itself.");
       this.store.shutOut(person);
       this.forget(who);
@@ -991,15 +1096,18 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
 
   // Reading, typing, being there
 
+  /** How far someone has read, written down or not. */
+  private readBy = ({ room, person, read }: Pick<MemberRow, "room" | "person" | "read">) =>
+    Math.max(read, this.reading.get(`${room}:${person}`)?.seq ?? 0);
+
   private read(seat: Seat, id: number, seq: number, socket: WebSocket): undefined {
     const room = this.store.room(id);
     const member = this.store.member(id, seat.person);
     if (!room || !member) return;
-    const key = `${id}:${seat.person}`;
     const upTo = Math.min(seq, room.last);
-    if (upTo <= Math.max(member.read, this.reading.get(key)?.seq ?? 0)) return;
-    this.reading.set(key, { room: id, person: seat.person, seq: upTo });
-    this.writing ??= setTimeout(() => this.writeReading(), READ_DELAY);
+    if (upTo <= this.readBy(member)) return;
+    this.reading.set(`${id}:${seat.person}`, { room: id, person: seat.person, seq: upTo });
+    this.writeLater();
     this.tellPerson(seat.person, () => ({ t: "read", room: id, seq: upTo }), socket);
     // In the hall it would be news to everyone about everyone. Covered people did not really read.
     if (id === HALL || member.invited || seat.covered) return;
@@ -1008,12 +1116,30 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
         this.tellPerson(person, () => ({ t: "seen", room: id, seq: upTo }));
   }
 
-  private writeReading() {
+  private writeLater() {
+    this.writing ??= setTimeout(() => this.writeDown(), WRITE_DELAY);
+  }
+
+  private writeDown() {
     clearTimeout(this.writing);
     this.writing = undefined;
-    for (const { room, person, seq } of this.reading.values())
+    try {
+      this.writeReading();
+      this.budget.writeDown();
+    } catch (error) {
+      logFailure("Writing down what was read", error);
+    }
+  }
+
+  /** Writes down how far everyone has read, or one person. */
+  private writeReading(only?: number) {
+    for (const [key, { room, person, seq }] of this.reading) {
+      if (only !== undefined && person !== only) continue;
+      const from = this.store.used;
       this.store.setRead(room, person, seq);
-    this.reading.clear();
+      this.budget.charge(person, from);
+      this.reading.delete(key);
+    }
   }
 
   private typing(seat: Seat, id: number): undefined {
@@ -1043,7 +1169,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     const count = this.store.report(room, seq, viewer.person);
     if (count === 1) this.store.openCase(room, seq, now);
     if (count >= REPORTS_TO_HIDE) this.hide(row, now, false);
-    void this.ctx.storage.setAlarm(now);
+    this.wakeAt(now);
     return null;
   }
 
@@ -1059,25 +1185,26 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
   }
 
   /** Lets the AI look at reported messages. Nobody else reads them. */
-  private async settleCases(now: number) {
-    for (const { room, seq, tries } of this.store.casesDue(now, CASES_AT_ONCE)) {
-      const row = this.store.message(room, seq);
-      try {
-        const verdict = row?.body ? await this.verdictOn(this.bodyOf(row)) : "ok";
-        const still = this.store.message(room, seq);
-        if (verdict === "bad" && still && still.state !== "unsent") this.hide(still, now, true);
-        this.store.closeCase(room, seq);
-      } catch (error) {
-        logFailure("A report", error);
-        if (tries + 1 >= CASE_TRIES) this.store.closeCase(room, seq);
-        else this.store.postponeCase(room, seq, now + 5 * MINUTE * 4 ** tries);
-      }
+  private settleCases = (now: number) =>
+    Promise.all(this.store.casesDue(now, CASES_AT_ONCE).map((one) => this.settle(one, now)));
+
+  private async settle({ room, seq, tries }: CaseRow, now: number) {
+    const row = this.store.message(room, seq);
+    try {
+      const verdict = row?.body ? await this.verdictOn(this.bodyOf(row)) : "ok";
+      const still = this.store.message(room, seq);
+      if (verdict === "bad" && still && still.state !== "unsent") this.hide(still, now, true);
+      this.store.closeCase(room, seq);
+    } catch (error) {
+      logFailure("A report", error);
+      if (tries + 1 >= CASE_TRIES) this.store.closeCase(room, seq);
+      else this.store.postponeCase(room, seq, now + 5 * MINUTE * 4 ** tries);
     }
   }
 
   private async verdictOn({ text, photo }: Body) {
     if (text !== undefined && (await this.judge.text(text)) === "bad") return "bad";
-    const jpeg = photo ? await this.openPhoto(photo.id) : undefined;
+    const jpeg = photo ? await this.photos.open(photo.id) : undefined;
     return jpeg ? this.judge.photo(jpeg) : "ok";
   }
 
@@ -1086,18 +1213,32 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
   private async takePhoto(request: Request, caller: Caller): Promise<Response> {
     const person = this.store.personWith(caller.account);
     if (!person?.inside) return problem("Open Valhalla first", 403);
-    const now = Date.now();
-    if (person.muted_until > now) return problem("You cannot send photos for now", 403);
-    // Those that were refused count too, because the AI looks at each.
-    if (
-      this.store.photosBy(person.id, now - HOUR) >= PHOTOS_AN_HOUR ||
-      !this.uploads.allows(person.id, now)
-    )
-      return problem("You sent many photos. Try again in an hour.", 429);
+    const { id, muted_until: mutedUntil } = person;
+    if (mutedUntil > Date.now()) return problem("You cannot send photos for now", 403);
+    const theirs = this.uploading.filter((one) => one === id).length;
+    if (this.uploading.length >= PHOTOS_AT_ONCE || theirs >= PHOTOS_AT_ONCE_EACH)
+      return problem("Many photos are coming in at the moment", 503, 2 * SECOND);
     if (this.store.photoBytes() > MOST_PHOTO_BYTES)
       return problem("Valhalla has no room for more photos at the moment", 507);
-    const jpeg = await readUpTo(request, LIMITS.photo);
-    if (!jpeg) return problem("This photo is too large", 413);
+    if (this.store.photoBytesOf(id) > MOST_PHOTO_BYTES_EACH)
+      return problem("Your photos take up all the room you have. Take some of them back.", 507);
+    if (this.budget.isUsedUp(id)) return problem(USED_UP, 429);
+    // Those that are refused count too, because the AI looks at each.
+    if (!this.uploads.allows(id)) return problem("You sent many photos. Try again later.", 429);
+    if (!this.budget.take("photos", id, PHOTOS_A_DAY))
+      return problem("You sent many photos today. Try again tomorrow.", 429);
+    this.uploading.push(id);
+    try {
+      return await this.keepPhoto(request, id);
+    } finally {
+      this.uploading.splice(this.uploading.indexOf(id), 1);
+    }
+  }
+
+  private async keepPhoto(request: Request, person: number): Promise<Response> {
+    const jpeg = await readUpTo(request, LIMITS.photo, UPLOAD_PATIENCE);
+    if (jpeg === 413) return problem("This photo is too large", 413);
+    if (jpeg === 408) return problem("The photo did not get through in time. Try again.", 408);
     const size = measureJpeg(jpeg);
     if (!size || Math.max(size.width, size.height) > LIMITS.photoSide)
       return problem("This is not a photo that Valhalla can show", 415);
@@ -1110,46 +1251,25 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
       return problem("Photos are not working at the moment. Try again later.", 503);
     }
     const photo: Photo = { id: crypto.randomUUID(), ...size };
-    const { id } = photo;
-    await this.env.PHOTOS.put(id, this.seal.close(jpeg, photoPlace(id)));
-    this.store.together(() =>
-      this.store.addPhoto({ ...photo, person: person.id, bytes: jpeg.length, at: now }),
-    );
-    return Response.json(photo);
-  }
-
-  private async openPhoto(id: string): Promise<Buffer<ArrayBuffer> | undefined> {
-    const object = await this.env.PHOTOS.get(id);
-    return object ? this.seal.open(await object.arrayBuffer(), photoPlace(id)) : undefined;
-  }
-
-  private async showPhoto(id: string, caller: Caller): Promise<Response> {
-    const notThere = () => problem("This photo is not there any more", 404);
-    const person = this.store.personWith(caller.account);
-    const photo = this.store.photo(id);
-    if (!person?.inside || !photo) return notThere();
-    const viewer = { person: person.id, covered: caller.covered || Boolean(person.covered) };
-    if (photo.room === null || photo.seq === null) {
-      if (photo.person !== viewer.person) return notThere();
-    } else {
-      try {
-        this.visible(viewer, photo.room, photo.seq);
-      } catch {
-        return notThere();
-      }
+    await this.photos.put(photo.id, jpeg);
+    // They may have left while the AI looked at it.
+    if (!this.store.person(person)?.inside) {
+      this.deletePhotos([photo.id]);
+      return problem("Open Valhalla first", 403);
     }
-    const jpeg = await this.openPhoto(id);
-    if (!jpeg) return notThere();
-    return new Response(jpeg, {
-      headers: { "Content-Type": "image/jpeg", "X-Content-Type-Options": "nosniff" },
-    });
+    const from = this.store.used;
+    this.store.together(() =>
+      this.store.addPhoto({ ...photo, person, bytes: jpeg.length, at: Date.now() }),
+    );
+    this.charge(person, from);
+    return Response.json(photo);
   }
 
   private deletePhotos(ids: string[]) {
     if (!ids.length) return;
-    const gone = this.env.PHOTOS.delete(ids).catch((error: unknown) =>
-      logFailure("Deleting photos", error),
-    );
+    const gone = this.photos
+      .delete(ids)
+      .catch((error: unknown) => logFailure("Deleting photos", error));
     this.ctx.waitUntil(gone);
   }
 
@@ -1169,9 +1289,9 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
   }
 
   /** Finds out whose phone rings for a new message. */
-  private ringFor(row: MessageRow) {
+  private ringFor(row: MessageRow, kind: RoomRow["kind"]) {
     const { room, sender: from } = row;
-    const loud = new Set(this.store.loudMembersOf(room));
+    const loud = new Set(kind === "hall" ? this.store.loudInHall() : this.loudIn(room, kind));
     const answered = row.reply === null ? undefined : this.store.message(room, row.reply)?.sender;
     if (answered !== undefined && answered !== from) {
       const wants = this.store.member(room, answered)?.notify;
@@ -1180,6 +1300,22 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     }
     loud.delete(from);
     for (const person of loud) this.ring({ room, person, from });
+    this.setBell();
+  }
+
+  /**
+   * Those who did not say yes to a group so far heard that they were added. The rest is for later,
+   * or anyone could make their phone ring all day.
+   */
+  private loudIn = (room: number, kind: RoomRow["kind"]) =>
+    this.store
+      .membersOf(room)
+      .filter(({ notify, invited }) => notify === "all" && !(kind === "group" && invited))
+      .map(({ person }) => person);
+
+  private ringAdded(room: number, people: number[], { person: from }: Viewer) {
+    for (const person of people) this.ring({ room, person, from, why: "added" });
+    this.setBell();
   }
 
   private ring(ring: Omit<Ring, "due">) {
@@ -1187,28 +1323,28 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     const key = `${ring.room}:${ring.person}`;
     const due = Math.max(Date.now(), (this.rang.get(key) ?? 0) + PUSH_GAP);
     this.rings.set(key, { ...ring, due: this.rings.get(key)?.due ?? due });
-    this.setBell();
   }
 
   /*
-   * Rings are only in memory. That is enough, because a timer keeps the hall awake until the last
-   * one is due, and what a crash loses is one notification. They are sent from the alarm, where
-   * the count of calls to the outside starts at zero.
+   * Rings, and when phones rang last, are only in memory. That is enough, because a timer keeps the
+   * hall awake until the last ring is sent and its minute is over, and what a crash loses is one
+   * notification. They are sent from the alarm, where the count of calls to the outside starts at
+   * zero.
    */
   private setBell() {
     clearTimeout(this.ringing);
     this.ringing = undefined;
-    if (!this.rings.size) return;
-    const wait = Math.min(...[...this.rings.values()].map(({ due }) => due)) - Date.now();
-    if (wait <= 0) void this.ctx.storage.setAlarm(Date.now());
-    else
-      this.ringing = setTimeout(() => {
-        void this.ctx.storage.setAlarm(Date.now());
-      }, wait);
+    const due = [...this.rings.values()].map((ring) => ring.due);
+    const next = due.length ? Math.min(...due) : Math.max(0, ...this.rang.values()) + PUSH_GAP;
+    const wait = next - Date.now();
+    const ring = () => {
+      if (this.rings.size) this.wakeAt(Date.now());
+    };
+    if (wait > 0) this.ringing = setTimeout(ring, wait);
+    else ring();
   }
 
   private async sendRings(now: number) {
-    this.writeReading();
     for (const [key, at] of this.rang) if (at < now - PUSH_GAP) this.rang.delete(key);
     const sending: Promise<void>[] = [];
     for (const [key, ring] of this.rings) {
@@ -1230,6 +1366,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
 
   /** What a phone shows about a room. It says who wrote, never what. */
   private noticeFor({ room: id, person, from, why }: Ring): Notice | undefined {
+    this.writeReading(person);
     const room = this.store.room(id);
     const member = this.store.member(id, person);
     const reader = this.store.person(person);
@@ -1264,6 +1401,11 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
 
   // Time passes
 
+  /** Sets the alarm. On a day whose rows are used up that fails, and whoever comes next tries again. */
+  private wakeAt(time: number) {
+    this.ctx.storage.setAlarm(time).catch((error: unknown) => logFailure("An alarm", error));
+  }
+
   override async alarm() {
     const now = Date.now();
     await this.sendRings(now);
@@ -1283,6 +1425,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     this.deletePhotos(this.store.together(() => this.store.dropUnusedPhotos(now - DAY)));
     this.store.forgetStrikes(now - WEEK);
     this.store.forgetDevices(now - 60 * DAY);
+    this.store.loseTrack(keepFrom);
     const gone = this.store.longGone(keepFrom, 20);
     for (const person of gone) this.forget(person);
     if (gone.length) return true;
@@ -1295,7 +1438,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
   private forget(person: number) {
     for (const { id } of this.store.roomsOf(person)) if (id !== HALL) this.takeOut(person, id);
     const { row, photos } = this.store.together(() => this.store.erase(person));
-    this.blocks.clear();
+    this.blocks.delete(person);
     this.deletePhotos(photos);
     if (row) this.tellEveryone(this.personNews(row));
   }
@@ -1316,24 +1459,7 @@ function personView(person: PersonRow, viewer: Viewer): Person {
     held: person.held,
     official: Boolean(person.official),
     inside: Boolean(person.inside),
-    ...(person.account === null ? { erased: true } : {}),
+    ...(person.erased ? { erased: true } : {}),
+    ...(person.erased_at ? { erasedAt: person.erased_at } : {}),
   };
-}
-
-/** The body of a request, or undefined when it is larger than allowed. */
-async function readUpTo(request: Request, most: number): Promise<Uint8Array | undefined> {
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for await (const chunk of request.body ?? []) {
-    size += chunk.length;
-    if (size > most) return;
-    chunks.push(chunk);
-  }
-  const all = new Uint8Array(size);
-  let at = 0;
-  for (const chunk of chunks) {
-    all.set(chunk, at);
-    at += chunk.length;
-  }
-  return all;
 }

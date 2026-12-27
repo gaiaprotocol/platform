@@ -22,6 +22,6 @@ it("has a job for every time in wrangler.jsonc, and for no other", async () => {
   const safeBlock = vi.spyOn(chainReader, "safeBlock").mockResolvedValue(5n);
   for (const cron of crons) await run(cron);
   expect(safeBlock).toHaveBeenCalledOnce();
-  expect(binding.keepOnly).toHaveBeenCalledOnce();
+  expect(binding.compare).toHaveBeenCalledOnce();
   await expect(run("0 0 1 1 *")).rejects.toThrow("No job");
 });

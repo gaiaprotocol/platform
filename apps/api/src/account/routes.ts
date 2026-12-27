@@ -2,7 +2,15 @@ import { Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { isAddress, isHex } from "viem";
 import { consumeNonce, issueNonce } from "../auth/nonce.ts";
-import { currentUserId, endAllSessions, endSession, startSession } from "../auth/session.ts";
+import { markBrowser, unmarkBrowser } from "../auth/mark.ts";
+import {
+  currentSession,
+  currentUserId,
+  endAllSessions,
+  endSession,
+  type Session,
+  startSession,
+} from "../auth/session.ts";
 import { type Purpose, STATEMENTS, verifySignedMessage } from "../auth/signed-message.ts";
 import type { ChainReader } from "../chain.ts";
 import type { Env } from "../env.ts";
@@ -12,8 +20,9 @@ import { myGods, refreshOpenSea, saveLook } from "../gods/looks.ts";
 import { godRecord } from "../gods/routes.ts";
 import { type AppContext, appOrigins, db, forOurApps, isRecord, signInFirst } from "../http.ts";
 import { myNameRoutes } from "../names/routes.ts";
-import { leaveValhalla } from "../valhalla/door.ts";
-import { coverOperators } from "../valhalla/operators.ts";
+import { walletsOf } from "../names/store.ts";
+import { coverInValhalla, leaveValhalla } from "../valhalla/door.ts";
+import { coverOperators, isCoveredBrowser, isOperator } from "../valhalla/operators.ts";
 import { addWallet, chooseFace, findOrCreateUser, getAccount, removeWallet } from "./accounts.ts";
 
 const limitAttempts = createMiddleware<{ Bindings: Env }>(async (c, next) => {
@@ -67,10 +76,18 @@ export function accountRoutes(chain: ChainReader, imagesFor: (env: Env) => Image
       401,
     );
 
-  const answerAccount = async (c: AppContext, userId: string) => {
-    const account = await getAccount(db(c), chain, userId);
+  const answerAccount = async (c: AppContext, session: Session) => {
+    const account = await getAccount(db(c), chain, session.userId);
     coverOperators(c, account.wallets);
+    markBrowser(c, session, isCoveredBrowser(c) || isOperator(c.env, account.wallets));
     return c.json(account);
+  };
+
+  /** What goes with the end of a sign-in. */
+  const letGo = async (c: AppContext, { userId, name }: { userId: string; name?: string }) => {
+    // They may have signed in before this browser got its mark, or before they ran Gaia.
+    coverOperators(c, await walletsOf(db(c), userId));
+    await later(c, leaveValhalla(c.env, userId, name));
   };
 
   return new Hono<{ Bindings: Env }>()
@@ -94,26 +111,28 @@ export function accountRoutes(chain: ChainReader, imagesFor: (env: Env) => Image
       if (!address) return rejected(c);
       const userId = await findOrCreateUser(db(c), address);
       const before = await endSession(c, db(c));
-      await startSession(c, db(c), userId);
-      if (before) await later(c, leaveValhalla(c.env, before.userId, before.name));
-      return answerAccount(c, userId);
+      const session = await startSession(c, db(c), userId);
+      if (before) await letGo(c, before);
+      return answerAccount(c, session);
     })
     .post("/auth/sign-out", async (c) => {
       const ended = await endSession(c, db(c));
-      if (ended) await later(c, leaveValhalla(c.env, ended.userId, ended.name));
+      unmarkBrowser(c);
+      if (ended) await letGo(c, ended);
       return c.body(null, 204);
     })
     .post("/auth/sign-out-everywhere", async (c) => {
       const userId = await currentUserId(c, db(c));
       if (!userId) return signInFirst(c);
       await endAllSessions(c, db(c), userId);
-      await later(c, leaveValhalla(c.env, userId));
+      unmarkBrowser(c);
+      await letGo(c, { userId });
       return c.body(null, 204);
     })
     .get("/me", async (c) => {
-      const userId = await currentUserId(c, db(c));
-      if (!userId) return signInFirst(c);
-      return answerAccount(c, userId);
+      const session = await currentSession(c, db(c));
+      if (!session) return signInFirst(c);
+      return answerAccount(c, session);
     })
     .put("/me/face", async (c) => {
       const userId = await currentUserId(c, db(c));
@@ -126,8 +145,9 @@ export function accountRoutes(chain: ChainReader, imagesFor: (env: Env) => Image
       return c.json({ god });
     })
     .post("/me/wallets", limitAttempts, async (c) => {
-      const userId = await currentUserId(c, db(c));
-      if (!userId) return signInFirst(c);
+      const session = await currentSession(c, db(c));
+      if (!session) return signInFirst(c);
+      const { userId } = session;
       const address = await signer(c, "link-wallet", userId);
       if (!address) return rejected(c);
       const result = await addWallet(db(c), userId, address);
@@ -135,20 +155,21 @@ export function accountRoutes(chain: ChainReader, imagesFor: (env: Env) => Image
         return c.json({ error: "This wallet already belongs to another account" }, 409);
       if (result === "too-many")
         return c.json({ error: "Your account has as many wallets as it can have" }, 409);
-      return answerAccount(c, userId);
+      if (isOperator(c.env, [address])) await coverInValhalla(c.env, userId);
+      return answerAccount(c, session);
     })
     .delete("/me/wallets/:address", async (c) => {
-      const userId = await currentUserId(c, db(c));
-      if (!userId) return signInFirst(c);
+      const session = await currentSession(c, db(c));
+      if (!session) return signInFirst(c);
       const address = c.req.param("address");
       const result = isAddress(address, { strict: false })
-        ? await removeWallet(db(c), userId, address)
+        ? await removeWallet(db(c), session.userId, address)
         : "not-found";
       if (result === "not-found")
         return c.json({ error: "This wallet is not on your account" }, 404);
       if (result === "last-wallet")
         return c.json({ error: "Add another wallet before removing this one" }, 409);
-      return answerAccount(c, userId);
+      return answerAccount(c, session);
     })
     .route("/me/names", myNameRoutes(chain))
     .get("/me/gods", async (c) => {

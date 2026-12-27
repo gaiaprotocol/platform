@@ -1,4 +1,4 @@
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq, gt, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -6,7 +6,7 @@ import { sessions } from "../db/schema.ts";
 
 const COOKIE = "gaia_session";
 const DAY_MS = 24 * 60 * 60 * 1000;
-const LIFETIME_MS = 30 * DAY_MS;
+export const SESSION_LIFETIME_MS = 30 * DAY_MS;
 
 /*
  * The cookie belongs to the API host alone (the __Host- prefix). Every app under
@@ -32,45 +32,78 @@ export interface Session {
   name: string;
 }
 
-const nameOf = (tokenHash: string) => tokenHash.slice(0, 16);
+const NAME_LENGTH = 16;
+const nameOf = (tokenHash: string) => tokenHash.slice(0, NAME_LENGTH);
 
-const hash = async (token: string) => {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+export const hash = async (words: string) => {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(words));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
 const writeCookie = (c: Context, token: string) =>
-  setCookie(c, COOKIE, token, { ...cookieOptions, maxAge: LIFETIME_MS / 1000 });
+  setCookie(c, COOKIE, token, { ...cookieOptions, maxAge: SESSION_LIFETIME_MS / 1000 });
 
-export async function startSession(c: Context, db: DrizzleD1Database, userId: string) {
+export async function startSession(
+  c: Context,
+  db: DrizzleD1Database,
+  userId: string,
+): Promise<Session> {
   const token = randomToken();
-  const expiresAt = new Date(Date.now() + LIFETIME_MS);
-  await db.insert(sessions).values({ tokenHash: await hash(token), userId, expiresAt });
+  const tokenHash = await hash(token);
+  const expiresAt = new Date(Date.now() + SESSION_LIFETIME_MS);
+  await db.insert(sessions).values({ tokenHash, userId, expiresAt });
   writeCookie(c, token);
+  return { userId, name: nameOf(tokenHash) };
 }
 
-/** The sign-in of this browser. Sessions in use keep renewing themselves. */
+async function findSession(c: Context, db: DrizzleD1Database) {
+  const token = getCookie(c, COOKIE, "host");
+  if (!token) return;
+  const tokenHash = await hash(token);
+  const found = await db
+    .select()
+    .from(sessions)
+    .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, new Date())))
+    .get();
+  return found && { ...found, token };
+}
+
+/**
+ * The sign-in of this browser, for answers that cannot carry a cookie, such as those of a
+ * WebSocket. Renewing it there would leave the browser with a cookie that ends before it does.
+ */
+export async function sessionOf(c: Context, db: DrizzleD1Database): Promise<Session | undefined> {
+  const found = await findSession(c, db);
+  return found && { userId: found.userId, name: nameOf(found.tokenHash) };
+}
+
+/**
+ * The sign-in of this browser. Sessions in use renew themselves once a day. That is more often
+ * than they need, because some browsers keep a cookie for a week at most, and because an answer
+ * with a new one can get lost.
+ */
 export async function currentSession(
   c: Context,
   db: DrizzleD1Database,
 ): Promise<Session | undefined> {
-  const token = getCookie(c, COOKIE, "host");
-  if (!token) return;
-  const tokenHash = await hash(token);
-  const now = new Date();
-  const session = await db
-    .select()
-    .from(sessions)
-    .where(and(eq(sessions.tokenHash, tokenHash), gt(sessions.expiresAt, now)))
-    .get();
-  if (!session) return;
-  if (session.expiresAt.getTime() - now.getTime() < LIFETIME_MS / 2) {
-    const expiresAt = new Date(now.getTime() + LIFETIME_MS);
+  const found = await findSession(c, db);
+  if (!found) return;
+  const { userId, token, tokenHash } = found;
+  const now = Date.now();
+  if (found.expiresAt.getTime() - now < SESSION_LIFETIME_MS - DAY_MS) {
+    const expiresAt = new Date(now + SESSION_LIFETIME_MS);
     await db.update(sessions).set({ expiresAt }).where(eq(sessions.tokenHash, tokenHash));
     writeCookie(c, token);
   }
-  return { userId: session.userId, name: nameOf(tokenHash) };
+  return { userId, name: nameOf(tokenHash) };
 }
+
+/** The names of all sign-ins that have not ended. */
+export const liveSessions = (db: DrizzleD1Database) =>
+  db
+    .select({ name: sql<string>`substr(${sessions.tokenHash}, 1, ${NAME_LENGTH})` })
+    .from(sessions)
+    .where(gt(sessions.expiresAt, new Date()));
 
 /** The signed-in person's id. */
 export const currentUserId = async (c: Context, db: DrizzleD1Database) =>

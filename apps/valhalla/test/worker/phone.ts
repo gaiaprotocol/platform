@@ -1,7 +1,7 @@
-import { env } from "cloudflare:workers";
-import { runInDurableObject } from "cloudflare:test";
+import { env, exports } from "cloudflare:workers";
+import { evictDurableObject, runInDurableObject } from "cloudflare:test";
 import type { Answer, Answers, Asks, Command, News, Welcome } from "@gaiaprotocol/valhalla";
-import { type Visitor, withCaller } from "@gaiaprotocol/valhalla/visitor";
+import { type Roster, type Visitor, withCaller } from "@gaiaprotocol/valhalla/visitor";
 import type { Env as WorkerEnv } from "../../worker/env.ts";
 import type { Hall } from "../../worker/hall.ts";
 import type { Judge } from "../../worker/judge.ts";
@@ -9,6 +9,10 @@ import type { Judge } from "../../worker/judge.ts";
 declare global {
   namespace Cloudflare {
     interface Env extends WorkerEnv {}
+    interface GlobalProps {
+      mainModule: typeof import("../../worker/index.ts");
+      durableNamespaces: "Hall";
+    }
   }
 }
 
@@ -18,6 +22,51 @@ export const hall = () => env.HALL.getByName("hall");
 export const setJudge = (judge: Partial<Judge> = {}) =>
   runInDurableObject(hall(), (it: Hall) => {
     it.judge = { text: async () => "ok", photo: async () => "ok", ...judge };
+  });
+
+/** The phones of so many people. */
+export const phones = (count: number) =>
+  Promise.all(Array.from({ length: count }, () => Phone.open()));
+
+/**
+ * What gaia-api tells the hall every ten minutes. Everyone here comes with the sign-in "first", so
+ * that one has not ended.
+ */
+export const compare = (roster: Partial<Roster>) =>
+  hall().compare({
+    madeAt: Date.now(),
+    holders: [],
+    sessions: ["first"],
+    operators: [],
+    ...roster,
+  });
+
+/** The hall sleeps once no timer is left, and then it remembers only what is written down. */
+export async function fallAsleep() {
+  await runInDurableObject(hall(), (it: Hall) => {
+    it["writeDown"]();
+    clearTimeout(it["ringing"]);
+  });
+  await evictDurableObject(hall());
+}
+
+/** Someone uses up what one person has for a day, or so many times as much. */
+export const useUp = (phone: Phone, times = 1) =>
+  runInDurableObject(hall(), (it: Hall) => {
+    it["charge"](phone.id, it["store"].used - 250_000 * times);
+  });
+
+/** The day's rows are used up: Cloudflare still reads, but refuses to write. */
+export const refuseToWrite = () =>
+  runInDurableObject(hall(), (it: Hall) => {
+    const store = it["store"] as unknown as { sql: Pick<SqlStorage, "exec"> };
+    const { sql } = store;
+    store.sql = {
+      exec: ((query: string, ...values: unknown[]) => {
+        if (/^\s*(INSERT|UPDATE|DELETE)/.test(query)) throw new Error("Exceeded the limit");
+        return sql.exec(query, ...values);
+      }) as SqlStorage["exec"],
+    };
   });
 
 let nextGod = 0;
@@ -36,12 +85,14 @@ export const visitor = (about: Partial<Visitor> = {}): Visitor => {
     held: 1,
     official: false,
     covered: false,
+    wallets: [crypto.randomUUID()],
     ...about,
   };
 };
 
+/** A request that gaia-api passes on. */
 export const request = (path: string, who: Visitor, init: RequestInit = {}) =>
-  hall().fetch(`https://api.gaia.cc/valhalla/${path}`, {
+  exports.Messenger.fetch(`https://api.gaia.cc/valhalla/${path}`, {
     ...init,
     headers: withCaller(new Headers(init.headers), who),
   });
@@ -103,7 +154,7 @@ export class Phone {
     const n = ++this.n;
     this.socket.send(JSON.stringify({ t, n, ...fields }));
     const answer = await this.hear("answer", (one) => one.n === n);
-    if (!answer.ok) throw new Error(answer.error);
+    if (!answer.ok) throw Object.assign(new Error(answer.error), { wait: answer.wait });
     return answer.value as Answers[T];
   }
 

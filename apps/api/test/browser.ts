@@ -1,5 +1,5 @@
 import { env } from "cloudflare:test";
-import { type Caller, callerOf, type Visitor } from "@gaiaprotocol/valhalla/visitor";
+import { type Caller, callerOf, type Roster, type Visitor } from "@gaiaprotocol/valhalla/visitor";
 import { type Address, type LocalAccount } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { createSiweMessage } from "viem/siwe";
@@ -64,9 +64,10 @@ export const fakeHall = () => {
         requests.push(request);
         return new Response("from the hall");
       }),
-      signOut: vi.fn(async () => {}),
-      keepOnly: vi.fn(async () => {}),
-      erase: vi.fn(async () => {}),
+      signOut: vi.fn(async (_account: string, _session?: string) => {}),
+      cover: vi.fn(async (_account: string) => {}),
+      compare: vi.fn(async (_roster: Roster) => {}),
+      erase: vi.fn(async (_account: string) => {}),
     },
   };
 };

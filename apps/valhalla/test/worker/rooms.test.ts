@@ -1,7 +1,7 @@
 import { reset } from "cloudflare:test";
 import { HALL, LIMITS } from "@gaiaprotocol/valhalla";
 import { afterEach, describe, expect, it } from "vitest";
-import { hall, Phone } from "./phone.ts";
+import { compare, hall, Phone, phones } from "./phone.ts";
 
 afterEach(reset);
 
@@ -85,19 +85,20 @@ describe("a conversation", () => {
     const kept = (await roomsOf(ana)).find(({ id }) => id === room);
     expect(kept?.people.toSorted()).toEqual([ana.id, ben.id].toSorted());
 
-    await ana.say(room, "Are you there?");
-    // They said yes before, by writing or not, but this one never wrote: so it asks again.
-    expect((await ben.hear("room")).room).toMatchObject({ id: room, invited: true, first: 1 });
-    expect(await textsIn(ben, room)).toEqual(["Are you there?"]);
-    expect(await textsIn(ana, room)).toEqual(["Hi", "Are you there?"]);
+    // They said yes once, so it does not ask again, however much there was before.
+    for (const text of ["Are you there?", "Hello?", "Hm", "Well"]) await ana.say(room, text);
+    expect((await ben.hear("room")).room).toMatchObject({ id: room, invited: false, first: 1 });
+    expect(await textsIn(ben, room)).toEqual(["Are you there?", "Hello?", "Hm", "Well"]);
+    expect(await textsIn(ana, room)).toEqual(["Hi", "Are you there?", "Hello?", "Hm", "Well"]);
   });
 
-  it("needs no second yes from someone who wrote in it", async () => {
-    const { ana, ben, room } = await friends();
-    await ben.say(room, "Hey");
+  it("asks again when it was closed without a yes", async () => {
+    const [ana, ben] = [await Phone.open(), await Phone.open()];
+    const { room } = (await ana.write(ben.id, "Hi")).message;
     await ben.ask("leave", { room });
-    await ana.say(room, "One more thing");
-    expect((await ben.hear("room")).room).toMatchObject({ invited: false });
+    await ben.hear("left-room");
+    await ana.say(room, "Hello?");
+    expect((await ben.hear("room", (news) => news.room.first === 1)).room.invited).toBe(true);
   });
 
   it("is deleted when both closed it", async () => {
@@ -107,6 +108,8 @@ describe("a conversation", () => {
     const again = await ana.write(ben.id, "A new start");
     expect(again.message).toMatchObject({ seq: 1 });
     expect(again.room).toMatchObject({ waiting: true });
+    // A phone that was away still knows the old one, and must not take this one for it.
+    expect(again.message.room).not.toBe(room);
   });
 
   it("is out of reach for others", async () => {
@@ -154,7 +157,7 @@ describe("a conversation", () => {
 
   it("stops when the other one has no god any more", async () => {
     const { ana, ben, room } = await friends();
-    await hall().keepOnly([ana.who.account], Date.now() + 60 * 60_000);
+    await compare({ holders: [ana.who.account], madeAt: Date.now() + 60 * 60_000 });
     expect(await ben.closing()).toBe(4403);
     expect((await ana.hear("person")).person).toMatchObject({ id: ben.id, inside: false });
     await expect(ana.say(room, "Hello?")).rejects.toThrow("not in Valhalla any more");
@@ -230,9 +233,31 @@ describe("a group", () => {
     expect((await cat.ask("history", { room })).messages.at(-1)?.event).toEqual({ kind: "left" });
   });
 
+  it("is not shown to someone who was removed, whatever their app sends again", async () => {
+    const { ana, ben } = await friends();
+    const { id: room } = await ana.ask("group", { title: "One", people: [ben.id] });
+    const draft = { id: crypto.randomUUID(), text: "Mine" };
+    expect((await ben.ask("send", { room, draft })).message.text).toBe("Mine");
+    await ana.ask("remove", { room, who: ben.id });
+    await ana.ask("rename", { room, title: "Without Ben" });
+    const answer = await ben.ask("send", { room, draft });
+    expect(answer).toEqual({ message: expect.objectContaining({ text: "Mine" }) });
+    expect(ben.raw.join()).not.toContain("Without Ben");
+  });
+
+  it("says yes once, for everyone to hear", async () => {
+    const [ana, ben] = [await Phone.open(), await Phone.open()];
+    const { id: room } = await ana.ask("group", { title: "One", people: [ben.id] });
+    await ben.ask("accept", { room });
+    await ana.hear("room", (news) => news.room.id === room);
+    await ben.ask("accept", { room });
+    await ben.ask("accept", { room: HALL });
+    expect(await ana.rest("room")).toEqual([]);
+  });
+
   it("has a largest size", async () => {
     const ana = await Phone.open();
-    const others = await Promise.all(Array.from({ length: LIMITS.group }, () => Phone.open()));
+    const others = await phones(LIMITS.group);
     const people = others.map(({ id }) => id);
     await expect(ana.ask("group", { title: "All", people })).rejects.toThrow("at most 100");
     const { id: room } = await ana.ask("group", { title: "All", people: people.slice(1) });
@@ -266,15 +291,12 @@ describe("someone who erases themselves", () => {
       expect(back.raw.join()).not.toContain(words);
     expect(back.raw.join()).toContain("Mine stay");
     expect(back.welcome.rooms.find(({ id }) => id === group)?.owner).toBe(ben.id);
-
-    // Whoever comes back is someone new.
-    expect((await Phone.open(ana.who)).id).not.toBe(ana.id);
   });
 
   it("can still do it after selling their god", async () => {
     const { ana, ben, room } = await friends();
     await ana.say(room, "Words for Ben");
-    await hall().keepOnly([ben.who.account], Date.now() + 60 * 60 * 1_000);
+    await compare({ holders: [ben.who.account], madeAt: Date.now() + 60 * 60 * 1_000 });
     expect(await ana.closing()).toBe(4403);
     await hall().erase(ana.who.account);
     const { person } = await ben.hear("person", (news) => Boolean(news.person.erased));

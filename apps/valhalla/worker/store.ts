@@ -9,7 +9,7 @@ const STEPS = [
   `
 CREATE TABLE people (
   id INTEGER PRIMARY KEY,
-  account TEXT UNIQUE,                 -- the account in gaia-api; null once they erased themselves
+  account TEXT UNIQUE,                 -- the account in gaia-api; null once nothing leads back to them
   god INTEGER NOT NULL,
   element TEXT NOT NULL,
   image TEXT NOT NULL,
@@ -19,14 +19,25 @@ CREATE TABLE people (
   official INTEGER NOT NULL,
   covered INTEGER NOT NULL,            -- never gets what others write, on any device
   inside INTEGER NOT NULL,             -- whether they have a seat
-  checked_at INTEGER NOT NULL,         -- when gaia-api last let them in
+  checked_at INTEGER NOT NULL,         -- when gaia-api let them in, or when they lost their seat
   muted_until INTEGER NOT NULL DEFAULT 0,
+  erased INTEGER NOT NULL DEFAULT 0,   -- nothing is left of them but this row
+  erased_at INTEGER NOT NULL DEFAULT 0, -- when they last took back everything they had written
   rev INTEGER NOT NULL
 );
 CREATE INDEX people_rev ON people (rev);
 
+-- The wallets that people came in with, under the names gaia-api has for them, and who was the
+-- last to have each.
+CREATE TABLE wallets (
+  wallet TEXT PRIMARY KEY,
+  person INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX wallets_person ON wallets (person);
+
+-- Numbers are never used again, or a phone could take a new room for one that is gone.
 CREATE TABLE rooms (
-  id INTEGER PRIMARY KEY,
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
   kind TEXT NOT NULL,
   pair TEXT UNIQUE,                    -- the two people of a conversation, lower id first
   title BLOB,                          -- sealed
@@ -36,6 +47,7 @@ CREATE TABLE rooms (
   last INTEGER NOT NULL DEFAULT 0,     -- the newest message
   purged INTEGER NOT NULL DEFAULT 0,   -- messages up to here were deleted for their age
   dawn INTEGER NOT NULL DEFAULT 0,     -- the newest message when the day began
+  agreed INTEGER NOT NULL DEFAULT 0,   -- who said yes to the other: 1 the first of the pair, 2 the second
   rev INTEGER NOT NULL                 -- of its newest change
 );
 
@@ -50,7 +62,7 @@ CREATE TABLE members (
   PRIMARY KEY (room, person)
 ) WITHOUT ROWID;
 CREATE INDEX members_person ON members (person);
-CREATE INDEX members_loud ON members (room) WHERE notify = 'all';
+CREATE INDEX members_loud ON members (person) WHERE room = 1 AND notify = 'all';
 
 CREATE TABLE messages (
   room INTEGER NOT NULL,
@@ -109,14 +121,23 @@ CREATE TABLE blocks (
   blocked INTEGER NOT NULL,
   PRIMARY KEY (person, blocked)
 ) WITHOUT ROWID;
+CREATE INDEX blocks_blocked ON blocks (blocked);
 
--- Accounts that Gaia shut out. They stay on this list when nothing else is left of them.
+-- Those whom Gaia shut out, and the god that was their face.
 CREATE TABLE shut_out (
-  account TEXT PRIMARY KEY,
-  person INTEGER NOT NULL,
+  person INTEGER PRIMARY KEY,
   god INTEGER NOT NULL,
   at INTEGER NOT NULL
-) WITHOUT ROWID;
+);
+
+-- What someone used up on their last day here, and how many photos and rooms they made on it.
+CREATE TABLE spending (
+  person INTEGER PRIMARY KEY,
+  day TEXT NOT NULL,
+  used INTEGER NOT NULL,
+  photos INTEGER NOT NULL,
+  rooms INTEGER NOT NULL
+);
 
 CREATE TABLE devices (
   endpoint TEXT PRIMARY KEY,
@@ -139,7 +160,7 @@ CREATE TABLE photos (
   seq INTEGER
 ) WITHOUT ROWID;
 CREATE INDEX photos_message ON photos (room, seq);
-CREATE INDEX photos_person ON photos (person);
+CREATE INDEX photos_person ON photos (person, bytes);
 
 CREATE TABLE kept (key TEXT PRIMARY KEY, value) WITHOUT ROWID;
 `,
@@ -159,6 +180,8 @@ export interface PersonRow {
   inside: number;
   checked_at: number;
   muted_until: number;
+  erased: number;
+  erased_at: number;
   rev: number;
 }
 
@@ -173,6 +196,7 @@ export interface RoomRow {
   last: number;
   purged: number;
   dawn: number;
+  agreed: number;
   rev: number;
 }
 
@@ -203,6 +227,12 @@ export interface MessageRow {
   state: "" | "unsent" | "hidden";
 }
 
+export interface CaseRow {
+  room: number;
+  seq: number;
+  tries: number;
+}
+
 export interface DeviceRow {
   endpoint: string;
   person: number;
@@ -210,6 +240,13 @@ export interface DeviceRow {
   p256dh: string;
   auth: string;
   at: number;
+}
+
+export interface SpendingRow {
+  day: string;
+  used: number;
+  photos: number;
+  rooms: number;
 }
 
 export interface PhotoRow {
@@ -227,11 +264,34 @@ type Value = string | number | null | ArrayBuffer | Uint8Array;
 export const pairOf = (a: number, b: number) => (a < b ? `${a}:${b}` : `${b}:${a}`);
 export const bothIn = (pair: string) => pair.split(":").map(Number);
 
+/** The place of someone in `agreed`. */
+const sideOf = (pair: string, person: number) => (bothIn(pair)[0] === person ? 1 : 2);
+/** Whether someone said yes to the other one in a conversation, be it that they closed it since. */
+export const hasAgreed = ({ pair, agreed }: RoomRow, person: number) =>
+  pair !== null && Boolean(agreed & sideOf(pair, person));
+
+const SECOND = 1_000;
+const HOUR = 60 * 60 * SECOND;
+
+/** The plan has fifty times fewer rows to write than to read. */
+const WRITTEN = 50;
+
 /** Everything Valhalla keeps, in the SQLite database of the hall. */
 export class Store {
   private readonly sql: SqlStorage;
   /** The number of the newest change. Apps that come back ask for what came after the last one they saw. */
   private rev = 0;
+  /** What was read and written since the hall woke up, in rows read. */
+  used = 0;
+  /*
+   * Who is in each room but the hall, and who wants to hear of every message in the hall.
+   * Everything that happens in a room needs it, and reading it from the tables each time would use
+   * up what the plan has for a day.
+   */
+  private readonly listeners = new Map<number, Listener[]>();
+  private loud: number[] | undefined;
+  /** How much room the photos of someone take. */
+  private readonly bytesOf = new Map<number, number>();
   /** A name for this database, so that apps notice when they talk to another one. */
   readonly hall: string;
 
@@ -244,8 +304,15 @@ export class Store {
         this.sql.exec(step);
         this.run("INSERT INTO steps VALUES (?)", Date.now());
       });
-    this.rev = this.count(
-      "SELECT max(rev) AS n FROM (SELECT max(rev) AS rev FROM rooms UNION ALL SELECT max(rev) FROM people)",
+    /*
+     * Revs follow the clock, so nothing has to be written to remember the last one, and not every
+     * room has to be read to find it: a second is more than clocks differ, and more changes than
+     * there are in a moment.
+     */
+    this.rev = Math.max(
+      Date.now() + SECOND,
+      this.room(HALL)?.rev ?? 0,
+      this.count("SELECT max(rev) AS n FROM people"),
     );
     if (!this.room(HALL))
       this.together(() => {
@@ -261,7 +328,10 @@ export class Store {
   }
 
   private all<Row>(query: string, ...values: Value[]): Row[] {
-    return this.sql.exec(query, ...(values as SqlStorageValue[])).toArray() as Row[];
+    const cursor = this.sql.exec(query, ...(values as SqlStorageValue[]));
+    const rows = cursor.toArray() as Row[];
+    this.used += cursor.rowsRead + WRITTEN * cursor.rowsWritten;
+    return rows;
   }
 
   private one = <Row>(query: string, ...values: Value[]): Row | undefined =>
@@ -271,19 +341,32 @@ export class Store {
   private count = (query: string, ...values: Value[]) =>
     this.one<{ n: number | null }>(query, ...values)?.n ?? 0;
 
-  private run(query: string, ...values: Value[]) {
-    this.sql.exec(query, ...(values as SqlStorageValue[]));
-  }
+  private run = (query: string, ...values: Value[]) => void this.all(query, ...values);
 
   /** Does all of it or, when something throws, nothing. */
-  together = <T>(work: () => T): T => this.storage.transactionSync(work);
+  together<T>(work: () => T): T {
+    try {
+      return this.storage.transactionSync(work);
+    } catch (error) {
+      this.forgetListeners();
+      throw error;
+    }
+  }
+
+  private forgetListeners() {
+    this.listeners.clear();
+    this.loud = undefined;
+  }
+  private forgetListenersIn(room: number) {
+    if (room === HALL) this.loud = undefined;
+    else this.listeners.delete(room);
+  }
 
   recall = (key: string) =>
     this.one<{ value: string | number }>("SELECT value FROM kept WHERE key = ?", key)?.value;
   keep = (key: string, value: string | number) =>
     this.run("INSERT OR REPLACE INTO kept (key, value) VALUES (?, ?)", key, value);
 
-  /** Revs only grow. They follow the clock, so nothing has to be written to remember them. */
   private nextRev(): number {
     this.rev = Math.max(this.rev + 1, Date.now());
     return this.rev;
@@ -302,8 +385,14 @@ export class Store {
     this.all<PersonRow>("SELECT * FROM people WHERE rev > ? ORDER BY id", rev);
   countPeople = () => this.count("SELECT count(*) AS n FROM people WHERE inside");
 
-  /** Gives a visitor their seat. Says whether others see them differently than before. */
-  arrive(visitor: Visitor, now: number): { person: PersonRow; changed: boolean } {
+  /**
+   * Gives a visitor their seat. Says whether others see them differently than before, and who
+   * they were earlier, if they had another account with one of their wallets.
+   */
+  arrive(
+    visitor: Visitor,
+    now: number,
+  ): { person: PersonRow; changed: boolean; earlier: number[] } {
     const known = this.personWith(visitor.account);
     const looks = {
       god: visitor.god,
@@ -317,7 +406,14 @@ export class Store {
     const changed =
       !known?.inside ||
       Object.entries(looks).some(([look, value]) => known[look as keyof typeof looks] !== value);
-    const [person] = this.all<PersonRow>(
+    const wallets = visitor.wallets.map((wallet) => ({ wallet, before: this.lastWith(wallet) }));
+    const fresh = wallets.filter(({ before }) => before === undefined || before !== known?.id);
+    // Phones connect all the time. That is nothing new, and only now and then worth a row.
+    const isNews = changed || fresh.length > 0 || known.covered < Number(visitor.covered);
+    if (known && !isNews && now - known.checked_at < HOUR)
+      return { person: known, changed, earlier: [] };
+
+    const [arrived] = this.all<PersonRow>(
       `INSERT INTO people
          (account, god, element, image, name, gods, held, official, covered, inside, checked_at, rev)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?)
@@ -325,7 +421,7 @@ export class Store {
          god = excluded.god, element = excluded.element, image = excluded.image,
          name = excluded.name, gods = excluded.gods, held = excluded.held,
          official = excluded.official, covered = max(covered, excluded.covered),
-         inside = 1, checked_at = excluded.checked_at, rev = excluded.rev
+         inside = 1, erased = 0, checked_at = excluded.checked_at, rev = excluded.rev
        RETURNING *`,
       visitor.account,
       ...Object.values(looks),
@@ -333,45 +429,90 @@ export class Store {
       now,
       changed ? this.nextRev() : known.rev,
     );
-    if (!person) throw new Error("A person was not kept");
-    if (!known) {
-      this.addMember({
-        room: HALL,
-        person: person.id,
-        invited: false,
-        first: 0,
-        notify: "replies",
-      });
-      this.setRead(HALL, person.id, this.room(HALL)?.last ?? 0);
+    if (!arrived) throw new Error("A person was not kept");
+    const { id } = arrived;
+    if (!known || known.erased) {
+      const read = this.room(HALL)?.last ?? 0;
+      this.addMember({ room: HALL, person: id, invited: false, first: 0, read, notify: "replies" });
     }
-    return { person, changed };
+    for (const { wallet } of fresh)
+      this.run("INSERT OR REPLACE INTO wallets (wallet, person) VALUES (?, ?)", wallet, id);
+    const earlier = [...new Set(fresh.flatMap(({ before }) => before ?? []))];
+    for (const one of earlier) this.takeAfter(id, one);
+    const person = (earlier.length ? this.person(id) : undefined) ?? arrived;
+    if (known && known.covered < person.covered) this.forgetListeners();
+    return { person, changed, earlier };
   }
 
-  /** Takes the seats of those who are not on the list and came in before the time given. */
-  keepOnly = (accounts: string[], before: number) =>
+  /** Who came in last with a wallet. */
+  private lastWith = (wallet: string) =>
+    this.one<{ person: number }>("SELECT person FROM wallets WHERE wallet = ?", wallet)?.person;
+
+  /**
+   * The same human with another account. What was decided about them holds all the same, or a new
+   * account would be the way around it.
+   */
+  private takeAfter(person: number, earlier: number) {
+    this.run(
+      `INSERT OR IGNORE INTO blocks (person, blocked)
+       SELECT person, ? FROM blocks WHERE blocked = ? AND person <> ?`,
+      person,
+      earlier,
+      person,
+    );
+    this.run(
+      `UPDATE people SET covered = max(people.covered, was.covered),
+         muted_until = max(people.muted_until, was.muted_until)
+       FROM people AS was WHERE was.id = ? AND people.id = ?`,
+      earlier,
+      person,
+    );
+    this.run("UPDATE strikes SET person = ? WHERE person = ?", person, earlier);
+  }
+
+  /** From now on they get nothing that others write. */
+  cover(person: number) {
+    this.run("UPDATE people SET covered = 1 WHERE id = ?", person);
+    this.forgetListeners();
+  }
+
+  /**
+   * Takes the seats of those who are not on the list of accounts, unless they are among the people
+   * given or came in after the moment given.
+   */
+  keepOnly = (accounts: string[], people: number[], before: number) =>
     this.all<PersonRow>(
-      `UPDATE people SET inside = 0, rev = ?
+      `UPDATE people SET inside = 0, checked_at = ?, rev = ?
        WHERE inside AND checked_at < ? AND account NOT IN (SELECT value FROM json_each(?))
+         AND id NOT IN (SELECT value FROM json_each(?))
        RETURNING *`,
+      Date.now(),
       this.nextRev(),
       before,
       JSON.stringify(accounts),
+      JSON.stringify(people),
     );
 
   /** People who lost their seat so long ago that nothing they wrote is left. */
   longGone = (before: number, count: number) =>
     this.all<{ id: number }>(
-      `SELECT id FROM people WHERE NOT inside AND account IS NOT NULL AND checked_at < ? LIMIT ?`,
+      "SELECT id FROM people WHERE NOT inside AND NOT erased AND checked_at < ? LIMIT ?",
       before,
       count,
     ).map(({ id }) => id);
 
-  isShutOut = (account: string) =>
-    this.count("SELECT count(*) AS n FROM shut_out WHERE account = ?", account) > 0;
-  shutOut = ({ account, id, god }: PersonRow) =>
-    this.run(
-      "INSERT OR IGNORE INTO shut_out (account, person, god, at) VALUES (?, ?, ?, ?)",
+  /** Whether Gaia shut them out, with this account or with another one that had a wallet of theirs. */
+  isShutOut = ({ account, wallets }: Pick<Visitor, "account" | "wallets">) =>
+    this.count(
+      `SELECT count(*) AS n FROM shut_out WHERE person IN (
+         SELECT id FROM people WHERE account = ?
+         UNION SELECT person FROM wallets WHERE wallet IN (SELECT value FROM json_each(?)))`,
       account,
+      JSON.stringify(wallets),
+    ) > 0;
+  shutOut = ({ id, god }: PersonRow) =>
+    this.run(
+      "INSERT OR IGNORE INTO shut_out (person, god, at) VALUES (?, ?, ?)",
       id,
       god,
       Date.now(),
@@ -383,31 +524,67 @@ export class Store {
   mute = (person: number, until: number) =>
     this.run("UPDATE people SET muted_until = ? WHERE id = ?", until, person);
 
+  spendingOf = (person: number) =>
+    this.one<SpendingRow>("SELECT day, used, photos, rooms FROM spending WHERE person = ?", person);
+  keepSpending = (person: number, { day, used, photos, rooms }: SpendingRow) =>
+    this.run(
+      "INSERT OR REPLACE INTO spending (person, day, used, photos, rooms) VALUES (?, ?, ?, ?, ?)",
+      person,
+      day,
+      used,
+      photos,
+      rooms,
+    );
+
   /**
-   * Forgets who someone was, and everything they wrote. Their row stays, so that the places of
-   * their messages still belong to somebody. They have to leave their rooms before.
+   * Forgets who someone was, and everything they wrote. They have to leave their rooms before.
+   * What stays is that they were here, so that the places of their messages still belong to
+   * somebody, and what was decided about them: otherwise leaving and coming back would undo it.
    */
   erase(person: number): { row: PersonRow | undefined; photos: string[] } {
     const photos = this.dropPhotos("person = ?", person);
     this.run(
       `UPDATE messages SET body = NULL, lines = 0, reply = NULL, state = 'unsent'
-       WHERE sender = ? AND event IS NULL`,
+       WHERE sender = ? AND event IS NULL AND state <> 'unsent'`,
       person,
     );
-    this.run("DELETE FROM reactions WHERE person = ?", person);
-    this.run("DELETE FROM reports WHERE person = ?", person);
-    this.run("DELETE FROM strikes WHERE person = ?", person);
-    this.run("DELETE FROM blocks WHERE person = ?", person);
-    this.run("DELETE FROM blocks WHERE blocked = ?", person);
-    this.run("DELETE FROM devices WHERE person = ?", person);
-    this.run("DELETE FROM members WHERE person = ?", person);
+    // Whoever they said yes to asks again, should they come back.
+    this.run(
+      "UPDATE rooms SET agreed = agreed & 2 WHERE pair GLOB ? AND agreed & 1",
+      `${person}:*`,
+    );
+    this.run(
+      "UPDATE rooms SET agreed = agreed & 1 WHERE pair GLOB ? AND agreed & 2",
+      `*:${person}`,
+    );
+    for (const table of ["reactions", "reports", "blocks", "devices", "members"])
+      this.run(`DELETE FROM ${table} WHERE person = ?`, person);
+    this.forgetListeners();
     const [row] = this.all<PersonRow>(
-      `UPDATE people SET account = NULL, god = 0, element = '', image = '', name = NULL, gods = '[]',
-         held = 0, official = 0, inside = 0, rev = ? WHERE id = ? RETURNING *`,
+      `UPDATE people SET erased = 1, erased_at = ?, god = 0, element = '', image = '', name = NULL,
+         gods = '[]', held = 0, official = 0, inside = 0, rev = ? WHERE id = ? RETURNING *`,
+      Date.now(),
       this.nextRev(),
       person,
     );
     return { row, photos };
+  }
+
+  /**
+   * Lets go of what leads back to those who left before a moment: their account and their wallets.
+   * Those about whom something was decided stay known, for as long as it holds.
+   */
+  loseTrack(before: number) {
+    const gone = this.all<{ id: number }>(
+      `UPDATE people SET account = NULL
+       WHERE erased AND erased_at < ? AND account IS NOT NULL AND NOT covered
+         AND id NOT IN (SELECT blocked FROM blocks) AND id NOT IN (SELECT person FROM shut_out)
+       RETURNING id`,
+      before,
+    );
+    for (const { id } of gone)
+      for (const table of ["wallets", "spending"])
+        this.run(`DELETE FROM ${table} WHERE person = ?`, id);
   }
 
   // Rooms
@@ -446,9 +623,10 @@ export class Store {
   /** Deletes a room with everything in it. Answers the ids of its photos. */
   dropRoom(room: number): string[] {
     const photos = this.dropPhotos("room = ?", room);
-    for (const table of ["messages", "reactions", "reports", "cases", "strikes", "members"])
+    for (const table of ["messages", "reactions", "reports", "cases", "members"])
       this.run(`DELETE FROM ${table} WHERE room = ?`, room);
     this.run("DELETE FROM rooms WHERE id = ?", room);
+    this.forgetListenersIn(room);
     return photos;
   }
 
@@ -456,27 +634,33 @@ export class Store {
 
   member = (room: number, person: number) =>
     this.one<MemberRow>("SELECT * FROM members WHERE room = ? AND person = ?", room, person);
-  /** Everyone in a room, oldest first. Not for the hall: it would read too much for every message. */
-  membersOf = (room: number) =>
-    this.all<Listener>(
-      `SELECT members.*, people.covered FROM members JOIN people ON people.id = members.person
-       WHERE room = ? ORDER BY joined_at, person`,
-      room,
-    );
-  /** Those who want to hear of every message. */
-  loudMembersOf = (room: number) =>
-    this.all<{ person: number }>(
-      "SELECT person FROM members WHERE room = ? AND notify = 'all'",
-      room,
-    ).map(({ person }) => person);
+  /** Everyone in a room, oldest first. Not for the hall, which has everyone in it. */
+  membersOf(room: number): readonly Listener[] {
+    let those = this.listeners.get(room);
+    if (!those) {
+      those = this.all<Listener>(
+        `SELECT members.*, people.covered FROM members JOIN people ON people.id = members.person
+         WHERE room = ? ORDER BY joined_at, person`,
+        room,
+      );
+      this.listeners.set(room, those);
+    }
+    return those;
+  }
+  /** Those in the hall who want to hear of every message there. */
+  loudInHall = (): readonly number[] =>
+    (this.loud ??= this.all<{ person: number }>(
+      "SELECT person FROM members WHERE room = 1 AND notify = 'all'",
+    ).map(({ person }) => person));
 
-  addMember = (member: {
+  addMember(member: {
     room: number;
     person: number;
     invited: boolean;
     first: number;
+    read?: number;
     notify?: Notify;
-  }) =>
+  }) {
     this.run(
       `INSERT INTO members (room, person, invited, first, read, notify, joined_at)
        VALUES (?, ?, ?, ?, ?, ?, ?)`,
@@ -484,15 +668,30 @@ export class Store {
       member.person,
       Number(member.invited),
       member.first,
-      member.first,
+      member.read ?? member.first,
       member.notify ?? "all",
       Date.now(),
     );
-  accept = (room: number, person: number) =>
-    this.run("UPDATE members SET invited = 0 WHERE room = ? AND person = ?", room, person);
-  removeMember = (room: number, person: number) =>
+    this.forgetListenersIn(member.room);
+  }
+  /** Someone says yes to a room. In a conversation that still holds after they closed it. */
+  accept(room: RoomRow, person: number) {
+    this.run(
+      "UPDATE members SET invited = 0 WHERE room = ? AND person = ? AND invited",
+      room.id,
+      person,
+    );
+    if (room.pair && !hasAgreed(room, person)) {
+      room.agreed |= sideOf(room.pair, person);
+      this.run("UPDATE rooms SET agreed = ? WHERE id = ?", room.agreed, room.id);
+    }
+    this.forgetListenersIn(room.id);
+  }
+  removeMember(room: number, person: number) {
     this.run("DELETE FROM members WHERE room = ? AND person = ?", room, person);
-  setRead = (room: number, person: number, seq: number) =>
+    this.forgetListenersIn(room);
+  }
+  setRead(room: number, person: number, seq: number) {
     this.run(
       "UPDATE members SET read = ? WHERE room = ? AND person = ? AND read < ?",
       seq,
@@ -500,8 +699,13 @@ export class Store {
       person,
       seq,
     );
-  setNotify = (room: number, person: number, notify: Notify) =>
+    const known = this.listeners.get(room)?.find((one) => one.person === person);
+    if (known) known.read = Math.max(known.read, seq);
+  }
+  setNotify(room: number, person: number, notify: Notify) {
     this.run("UPDATE members SET notify = ? WHERE room = ? AND person = ?", notify, room, person);
+    this.forgetListenersIn(room);
+  }
 
   /** Messages that wait for someone, in all rooms but those they muted. The app counts the same way. */
   unreadBy = (person: number) =>
@@ -605,7 +809,15 @@ export class Store {
 
   // Reactions
 
+  /** Answers the message when that changed anything. */
   react(room: number, seq: number, person: number, reaction: number | null) {
+    const before = this.one<{ reaction: number }>(
+      "SELECT reaction FROM reactions WHERE room = ? AND seq = ? AND person = ?",
+      room,
+      seq,
+      person,
+    );
+    if ((before?.reaction ?? null) === reaction) return;
     if (reaction === null)
       this.run(
         "DELETE FROM reactions WHERE room = ? AND seq = ? AND person = ?",
@@ -661,7 +873,7 @@ export class Store {
       seq,
     );
   casesDue = (now: number, count: number) =>
-    this.all<{ room: number; seq: number; tries: number }>(
+    this.all<CaseRow>(
       "SELECT room, seq, tries FROM cases WHERE due <= ? ORDER BY due LIMIT ?",
       now,
       count,
@@ -699,6 +911,10 @@ export class Store {
       person,
       blocked,
     );
+  blockersOf = (person: number) =>
+    this.all<{ person: number }>("SELECT person FROM blocks WHERE blocked = ?", person).map(
+      (block) => block.person,
+    );
   blockedBy = (person: number) =>
     this.all<{ blocked: number }>("SELECT blocked FROM blocks WHERE person = ?", person).map(
       ({ blocked }) => blocked,
@@ -727,6 +943,13 @@ export class Store {
     session === undefined
       ? this.run("DELETE FROM devices WHERE person = ?", person)
       : this.run("DELETE FROM devices WHERE person = ? AND session = ?", person, session);
+  /** Lets go of the devices of sign-ins that are not on the list, unless they came after the time given. */
+  keepDevicesOf = (sessions: string[], before: number) =>
+    this.run(
+      "DELETE FROM devices WHERE at < ? AND session NOT IN (SELECT value FROM json_each(?))",
+      before,
+      JSON.stringify(sessions),
+    );
 
   // Photos. Functions that take some away answer their ids, for the bucket to delete them too.
 
@@ -742,19 +965,27 @@ export class Store {
       photo.at,
     );
     this.keep(PHOTO_BYTES, this.photoBytes() + photo.bytes);
+    const known = this.bytesOf.get(photo.person);
+    if (known !== undefined) this.bytesOf.set(photo.person, known + photo.bytes);
   }
   putPhotoIn = (id: string, room: number, seq: number) =>
     this.run("UPDATE photos SET room = ?, seq = ? WHERE id = ?", room, seq, id);
-  photosBy = (person: number, since: number) =>
-    this.count("SELECT count(*) AS n FROM photos WHERE person = ? AND at > ?", person, since);
-  /** How much room all photos take. */
+  /** How much room all photos take, and those of one person. */
   photoBytes = () => Number(this.recall(PHOTO_BYTES) ?? 0);
+  photoBytesOf(person: number): number {
+    const known = this.bytesOf.get(person);
+    if (known !== undefined) return known;
+    const bytes = this.count("SELECT sum(bytes) AS n FROM photos WHERE person = ?", person);
+    this.bytesOf.set(person, bytes);
+    return bytes;
+  }
 
   private dropPhotos(which: string, ...values: Value[]): string[] {
     const photos = this.all<{ id: string; bytes: number }>(
       `DELETE FROM photos WHERE ${which} RETURNING id, bytes`,
       ...values,
     );
+    this.bytesOf.clear();
     if (photos.length)
       this.keep(
         PHOTO_BYTES,

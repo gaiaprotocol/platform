@@ -1,9 +1,11 @@
 import type { Visitor } from "@gaiaprotocol/valhalla/visitor";
-import { asc, eq, inArray, sql } from "drizzle-orm";
+import { asc, eq, inArray, type SQL } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
+import { hash, liveSessions } from "../auth/session.ts";
 import { gods, names, users, wallets } from "../db/schema.ts";
 import type { Env } from "../env.ts";
 import { thumbnailUrl } from "../gods/images.ts";
+import { operatorWallets } from "./operators.ts";
 
 /** How many of someone's gods others get to see. */
 const SHOWN = 12;
@@ -52,23 +54,50 @@ export async function faceOf(db: DrizzleD1Database, userId: string): Promise<Fac
   };
 }
 
-/** Closes Valhalla on one sign-in, or on all of the account. Signing out works without it too. */
-export async function leaveValhalla(env: Env, account: string, session?: string) {
+/** Nothing else has to wait or fail when Valhalla does not hear of it: `keepSeats` tells it again. */
+async function tellValhalla(what: string, work: Promise<void> | undefined) {
   try {
-    await env.VALHALLA?.signOut(account, session);
+    await work;
   } catch (error) {
-    console.error(`Leaving Valhalla: ${error instanceof Error ? error.name : "failed"}`);
+    console.error(`${what}: ${error instanceof Error ? error.name : "failed"}`);
   }
 }
 
-/** Tells Valhalla who holds a god, so that those who sold theirs lose their seat. */
+/** Closes Valhalla on one sign-in, or on all of the account. */
+export const leaveValhalla = (env: Env, account: string, session?: string) =>
+  tellValhalla("Leaving Valhalla", env.VALHALLA?.signOut(account, session));
+
+/** An account that has become one of Gaia's gets nothing that others write any more. */
+export const coverInValhalla = (env: Env, account: string) =>
+  tellValhalla("Covering an account", env.VALHALLA?.cover(account));
+
+/**
+ * Tells Valhalla who holds a god, which sign-ins there are, and which accounts are Gaia's own. It
+ * lets go of everyone else, whether or not it heard of the change before.
+ */
 export async function keepSeats(env: Env) {
   if (!env.VALHALLA) return;
   const madeAt = Date.now();
-  const accounts = await drizzle(env.DB).all<{ id: string }>(sql`
-SELECT DISTINCT user_id AS id FROM wallets WHERE address IN (SELECT owner FROM gods)`);
-  await env.VALHALLA.keepOnly(
-    accounts.map(({ id }) => id),
+  const db = drizzle(env.DB);
+  const accountsWith = (wallet: SQL) =>
+    db.selectDistinct({ id: wallets.userId }).from(wallets).where(wallet);
+  const [holders, sessions, operators] = await db.batch([
+    accountsWith(inArray(wallets.address, db.select({ owner: gods.owner }).from(gods))),
+    liveSessions(db),
+    accountsWith(inArray(wallets.address, [...(operatorWallets(env) ?? [])])),
+  ]);
+  await env.VALHALLA.compare({
     madeAt,
-  );
+    holders: holders.map(({ id }) => id),
+    sessions: sessions.map(({ name }) => name),
+    operators: operators.map(({ id }) => id),
+  });
 }
+
+/** What tells wallets apart, without their addresses. */
+export const namesFor = (addresses: readonly string[]) =>
+  Promise.all(
+    addresses.map(async (address) =>
+      (await hash(`Valhalla ${address.toLowerCase()}`)).slice(0, 32),
+    ),
+  );

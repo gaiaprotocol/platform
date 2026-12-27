@@ -1,3 +1,4 @@
+import { Buffer } from "node:buffer";
 import { env } from "cloudflare:workers";
 import { reset, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { HALL } from "@gaiaprotocol/valhalla";
@@ -5,7 +6,7 @@ import { callerOf, withCaller } from "@gaiaprotocol/valhalla/visitor";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Hall } from "../../worker/hall.ts";
 import worker, { Messenger } from "../../worker/index.ts";
-import { hall, Phone, visitor } from "./phone.ts";
+import { compare, hall, Phone, visitor } from "./phone.ts";
 
 afterEach(async () => {
   vi.useRealTimers();
@@ -13,6 +14,12 @@ afterEach(async () => {
 });
 
 const HOUR = 60 * 60_000;
+
+const device = (name: string) => ({
+  endpoint: `https://web.push.apple.com/${name}`,
+  p256dh: Buffer.from([4, ...new Uint8Array(64)]).toString("base64url"),
+  auth: Buffer.alloc(16).toString("base64url"),
+});
 
 describe("a seat", () => {
   it("shows others the god, the name and the other gods of the same wallet", async () => {
@@ -49,12 +56,12 @@ describe("a seat", () => {
   it("is for those who hold a god", async () => {
     const [ana, ben] = [await Phone.open(), await Phone.open()];
     // Whoever has just come in may not be on the list so far.
-    await hall().keepOnly([ana.who.account], Date.now());
+    await compare({ holders: [ana.who.account] });
     await ben.rest();
     // A list without anyone is a mistake.
-    await hall().keepOnly([], Date.now() + HOUR);
+    await compare({ holders: [], madeAt: Date.now() + HOUR });
     await ben.rest();
-    await hall().keepOnly([ana.who.account], Date.now() + HOUR);
+    await compare({ holders: [ana.who.account], madeAt: Date.now() + HOUR });
     expect(await ben.closing()).toBe(4403);
     await ana.rest();
     expect((await Phone.open(ana.who)).welcome.here).toEqual([ana.id]);
@@ -64,7 +71,7 @@ describe("a seat", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const [ana, ben] = [await Phone.open({ name: "ana" }), await Phone.open()];
     const { room } = (await ana.write(ben.id, "Bye")).message;
-    await hall().keepOnly([ben.who.account], Date.now() + HOUR);
+    await compare({ holders: [ben.who.account], madeAt: Date.now() + HOUR });
     vi.setSystemTime(Date.now() + 91 * 24 * HOUR);
     const back = await Phone.open(ben.who);
     while ((await runDurableObjectAlarm(hall())) && back.welcome) {
@@ -74,7 +81,33 @@ describe("a seat", () => {
     const { welcome } = await Phone.open(ben.who);
     expect(welcome.people.find(({ id }) => id === ana.id)).toMatchObject({ erased: true });
     expect(welcome.rooms.map(({ id }) => id).sort()).toEqual([HALL, room]);
-    expect((await Phone.open(ana.who)).id).not.toBe(ana.id);
+    expect((await Phone.open(ana.who)).welcome.rooms.map(({ id }) => id)).toEqual([HALL]);
+  });
+
+  it("waits those ninety days from when the god went, not from their last visit", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const [ana, ben] = [await Phone.open({ name: "ana" }), await Phone.open()];
+    ana.close();
+    const everyone = [ana.who.account, ben.who.account];
+    // They keep their god, and do not open the app for a hundred days.
+    vi.setSystemTime(Date.now() + 100 * 24 * HOUR);
+    await compare({ holders: everyone });
+    await compare({ holders: [ben.who.account] });
+    vi.setSystemTime(Date.now() + 24 * HOUR);
+    for (let i = 0; i < 5; i++) await runDurableObjectAlarm(hall());
+    const { people } = (await Phone.open(ben.who)).welcome;
+    expect(people.find(({ id }) => id === ana.id)).toMatchObject({ inside: false, name: "ana" });
+  });
+
+  it("is not taken from someone who came in while the list was made", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const [ana, ben] = [await Phone.open(), await Phone.open()];
+    // It is not written down every time that a phone connects.
+    vi.setSystemTime(Date.now() + HOUR / 2);
+    const again = await Phone.open(ana.who);
+    await compare({ holders: [ben.who.account] });
+    await again.rest();
+    expect((await Phone.open(ben.who)).welcome.people[0]).toMatchObject({ inside: true });
   });
 });
 
@@ -88,6 +121,22 @@ describe("signing out", () => {
     await hall().signOut(phone.who.account);
     expect(await laptop.closing()).toBe(4401);
     await hall().signOut("nobody");
+  });
+
+  it("is noticed within ten minutes when nobody said so", async () => {
+    const phone = await Phone.open({ session: "phone" });
+    const laptop = await Phone.open({ ...phone.who, session: "laptop" });
+    await laptop.ask("push", { device: device("laptop") });
+    await phone.ask("push", { device: device("phone") });
+    const holders = [phone.who.account];
+    // The sign-in may be newer than the list.
+    await compare({ holders, sessions: ["laptop"] });
+    await phone.rest();
+    await compare({ holders, sessions: ["laptop"], madeAt: Date.now() + 2 * 60_000 });
+    expect(await phone.closing()).toBe(4401);
+    await laptop.rest();
+    const devices = await runInDurableObject(hall(), (it) => it["store"].devicesOf(phone.id));
+    expect(devices.map(({ session }) => session)).toEqual(["laptop"]);
   });
 });
 

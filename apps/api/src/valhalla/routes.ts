@@ -2,12 +2,12 @@ import { CLOSED } from "@gaiaprotocol/valhalla";
 import { type Caller, type Visitor, withCaller } from "@gaiaprotocol/valhalla/visitor";
 import { Hono } from "hono";
 import { getAccount } from "../account/accounts.ts";
-import { currentSession } from "../auth/session.ts";
+import { sessionOf } from "../auth/session.ts";
 import type { ChainReader } from "../chain.ts";
 import type { Env } from "../env.ts";
 import { type AppContext, db, forOurApps, isFromOurApps, signInFirst } from "../http.ts";
 import { walletsOf } from "../names/store.ts";
-import { faceOf } from "./door.ts";
+import { faceOf, namesFor } from "./door.ts";
 import { isCoveredBrowser, isOperator, operatorWallets } from "./operators.ts";
 
 /** Browsers do not tell an app why a socket was refused, but they do tell why one was closed. */
@@ -48,7 +48,7 @@ const closed = (c: AppContext) => c.json({ error: "Valhalla is closed at the mom
 export function valhallaRoutes(chain: ChainReader) {
   const visitorFrom = async (c: AppContext): Promise<Visitor | keyof typeof CLOSED> => {
     if (!isOpen(c.env)) return "notNow";
-    const session = await currentSession(c, db(c));
+    const session = await sessionOf(c, db(c));
     if (!session) return "signedOut";
     const { wallets, godMode } = await getAccount(db(c), chain, session.userId);
     if (godMode === null) return "notNow";
@@ -60,20 +60,21 @@ export function valhallaRoutes(chain: ChainReader) {
       account: session.userId,
       session: session.name,
       covered: official || isCoveredBrowser(c),
+      wallets: await namesFor(wallets),
       official,
       ...face,
     };
   };
 
-  /** For photos, where the hall itself knows whether someone has a seat. */
   const callerFrom = async (c: AppContext): Promise<Caller | undefined> => {
-    const session = await currentSession(c, db(c));
+    const session = await sessionOf(c, db(c));
     if (!session) return;
     const covered =
       isCoveredBrowser(c) || isOperator(c.env, await walletsOf(db(c), session.userId));
     return { account: session.userId, session: session.name, covered };
   };
 
+  /** The hall itself knows whether someone has a seat. */
   const photos = async (c: AppContext) => {
     if (!isOpen(c.env)) return closed(c);
     const caller = await callerFrom(c);
@@ -90,13 +91,21 @@ export function valhallaRoutes(chain: ChainReader) {
         if (!isFromOurApps(c)) return c.json({ error: "This site may not use Gaia accounts" }, 403);
         const visitor = await visitorFrom(c);
         if (typeof visitor === "string") return hangUp(visitor);
-        return (await passOn(c, visitor)) ?? hangUp("notNow");
+        const seat = await passOn(c, visitor);
+        if (!seat) return hangUp("notNow");
+        // While the chain took its time, they may have signed out, or become one of Gaia's
+        // accounts. The hall heard of that before they came in, so it did not help.
+        const now = await callerFrom(c);
+        if (now?.covered === visitor.covered) return seat;
+        seat.webSocket?.accept();
+        seat.webSocket?.close(1000);
+        return hangUp(now ? "startAgain" : "signedOut");
       })
       .use("/valhalla/me", ...forOurApps)
       // Whoever has sold their god cannot come in any more, but what they wrote is still theirs.
       .delete("/valhalla/me", async (c) => {
         if (!c.env.VALHALLA) return closed(c);
-        const session = await currentSession(c, db(c));
+        const session = await sessionOf(c, db(c));
         if (!session) return signInFirst(c);
         try {
           await c.env.VALHALLA.erase(session.userId);

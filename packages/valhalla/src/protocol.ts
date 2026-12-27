@@ -53,8 +53,13 @@ export interface Person {
   official: boolean;
   /** Whether they have a seat now: they hold a god, and did not erase themselves. */
   inside: boolean;
-  /** They took back everything they ever wrote. Apps that still have some of it delete it. */
+  /** They took back everything and left. */
   erased?: true;
+  /**
+   * When they last took back everything they had written, in milliseconds. Apps that still have
+   * some of it delete it. They may have come back since.
+   */
+  erasedAt?: number;
 }
 
 export type Notify = "all" | "replies" | "none";
@@ -218,7 +223,10 @@ export interface Answers {
   unpush: null;
 }
 
-export type Result = { ok: true; value: Answers[keyof Answers] } | { ok: false; error: string };
+export type Result =
+  | { ok: true; value: Answers[keyof Answers] }
+  /** With `wait` it only came too soon: the same works after so many milliseconds. */
+  | { ok: false; error: string; wait?: number };
 export type Answer = { t: "answer"; n: number } & Result;
 
 export interface PushDevice {
@@ -274,6 +282,8 @@ export type Command =
 export const CLOSED = {
   /** Too many commands at once. */
   tooFast: 4_290,
+  /** They used up what one person has for a day. */
+  usedUp: 4_429,
   /** Nothing was heard from the app for too long. */
   silent: 4_408,
   /** Valhalla is open on too many devices, and this was the oldest one. */

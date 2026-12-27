@@ -1,8 +1,18 @@
-import { evictDurableObject, reset, runInDurableObject } from "cloudflare:test";
+import { Buffer } from "node:buffer";
+import { reset, runInDurableObject } from "cloudflare:test";
 import { HALL } from "@gaiaprotocol/valhalla";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { sendPhoto } from "./photo.ts";
-import { hall, Phone, request, setJudge } from "./phone.ts";
+import {
+  compare,
+  fallAsleep,
+  hall,
+  Phone,
+  refuseToWrite,
+  request,
+  setJudge,
+  visitor,
+} from "./phone.ts";
 
 beforeEach(() => setJudge());
 afterEach(reset);
@@ -41,7 +51,7 @@ describe("a covered account", () => {
     // The same again in every other way in: from the history, after sleep, on another device.
     await gaia.ask("history", { room: HALL });
     await gaia.ask("history", { room });
-    await evictDurableObject(hall());
+    await fallAsleep();
     await setJudge();
     await ana.say(HALL, WORDS.hall);
     await ana.ask("react", { room: HALL, seq, emoji: "🔥" });
@@ -111,6 +121,46 @@ describe("a covered account", () => {
     const again = await Phone.open({ ...phone.who, covered: false });
     expect(again.welcome.me.covered).toBe(true);
     expect(again.raw.join()).not.toContain("Before");
+  });
+
+  it("is covered at once when one of its wallets turns out to be Gaia's", async () => {
+    for (const tell of [
+      (account: string) => hall().cover(account),
+      // And should that get lost on the way, ten minutes later.
+      (account: string) => compare({ holders: [account], operators: [account] }),
+    ]) {
+      const [ana, phone] = [await Phone.open(), await Phone.open()];
+      const device = {
+        endpoint: `https://web.push.apple.com/${phone.id}`,
+        p256dh: Buffer.from([4, ...new Uint8Array(64)]).toString("base64url"),
+        auth: Buffer.alloc(16).toString("base64url"),
+      };
+      await phone.ask("push", { device });
+      await tell(phone.who.account);
+      expect(await phone.closing()).toBe(4205);
+      const devices = await runInDurableObject(hall(), (it) => it["store"].devicesOf(phone.id));
+      expect(devices).toEqual([]);
+
+      await Phone.open(ana.who).then((other) => other.say(HALL, WORDS.hall));
+      const again = await Phone.open(phone.who);
+      expect(again.welcome.me.covered).toBe(true);
+      expect(again.raw.join()).not.toContain(WORDS.hall);
+      // From then on nothing happens to it.
+      await tell(phone.who.account);
+      await again.rest();
+    }
+    await hall().cover("nobody");
+  });
+
+  it("comes in when the day's rows are used up, and still gets nothing", async () => {
+    const who = visitor({ official: true, covered: true });
+    await Phone.open(who);
+    const ana = await Phone.open();
+    await ana.say(HALL, WORDS.hall);
+    await refuseToWrite();
+    const gaia = await Phone.open({ ...who, name: "a new name" });
+    expect(gaia.welcome.stats?.messagesToday).toBe(1);
+    expect(gaia.raw.join()).not.toContain(WORDS.hall);
   });
 });
 

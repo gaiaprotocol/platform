@@ -3,7 +3,7 @@ import { HALL } from "@gaiaprotocol/valhalla";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { judgeWith, verdictIn } from "../../worker/judge.ts";
 import { sendPhoto } from "./photo.ts";
-import { hall, Phone, setJudge } from "./phone.ts";
+import { hall, Phone, phones, setJudge } from "./phone.ts";
 
 let asked: string[] = [];
 const bad = async (text: string) => {
@@ -18,8 +18,6 @@ afterEach(async () => {
   vi.useRealTimers();
   await reset();
 });
-
-const many = (count: number) => Promise.all(Array.from({ length: count }, () => Phone.open()));
 
 describe("a reported message", () => {
   it("is hidden when the AI agrees", async () => {
@@ -48,7 +46,7 @@ describe("a reported message", () => {
   it("is hidden by three people whatever the AI says", async () => {
     const ana = await Phone.open();
     const { seq } = (await ana.say(HALL, "Meh")).message;
-    for (const phone of await many(3)) await phone.ask("report", { room: HALL, seq });
+    for (const phone of await phones(3)) await phone.ask("report", { room: HALL, seq });
     expect((await ana.hear("message")).message).toMatchObject({ gone: "hidden" });
     // Three people alone cannot silence someone.
     expect((await Phone.open(ana.who)).welcome.me.mutedUntil).toBe(0);

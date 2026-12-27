@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import { createDecipheriv, createECDH, hkdfSync, randomBytes } from "node:crypto";
-import { reset, runDurableObjectAlarm } from "cloudflare:test";
+import { reset, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { HALL, type PushDevice } from "@gaiaprotocol/valhalla";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isDevice } from "../../worker/push.ts";
@@ -207,6 +207,38 @@ describe("a push message", () => {
       title: "Fire gods",
       body: "ana.gaia added you",
     });
+  });
+
+  it("comes from a group only once they have said yes to it", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { phone, browser } = await asleep();
+    const ana = await Phone.open();
+    const { id: room } = await ana.ask("group", { title: "Fire gods", people: [phone.id] });
+    await arrived(1);
+    const later = async (text: string) => {
+      vi.setSystemTime(Date.now() + 61_000);
+      await ana.say(room, text);
+      await runDurableObjectAlarm(hall());
+    };
+    await later("Come in!");
+    await nothingMore(1);
+    await phone.ask("accept", { room });
+    await later("Welcome!");
+    await arrived(2);
+    expect(browser.read(posts[1]!.body).body).toBe("3 new messages");
+  });
+
+  it("keeps the hall awake until the next one may come", async () => {
+    const { phone } = await asleep();
+    const ana = await Phone.open();
+    await ana.write(phone.id, "One");
+    await arrived(1);
+    await vi.waitFor(() =>
+      runInDurableObject(hall(), (it) => {
+        expect(it["rings"].size).toBe(0);
+        expect(it["ringing"]).toBeDefined();
+      }),
+    );
   });
 
   it("goes to no browser that is gone", async () => {

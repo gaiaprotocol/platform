@@ -1,7 +1,15 @@
 import { LIMITS } from "@gaiaprotocol/valhalla";
 
 /** Why a command does not work, in words for the person. Never has anything in it that people wrote. */
-export class Refused extends Error {}
+export class Refused extends Error {
+  constructor(
+    message: string,
+    /** It only came too soon, by so many milliseconds. */
+    readonly wait?: number,
+  ) {
+    super(message);
+  }
+}
 
 /*
  * Control characters, and the marks that turn text around: with those a message can look like

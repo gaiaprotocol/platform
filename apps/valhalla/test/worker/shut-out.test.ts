@@ -43,9 +43,20 @@ describe("shutting someone out", () => {
     await gaia.ask("shut-out", { who: ana.id, on: true });
     expect(await gaia.ask("shut-out", { who: ana.id, on: false })).toEqual([]);
     const back = await Phone.open(ana.who);
-    expect(back.id).not.toBe(ana.id);
+    expect(back.id).toBe(ana.id);
     expect(back.raw.join()).not.toContain("Words");
     await back.say(HALL, "Hello again");
+  });
+
+  it("holds for every account that has one of their wallets", async () => {
+    const gaia = await openGaia();
+    const ana = await Phone.open({ wallets: ["one", "two"] });
+    await gaia.ask("shut-out", { who: ana.id, on: true });
+    const another = Phone.open({ wallets: ["three", "two"] });
+    await expect(another).rejects.toThrow("Closed with 4423");
+    await Phone.open({ wallets: ["three"] });
+    await gaia.ask("shut-out", { who: ana.id, on: false });
+    await Phone.open({ wallets: ["three", "two"] });
   });
 
   it("is for accounts of Gaia, and not against them", async () => {
@@ -60,6 +71,9 @@ describe("shutting someone out", () => {
     for (const { id } of [gaia, other])
       await expect(gaia.ask("shut-out", { who: id, on: true })).rejects.toThrow("Gaia itself");
     await expect(gaia.ask("shut-out", { who: 99, on: true })).rejects.toThrow("not in Valhalla");
+    await hall().erase(ana.who.account);
+    const gone = gaia.ask("shut-out", { who: ana.id, on: true });
+    await expect(gone).rejects.toThrow("not in Valhalla any more");
     await ben.rest();
   });
 });

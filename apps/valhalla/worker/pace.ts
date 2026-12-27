@@ -7,11 +7,14 @@ export class Pace {
     private readonly everyMs: number,
   ) {}
 
-  allows(person: number, now = Date.now()): boolean {
+  /** Counts it if they may do it now, and answers 0. If not, answers in how many milliseconds. */
+  waitFor(person: number, now = Date.now()): number {
     const known = this.left.get(person) ?? { times: this.burst, at: now };
     const times = Math.min(this.burst, known.times + (now - known.at) / this.everyMs);
-    if (times < 1) return false;
+    if (times < 1) return Math.ceil((1 - times) * this.everyMs);
     this.left.set(person, { times: times - 1, at: now });
-    return true;
+    return 0;
   }
+
+  allows = (person: number, now?: number) => !this.waitFor(person, now);
 }

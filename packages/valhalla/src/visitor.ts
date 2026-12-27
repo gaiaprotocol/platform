@@ -12,6 +12,11 @@ export interface Caller {
 
 /** Someone at the door, who holds a god. */
 export interface Visitor extends Caller {
+  /**
+   * All of their wallets, hashed. Whoever comes back with one of them under another account is
+   * still who they were.
+   */
+  wallets: string[];
   god: number;
   element: string;
   image: string;
@@ -39,13 +44,28 @@ export const callerOf = <T extends Caller = Caller>(request: { headers: Headers 
   return JSON.parse(decodeURIComponent(header)) as T;
 };
 
+/** What gaia-api knows about everyone at once. */
+export interface Roster {
+  /** When it was put together, in milliseconds. */
+  madeAt: number;
+  /** The accounts that hold a god. */
+  holders: string[];
+  /** The sign-ins that have not ended. */
+  sessions: string[];
+  /** The accounts of those who run Gaia. */
+  operators: string[];
+}
+
 /** What gaia-api can ask of Valhalla, besides passing requests on. */
 export interface Doorkeeper {
   /**
-   * Takes the seats of everyone whose account is not on the list of accounts that hold a god.
-   * Someone who came in shortly before the list was made keeps theirs until the next one.
+   * Takes the seats of those who hold no god, hangs up on sign-ins that have ended, and covers
+   * the accounts of those who run Gaia. Every ten minutes this makes up for whatever got lost on
+   * the way. Someone who came in shortly before the roster was made may not be on it.
    */
-  keepOnly(accounts: string[], madeAt: number): Promise<void>;
+  compare(roster: Roster): Promise<void>;
+  /** From now on the account gets nothing that others write, on none of its devices. */
+  cover(account: string): Promise<void>;
   /** Hangs up on one sign-in, or on all of the account, and sends it no more push messages. */
   signOut(account: string, session?: string): Promise<void>;
   /** Takes back everything that an account wrote. It does not have to hold a god any more. */

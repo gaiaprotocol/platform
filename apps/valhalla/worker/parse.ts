@@ -131,7 +131,8 @@ export function parseCommand(frame: string | ArrayBuffer): Command | undefined {
 
 /** The number of a frame that made no sense, so that the app still gets an answer. */
 export function numberOf(frame: string | ArrayBuffer): number | undefined {
-  if (typeof frame !== "string") return;
+  // One that is far too long is not worth reading, not even for that.
+  if (typeof frame !== "string" || frame.length > LONGEST_FRAME) return;
   try {
     const said: unknown = JSON.parse(frame);
     return isRecord(said) && isCount(said.n) ? said.n : undefined;

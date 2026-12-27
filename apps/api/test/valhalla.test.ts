@@ -3,10 +3,12 @@ import { CLOSED } from "@gaiaprotocol/valhalla";
 import type { Visitor } from "@gaiaprotocol/valhalla/visitor";
 import { drizzle } from "drizzle-orm/d1";
 import type { LocalAccount } from "viem";
-import { expect, describe, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { gods, names } from "../src/db/schema.ts";
 import { keepSeats } from "../src/valhalla/door.ts";
 import { Browser, fakeChain, fakeHall, newWallet, operator } from "./browser.ts";
+
+afterEach(() => vi.useRealTimers());
 
 const db = drizzle(env.DB);
 const lower = (wallet: LocalAccount) => wallet.address.toLowerCase() as `0x${string}`;
@@ -34,16 +36,20 @@ const picture = (id: number) => `https://god-images.gaia.cc/${id}/look.jpg`;
 const knock = (browser: Browser, headers: Record<string, string> = {}) =>
   browser.fetch("GET", "/valhalla/socket", undefined, { upgrade: "websocket", ...headers });
 
-/** Why the door stayed shut. */
-async function refusal(browser: Browser): Promise<string | undefined> {
-  const { status, webSocket } = await knock(browser);
+async function reasonIn({ status, webSocket }: Response): Promise<string | undefined> {
   expect(status).toBe(101);
-  expect(browser.hall.requests).toEqual([]);
   const code = await new Promise<number>((resolve) => {
     webSocket?.addEventListener("close", (event) => resolve(event.code));
     webSocket?.accept();
   });
   return Object.entries(CLOSED).find(([, value]) => value === code)?.[0];
+}
+
+/** Why the door stayed shut. */
+async function refusal(browser: Browser): Promise<string | undefined> {
+  const response = await knock(browser);
+  expect(browser.hall.requests).toEqual([]);
+  return reasonIn(response);
 }
 
 /** Someone who is let in, as the hall is told. */
@@ -69,6 +75,7 @@ describe("the door of Valhalla", () => {
       account: (await browser.me())?.id,
       session: expect.stringMatching(/^[0-9a-f]{16}$/),
       covered: false,
+      wallets: [expect.stringMatching(/^[0-9a-f]{32}$/)],
       official: false,
       god: 101,
       element: "Fire",
@@ -142,6 +149,49 @@ describe("the door of Valhalla", () => {
     const upload = { origin: "https://evil.example" };
     expect((await browser.fetch("POST", "/valhalla/photos", {}, upload)).status).toBe(403);
     expect(browser.hall.requests).toEqual([]);
+  });
+});
+
+describe("what happens while the chain is asked", () => {
+  /** Someone at the door, and what they do elsewhere in the meantime. */
+  async function comeInWhile(token: number, meanwhile: (browser: Browser) => Promise<unknown>) {
+    const wallet = newWallet();
+    await give(wallet, token);
+    let asked = false;
+    const browser: Browser = await signedIn(
+      wallet,
+      fakeChain({
+        countGods: async () => {
+          if (asked) await meanwhile(browser);
+          return 1;
+        },
+      }),
+    );
+    // What the chain said before was too long ago.
+    await env.DB.prepare("UPDATE users SET god_checked_at = 1 WHERE id = ?")
+      .bind((await browser.me())?.id)
+      .run();
+    asked = true;
+    return reasonIn(await knock(browser));
+  }
+
+  it("counts: someone who signed out does not come in", async () => {
+    expect(await comeInWhile(151, (browser) => browser.fetch("POST", "/auth/sign-out"))).toBe(
+      "signedOut",
+    );
+  });
+
+  it("counts: someone who became one of ours starts again", async () => {
+    const add = async (browser: Browser) => {
+      const second = newWallet();
+      browser.env.OPERATOR_WALLETS += `,${second.address}`;
+      await env.DB.prepare(
+        "INSERT INTO wallets SELECT ?, user_id, 1 FROM sessions ORDER BY expires_at DESC LIMIT 1",
+      )
+        .bind(lower(second))
+        .run();
+    };
+    expect(await comeInWhile(152, add)).toBe("startAgain");
   });
 });
 
@@ -234,6 +284,39 @@ describe("those who run Gaia", () => {
     expect(await enter(await signedIn(wallet))).toMatchObject({ covered: false });
   });
 
+  it("are covered in Valhalla as soon as a wallet makes them one of us", async () => {
+    const [wallet, second, third] = [newWallet(), newWallet(), newWallet()];
+    const browser = await signedIn(wallet);
+    const account = (await browser.me())?.id;
+    const { cover } = browser.hall.binding;
+    browser.env.OPERATOR_WALLETS = `${operator.address},${third.address}`;
+    await browser.linkWallet(second);
+    expect(cover).not.toHaveBeenCalled();
+    expect((await browser.linkWallet(third)).status).toBe(200);
+    expect(cover.mock.calls).toEqual([[account]]);
+    // That Valhalla does not answer keeps nobody from their account.
+    const other = await signedIn();
+    const fourth = newWallet();
+    other.env.OPERATOR_WALLETS = fourth.address;
+    other.hall.binding.cover.mockRejectedValue(new Error("down"));
+    expect((await other.linkWallet(fourth)).status).toBe(200);
+  });
+
+  it("leave a covered browser behind, also when it had no mark before", async () => {
+    const ways = [
+      (browser: Browser) => browser.fetch("POST", "/auth/sign-out"),
+      (browser: Browser) => browser.fetch("POST", "/auth/sign-out-everywhere"),
+      (browser: Browser) => browser.signIn(newWallet()),
+    ];
+    for (const end of ways) {
+      const browser = await signedIn(operator);
+      // They signed in before there were marks, or before they were one of us.
+      browser.cookies.delete("__Host-gaia_covered");
+      await end(browser);
+      expect(browser.cookies.has("__Host-gaia_covered")).toBe(true);
+    }
+  });
+
   it("get a mark that no page can read or take away", async () => {
     const browser = new Browser(rich());
     const response = await browser.signIn(operator);
@@ -244,7 +327,54 @@ describe("those who run Gaia", () => {
     const again = await browser.fetch("GET", "/me");
     expect(again.headers.getSetCookie().join()).toContain("gaia_covered");
     const other = await signedIn();
-    expect([...other.cookies.keys()]).toEqual(["__Host-gaia_session"]);
+    expect([...other.cookies.keys()]).toEqual(["__Host-gaia_session", "gaia_seat"]);
+  });
+});
+
+describe("what tells an app whose turn it is", () => {
+  const seat = (browser: Browser) => browser.cookies.get("gaia_seat");
+
+  it("changes with everyone who signs in, and goes when they leave", async () => {
+    const wallet = newWallet();
+    const browser = await signedIn(wallet);
+    const first = seat(browser);
+    expect(first).toMatch(/^[0-9a-f]{16}$/);
+    await browser.me();
+    expect(seat(browser)).toBe(first);
+    await browser.signIn(newWallet());
+    expect(seat(browser)).toMatch(/^[0-9a-f]{16}$/);
+    expect(seat(browser)).not.toBe(first);
+    await browser.fetch("POST", "/auth/sign-out");
+    expect(seat(browser)).toBeUndefined();
+    await browser.signIn(wallet);
+    await browser.fetch("POST", "/auth/sign-out-everywhere");
+    expect(seat(browser)).toBeUndefined();
+  });
+
+  it("changes when someone is covered from now on", async () => {
+    const [wallet, second] = [newWallet(), newWallet()];
+    const browser = await signedIn(wallet);
+    const before = seat(browser);
+    browser.env.OPERATOR_WALLETS = second.address;
+    await browser.linkWallet(second);
+    expect(seat(browser)).toBe(`${before}-covered`);
+    // Whoever signs in there later is covered too.
+    await browser.signIn(newWallet());
+    expect(seat(browser)).toMatch(/^[0-9a-f]{16}-covered$/);
+  });
+
+  it("can be read by every app of ours, and by no other", async () => {
+    const browser = await signedIn();
+    const cookieAt = async (address: string) =>
+      (await browser.fetch("GET", `${address}/me`)).headers
+        .getSetCookie()
+        .find((cookie) => cookie.startsWith("gaia_seat="));
+    const cookie = await cookieAt("https://api.gaia.cc");
+    for (const part of ["Domain=gaia.cc", "Path=/", "Secure", "SameSite=Strict", "Max-Age=2592000"])
+      expect(cookie).toContain(part);
+    expect(cookie).not.toContain("HttpOnly");
+    expect(await cookieAt("http://localhost:8787")).not.toContain("Domain");
+    expect(await cookieAt("https://notgaia.cc")).not.toContain("Domain");
   });
 });
 
@@ -297,6 +427,31 @@ describe("signing out", () => {
   });
 });
 
+describe("a sign-in", () => {
+  it("is renewed only where its cookie can be, or it would end before anyone notices", async () => {
+    const wallet = newWallet();
+    await give(wallet, 421);
+    const browser = await signedIn(wallet);
+    const user = (await browser.me())?.id;
+    const soon = Date.now() + 10 * 24 * 60 * 60_000;
+    await env.DB.prepare("UPDATE sessions SET expires_at = ? WHERE user_id = ?")
+      .bind(soon, user)
+      .run();
+    const ends = async () =>
+      (
+        await env.DB.prepare("SELECT expires_at AS at FROM sessions WHERE user_id = ?")
+          .bind(user)
+          .first<{ at: number }>()
+      )?.at;
+    await enter(browser);
+    await browser.fetch("GET", "/valhalla/photos/abc");
+    expect(await ends()).toBe(soon);
+    const cookies = (await browser.fetch("GET", "/me")).headers.getSetCookie().join();
+    expect(cookies).toContain("__Host-gaia_session=");
+    expect(await ends()).toBeGreaterThan(soon);
+  });
+});
+
 describe("taking everything back", () => {
   it("is for everyone who signs in, also without a god", async () => {
     const browser = await signedIn(newWallet(), fakeChain());
@@ -323,7 +478,7 @@ describe("taking everything back", () => {
   });
 });
 
-describe("the list of seats", () => {
+describe("the roster", () => {
   it("has every account with a god once", async () => {
     const [wallet, second] = [newWallet(), newWallet()];
     await give(wallet, 501);
@@ -332,12 +487,39 @@ describe("the list of seats", () => {
     await browser.linkWallet(second);
     const withGods = (await browser.me())?.id;
     const without = (await (await signedIn()).me())?.id;
-    const { binding } = fakeHall();
     const before = Date.now();
-    await keepSeats({ ...env, VALHALLA: binding as never });
-    const [accounts, madeAt] = binding.keepOnly.mock.lastCall as unknown as [string[], number];
-    expect(accounts.filter((id) => id === withGods)).toHaveLength(1);
-    expect(accounts).not.toContain(without);
+    const { holders, madeAt } = await roster();
+    expect(holders.filter((id) => id === withGods)).toHaveLength(1);
+    expect(holders).not.toContain(without);
     expect(madeAt).toBeGreaterThanOrEqual(before);
   });
+
+  it("has the sign-ins that are left", async () => {
+    const wallet = newWallet();
+    await give(wallet, 511);
+    const [phone, laptop] = [await signedIn(wallet), await signedIn(wallet)];
+    const [here, there] = [await enter(phone), await enter(laptop)];
+    const names = async () => (await roster()).sessions;
+    expect(await names()).toEqual(expect.arrayContaining([here.session, there.session]));
+    await phone.fetch("POST", "/auth/sign-out");
+    expect(await names()).not.toContain(here.session);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 31 * 24 * 60 * 60_000);
+    expect(await names()).not.toContain(there.session);
+  });
+
+  it("has the accounts of those who run Gaia", async () => {
+    const browser = await signedIn(operator);
+    const account = (await browser.me())?.id;
+    expect((await roster()).operators).toEqual([account]);
+    expect((await roster("")).operators).toEqual([]);
+  });
+
+  async function roster(operators: string = operator.address) {
+    const { binding } = fakeHall();
+    await keepSeats({ ...env, OPERATOR_WALLETS: operators, VALHALLA: binding as never });
+    const [found] = binding.compare.mock.lastCall ?? [];
+    if (!found) throw new Error("There was no roster");
+    return found;
+  }
 });

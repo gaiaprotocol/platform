@@ -1,5 +1,5 @@
 import { getCookie, setCookie } from "hono/cookie";
-import { isAddress } from "viem";
+import { type Address, isAddress } from "viem";
 import type { Env } from "../env.ts";
 import type { AppContext } from "../http.ts";
 
@@ -14,7 +14,7 @@ const COOKIE = "gaia_covered";
 const LIFETIME = 400 * 24 * 60 * 60;
 
 /** The wallets of the operators in lowercase. Undefined when they are not set, or not right. */
-export function operatorWallets(env: Env): Set<string> | undefined {
+export function operatorWallets(env: Env): Set<Address> | undefined {
   const all = (env.OPERATOR_WALLETS ?? "")
     .split(",")
     .map((address) => address.trim().toLowerCase());
@@ -23,7 +23,7 @@ export function operatorWallets(env: Env): Set<string> | undefined {
 
 export const isOperator = (env: Env, wallets: readonly string[]) => {
   const operators = operatorWallets(env);
-  return wallets.some((wallet) => operators?.has(wallet.toLowerCase()));
+  return wallets.some((wallet) => operators?.has(wallet.toLowerCase() as Address));
 };
 
 /** Marks the browser of an operator. */

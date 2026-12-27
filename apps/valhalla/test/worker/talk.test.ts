@@ -1,8 +1,7 @@
-import { reset, runInDurableObject } from "cloudflare:test";
+import { reset, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
 import { HALL, KEEP_DAYS, LIMITS, type Message } from "@gaiaprotocol/valhalla";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { hall, Phone } from "./phone.ts";
-import { evictDurableObject, runDurableObjectAlarm } from "cloudflare:test";
+import { fallAsleep, hall, Phone } from "./phone.ts";
 
 afterEach(async () => {
   vi.useRealTimers();
@@ -81,6 +80,12 @@ describe("a message", () => {
     const results = await Promise.allSettled(all);
     expect(results.filter(({ status }) => status === "fulfilled")).toHaveLength(10);
     expect((await ana.ask("history", { room: HALL })).messages).toHaveLength(10);
+    // The app hears how long to wait, so that it can send the same again.
+    const refused = results.flatMap((one) => (one.status === "rejected" ? [one.reason] : []));
+    for (const { wait } of refused) {
+      expect(wait).toBeGreaterThan(0);
+      expect(wait).toBeLessThanOrEqual(1_500);
+    }
   });
 
   it("can be taken back by its sender alone, for everyone", async () => {
@@ -216,7 +221,7 @@ describe("a hall that slept", () => {
   it("keeps its connections, and goes on where it was", async () => {
     const [ana, ben] = [await Phone.open(), await Phone.open()];
     await ana.say(HALL, "Good night");
-    await evictDurableObject(hall());
+    await fallAsleep();
     const { message } = await ana.say(HALL, "Good morning");
     expect(message.seq).toBe(2);
     const [night, morning] = [await ben.hear("message"), await ben.hear("message")];
@@ -313,6 +318,26 @@ describe("what an app sends", () => {
     const answers = await ana.rest("answer");
     expect(answers).toHaveLength(4);
     for (const answer of answers) expect(answer).toMatchObject({ n: 7, ok: false });
+  });
+
+  it("is not even read when it is far too long", async () => {
+    const ana = await Phone.open();
+    ana.sendRaw(JSON.stringify({ t: "history", n: 7, room: HALL, more: "x".repeat(20_000) }));
+    expect(await ana.rest("answer")).toEqual([]);
+  });
+
+  it("does not count once the hall has hung up", async () => {
+    const [ana, ben] = [await Phone.open(), await Phone.open()];
+    await ana.rest();
+    await runInDurableObject(hall(), (it, state) => {
+      const [socket] = state.getWebSockets(`person:${ana.id}`);
+      if (!socket) throw new Error("There is no socket");
+      it["hangUp"](socket, 4401);
+      const draft = { id: crypto.randomUUID(), text: "Too late" };
+      it.webSocketMessage(socket, JSON.stringify({ t: "send", n: 1, room: HALL, draft }));
+    });
+    expect(await ana.closing()).toBe(4401);
+    expect((await ben.ask("history", { room: HALL })).messages).toEqual([]);
   });
 
   it("ends the connection when it is far too much", async () => {
