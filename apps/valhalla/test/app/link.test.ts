@@ -158,6 +158,22 @@ describe("a connection", () => {
     expect(FakeSocket.all).toHaveLength(before + 1);
   });
 
+  it("does not take its time any more once the network is back", async () => {
+    comeIn().hangUp();
+    for (let i = 0; i < 8; i++) {
+      const { length } = FakeSocket.all;
+      while (FakeSocket.all.length === length) await vi.advanceTimersByTimeAsync(100);
+      if (i < 7) FakeSocket.last.hangUp();
+    }
+    // It is trying already, and that one still fails.
+    const { length } = FakeSocket.all;
+    link.check();
+    expect(FakeSocket.all).toHaveLength(length);
+    FakeSocket.last.hangUp();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(FakeSocket.all).toHaveLength(length + 1);
+  });
+
   it("ends when it is not wanted", async () => {
     const socket = comeIn();
     link.close();

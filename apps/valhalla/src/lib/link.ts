@@ -105,6 +105,8 @@ export class Link {
   check() {
     const now = Date.now();
     if (!this.wanted) return;
+    // How often it failed says nothing any more. It may be trying right now, and fail once more.
+    this.tries = 0;
     if (!this.socket && now >= this.notBefore) this.open();
     else if (this.on && now - this.heardAt > FRESH) this.ping(PATIENCE_WHEN_BACK);
   }

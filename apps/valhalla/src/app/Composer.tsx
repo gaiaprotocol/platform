@@ -1,6 +1,8 @@
 import { LIMITS, type Message, type Room } from "@gaiaprotocol/valhalla";
 import { ArrowUp, ImagePlus, Plus, Smile, Sparkles, X } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { isApple } from "../lib/install.ts";
 import { placeOf } from "../lib/known.ts";
 import { keepDraft, send, tellTyping } from "../lib/outbox.ts";
 import type { Outgoing } from "../lib/outgoing.ts";
@@ -37,6 +39,7 @@ export function Composer({ to, room }: { to: Outgoing["to"]; room: Room }) {
   const [isPicking, setPicking] = useState(false);
   const [isOpen, setOpen] = useState(false);
   const field = useRef<HTMLTextAreaElement>(null);
+  const aside = useRef<HTMLTextAreaElement>(null);
   const files = useRef<HTMLInputElement>(null);
   const write = (words: string) => keepDraft(place, words);
 
@@ -80,10 +83,24 @@ export function Composer({ to, room }: { to: Outgoing["to"]; room: Room }) {
       ...(first ? { photo: first } : {}),
     });
     for (const photo of others) send(to, { photo });
-    write("");
-    setPictures([]);
-    setOpen(false);
-    stopAnswering();
+    flushSync(() => {
+      write("");
+      setPictures([]);
+      setOpen(false);
+      stopAnswering();
+    });
+    dropLetter();
+  };
+
+  /**
+   * The Korean keyboard of iPhones remembers the letter that it is putting together, also when the
+   * field is empty again, and it puts the next one onto it: "ㄴ" after "가" becomes "간". In another
+   * field it begins anew, so the focus goes there and comes straight back. The keyboard stays open.
+   */
+  const dropLetter = () => {
+    if (!aside.current || document.activeElement !== field.current) return;
+    aside.current.focus({ preventScroll: true });
+    field.current?.focus({ preventScroll: true });
   };
 
   const take = async (chosen: Iterable<File> | null | undefined) => {
@@ -206,6 +223,14 @@ export function Composer({ to, room }: { to: Outgoing["to"]; room: Room }) {
                 go();
               }}
             />
+            {isApple && (
+              <textarea
+                ref={aside}
+                tabIndex={-1}
+                aria-hidden="true"
+                className="pointer-events-none absolute size-px resize-none opacity-0"
+              />
+            )}
             {left < FEW && (
               <span
                 className={`self-center text-xs tabular-nums ${left < 0 ? "text-error" : "text-faint"}`}
