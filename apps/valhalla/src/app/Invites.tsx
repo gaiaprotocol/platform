@@ -72,8 +72,8 @@ function Invite({
     <section className="mx-3.5 my-3 grid grid-cols-[1.5rem_1fr_auto] gap-x-3 rounded-[14px] bg-surface py-3.25 pr-1.5 pl-3.75 shadow-[inset_0_0_0_1px_rgb(200_164_93/0.28)]">
       <span className="pt-0.5 text-accent">{icon}</span>
       <div>
-        <h2 className="text-[0.96875rem] font-semibold">{title}</h2>
-        <p className="mt-0.5 text-sm text-muted">{body}</p>
+        <h2 className="text-[0.96875rem] font-semibold text-balance">{title}</h2>
+        <p className="mt-0.5 text-sm text-balance text-muted">{body}</p>
         <button
           type="button"
           disabled={busy}
