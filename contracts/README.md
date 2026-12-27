@@ -23,6 +23,8 @@ A copy of the names that follows this contract's events, which are those of ENS'
 - The holder sells their last god, and the name stops answering. Follow the transfers of The Gods as well.
 - A contract comes to the address that a name points to, such as a smart wallet that was not set up yet, or goes from it. The name keeps its address on Ethereum. For other EVM chains it answers with the same address, but only while there is no contract.
 
+The other way around, an event does not mean that the name answers. A wallet that sold its last god can still change where its name points, until another wallet claims it. The name answers with the new address once that wallet has a god again.
+
 ### Who can do what
 
 | Who                           | Can                                                                                      | Cannot                                         |
