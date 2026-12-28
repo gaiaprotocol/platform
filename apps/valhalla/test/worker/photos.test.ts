@@ -145,7 +145,7 @@ describe("a photo", () => {
       "Your photos take up all the room you have. Take some of them back.",
     ]);
     expect((await upload(ben)).status).toBe(200);
-    await add(ana.id, 9_000_000_000);
+    await add(ana.id, 3_700_000_000);
     expect((await upload(ben)).status).toBe(507);
   });
 

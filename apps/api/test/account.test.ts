@@ -28,6 +28,27 @@ describe("signing in", () => {
     expect((await second.me())?.id).toBe((await first.me())?.id);
   });
 
+  it("works where an app is tried before it opens, once the API knows where that is", async () => {
+    const browser = new Browser(fakeChain(), "https://quiet-otter.gaiaprotocol.workers.dev");
+    expect((await browser.fetch("POST", "/auth/nonce", {})).status).toBe(403);
+    browser.env.PREVIEW_ORIGIN = browser.origin;
+    const response = await browser.signIn(newWallet());
+    expect(response.status).toBe(200);
+    expect(response.headers.get("access-control-allow-origin")).toBe(browser.origin);
+    // Our other apps go on as before.
+    expect((await browser.fetch("POST", "/auth/nonce", {}, { origin: APP })).status).toBe(200);
+  });
+
+  it.each(["", " ", "null", "*", "localhost:1", "https://", "https://a.example/"])(
+    "does not take %j for the address of an app",
+    async (nothing) => {
+      const browser = new Browser();
+      browser.env.PREVIEW_ORIGIN = nothing;
+      for (const origin of [nothing, "null", "https://a.example"])
+        expect((await browser.fetch("POST", "/auth/nonce", {}, { origin })).status).toBe(403);
+    },
+  );
+
   it("gives out the session only as a locked-down cookie, and stores only its hash", async () => {
     const browser = new Browser();
     const response = await browser.signIn(newWallet());

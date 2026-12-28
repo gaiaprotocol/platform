@@ -423,8 +423,15 @@ describe("what tells an app whose turn it is", () => {
     for (const part of ["Domain=gaia.cc", "Path=/", "Secure", "SameSite=Strict", "Max-Age=2592000"])
       expect(cookie).toContain(part);
     expect(cookie).not.toContain("HttpOnly");
-    expect(await cookieAt("http://localhost:8787")).not.toContain("Domain");
-    expect(await cookieAt("https://notgaia.cc")).not.toContain("Domain");
+    expect(await cookieAt("https://gaia-api.gaiaprotocol.workers.dev")).toContain(
+      "Domain=gaiaprotocol.workers.dev;",
+    );
+    for (const address of [
+      "http://localhost:8787",
+      "https://notgaia.cc",
+      "https://gaia-api.someone.workers.dev",
+    ])
+      expect(await cookieAt(address)).not.toContain("Domain");
   });
 });
 

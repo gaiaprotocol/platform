@@ -17,6 +17,11 @@ export interface Env {
   /** Origins of the Gaia apps that may sign people in, separated by commas. */
   APP_ORIGINS: string;
   /**
+   * Secret: where an app is tried before it opens, such as https://….gaiaprotocol.workers.dev.
+   * APP_ORIGINS is no place for that, because everyone can read it.
+   */
+  PREVIEW_ORIGIN?: string;
+  /**
    * Secret: the wallets of the people who run Gaia, separated by commas. Valhalla never sends
    * them what others write, and without this secret it lets nobody in.
    */

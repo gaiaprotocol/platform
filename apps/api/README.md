@@ -28,7 +28,7 @@ Apps can read a second cookie, `gaia_seat`. It says which sign-in the browser ha
 
 `godMode` is true when the account's wallets hold at least one of The Gods. It is at most five minutes old, and `null` when the chain could not be reached.
 
-Apps that may call these are listed in `APP_ORIGINS` in `wrangler.jsonc`. For local development put your origin in `.dev.vars`, for example `APP_ORIGINS=http://localhost:5173`.
+Apps that may call these are listed in `APP_ORIGINS` in `wrangler.jsonc`. An app that is tried before it opens can be at an address that nobody knows: the secret `PREVIEW_ORIGIN` lets it in too. For local development put your origin in `.dev.vars`, for example `APP_ORIGINS=http://localhost:5173`.
 
 ## The Gods data
 

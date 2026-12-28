@@ -99,6 +99,21 @@ describe("a push message", () => {
     expect(Buffer.from(posts[0]!.body).toString("latin1")).not.toContain("ana.gaia");
   });
 
+  it("leads to where the app is tried, before it opens", async () => {
+    const { phone, browser } = await asleep();
+    await runInDurableObject(hall(), (it) => {
+      it["env"] = { ...it["env"], PREVIEW_ORIGIN: "https://quiet-otter.example" };
+    });
+    const ana = await Phone.open();
+    const { message } = await ana.write(phone.id, "Hi");
+    await arrived(1);
+    const { navigate } = browser.read(posts[0]!.body);
+    expect(navigate).toBe(`https://quiet-otter.example/chat/${message.room}`);
+    // The push service cannot read that, but it can read who we are.
+    const [, token = ""] = /^vapid t=([^,]+)/.exec(posts[0]!.headers.get("authorization")!) ?? [];
+    expect(Buffer.from(token.split(".")[1]!, "base64url").toString()).not.toContain("quiet-otter");
+  });
+
   it("is signed with our key, for this push service", async () => {
     const { phone } = await asleep();
     const ana = await Phone.open();

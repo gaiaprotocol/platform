@@ -5,7 +5,8 @@
   "main": "worker/index.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
-  "routes": [{ "pattern": "valhalla.gaia.cc", "custom_domain": true }],
+  // Until the opening nothing leads here, because valhalla.gaia.cc belongs to apps/closed. From then on:
+  // "routes": [{ "pattern": "valhalla.gaia.cc", "custom_domain": true }],
   // Where notifications lead.
   "vars": { "APP_URL": "https://valhalla.gaia.cc" },
   "assets": {

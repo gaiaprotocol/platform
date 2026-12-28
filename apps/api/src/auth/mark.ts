@@ -4,16 +4,18 @@ import { deleteCookie, setCookie } from "hono/cookie";
 import type { Session } from "./session.ts";
 import { SESSION_LIFETIME_MS } from "./session.ts";
 
-const SITE = "gaia.cc";
+/** This API answers next to our apps on both. The second one is for trying an app before it opens. */
+const SITES = ["gaia.cc", "gaiaprotocol.workers.dev"];
 
 const optionsFor = (c: Context) => {
   const { hostname } = new URL(c.req.url);
+  const site = SITES.find((name) => hostname.endsWith(`.${name}`));
   return {
     path: "/",
     secure: true,
     sameSite: "Strict",
     // On a computer of ours, the apps and the API are on the same host.
-    ...(hostname.endsWith(`.${SITE}`) ? { domain: SITE } : {}),
+    ...(site ? { domain: site } : {}),
   } as const;
 };
 

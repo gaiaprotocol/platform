@@ -22,6 +22,10 @@ const canonical = new URL(Astro.url.pathname, Astro.site).href;
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="canonical" href={canonical} />
+    {
+      /* Only the real one talks to the real address of the API. */
+      import.meta.env.PUBLIC_GAIA_API && <meta name="robots" content="noindex" />
+    }
     <meta name="theme-color" content="#0b0a08" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/favicon.ico" sizes="any" />

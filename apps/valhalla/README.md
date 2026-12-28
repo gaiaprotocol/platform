@@ -48,7 +48,7 @@ Everything is in one Durable Object that sleeps between messages (WebSocket hibe
 
 Nobody can use up the day of everyone else. One person has a twentieth of it (`worker/budget.ts`), which is about a thousand messages, and can begin 30 chats a day and send 100 photos. Once that is used up they can only read until the next day, and after twice as much they cannot come in.
 
-All photos together stop at 9 GB, before R2 costs anything, and those of one person at 300 MB. They go from R2 to people without passing through the hall, which has 128 MB of memory. When a limit of Cloudflare is reached, Valhalla stops until the next day, and nothing is charged.
+All photos together stop at 4 GB, and those of one person at 300 MB. R2 stores 10 GB for free, and the pictures of the gods take 4.5 of them. Photos go from R2 to people without passing through the hall, which has 128 MB of memory. When a limit of Cloudflare is reached, Valhalla stops until the next day, and nothing is charged.
 
 ## Working on it
 
@@ -64,9 +64,7 @@ Try changes in Safari and in Chrome: they differ in the keyboard, in how a list 
 
 ## Setting it up
 
-gaia-api cannot be deployed without this Worker, so this one goes first.
-
-valhalla.gaia.cc belongs to `apps/closed` until the opening. Before the first deployment, put another address in `routes` and `APP_URL` in `wrangler.jsonc`, and in `APP_ORIGINS` of gaia-api. It has to be under gaia.cc, or browsers do not send the cookies along.
+gaia-api cannot be deployed without this Worker, so this one goes first. Nothing on the internet leads to it yet, because valhalla.gaia.cc belongs to `apps/closed` until the opening.
 
 ```bash
 # In apps/valhalla. The bucket deletes by itself what the hall failed to delete.
@@ -90,12 +88,27 @@ Then open gods.gaia.cc once in every browser that the people who run Gaia are si
 
 After that Valhalla is open for the operators alone. The secret `VALHALLA_GUESTS` of gaia-api lets others in: their wallets, separated by commas. Guests need a god like everyone else, and they are not covered. What they write is still there after the opening, unless they take it back.
 
+Until then the app is at an address that nobody can guess. It is the name of a Worker that has nothing but the files of the app (`preview.jsonc`), so choose one with many random letters and keep it out of commits and pull requests:
+
+```bash
+# In apps/valhalla
+NAME=…
+PUBLIC_GAIA_API=https://gaia-api.gaiaprotocol.workers.dev pnpm astro build --outDir .wrangler/preview
+pnpm wrangler deploy --config preview.jsonc --name "$NAME"
+
+# In apps/valhalla, and once more in apps/api
+printf "https://$NAME.gaiaprotocol.workers.dev" | pnpm wrangler secret put PREVIEW_ORIGIN
+```
+
+An address under gaia.cc would not stay a secret. Cloudflare gets a certificate for each of them, and anyone can look up which certificates there are. A single one covers everything on gaiaprotocol.workers.dev. gaia-api answers there too, so browsers send its cookies along.
+
 ### Opening it
 
-1. Take valhalla.gaia.cc off `apps/closed`, put it back in `wrangler.jsonc`, and deploy this Worker.
+1. Take valhalla.gaia.cc off `apps/closed`, put `routes` back in `wrangler.jsonc`, deploy this Worker, and delete its secret `PREVIEW_ORIGIN`. Notifications lead to valhalla.gaia.cc from then on.
 2. Deploy `apps/site` with the day of the opening in `src/pages/privacy.astro` and `src/pages/child-safety-policy.astro`.
 3. `pnpm wrangler secret put VALHALLA_GUESTS` in `apps/api`, with the word `everyone`. From then on everyone with a god can come in.
 4. Change what `apps/site`, `apps/gods` and `apps/closed` say about Valhalla.
+5. Delete the Worker of the preview, and `PREVIEW_ORIGIN` in gaia-api. Whoever has the preview on their home screen removes it there and adds valhalla.gaia.cc instead.
 
 ### Later
 
