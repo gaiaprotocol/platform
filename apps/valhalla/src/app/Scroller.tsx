@@ -140,7 +140,7 @@ export class Scroller extends Component<Props, State> {
         onScroll={this.scrolled}
         className="scroll gutter relative flex flex-1 flex-col-reverse [overflow-anchor:none]"
       >
-        <div className="mx-auto w-full max-w-[52rem] px-3 pt-4 pb-2.5">{this.state.shown}</div>
+        <div className="column px-3 pt-4 pb-2.5 wide:px-4">{this.state.shown}</div>
       </div>
     );
   }

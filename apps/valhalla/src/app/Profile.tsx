@@ -29,7 +29,7 @@ export function Profile({ id }: { id: number }) {
   const isMe = useKnown((known) => known.me.id === id);
   if (!person || person.erased) return <Missing>They are not in Valhalla any more.</Missing>;
   return (
-    <section aria-label={nameOf(person)} className="scroll h-full">
+    <section aria-label={nameOf(person)} className="scroll gutter h-full">
       <Picture person={person} />
       {!isMe && <Doing person={person} />}
       <Shelf person={person} />
@@ -55,14 +55,11 @@ function Picture({ person }: { person: Person }) {
         aria-hidden="true"
         className="absolute inset-0 bg-[linear-gradient(rgb(11_10_8/0.5),transparent_24%,transparent_54%,var(--color-bg)_99%)]"
       />
-      <button
-        type="button"
-        aria-label="Back"
-        onClick={() => goBack()}
-        className="tap absolute top-[calc(env(safe-area-inset-top)+0.125rem)] left-2"
-      >
-        <ChevronLeft className="size-7" strokeWidth={1.75} aria-hidden="true" />
-      </button>
+      <div className="column absolute inset-x-0 top-[calc(env(safe-area-inset-top)+0.5rem)] px-2">
+        <button type="button" aria-label="Back" onClick={() => goBack()} className="tap">
+          <ChevronLeft className="size-7" strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      </div>
       <div className="absolute inset-x-5 bottom-0 text-center">
         <h1 className="text-[1.6875rem] leading-tight font-semibold tracking-[-0.01em]">
           {nameOf(person)}

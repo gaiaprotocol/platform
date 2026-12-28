@@ -191,41 +191,44 @@ function Head({ room, other }: { room: Room; other: Person | undefined }) {
   const about = () =>
     other ? go({ at: "person", person: other.id }) : room.id && go({ at: "about", room: room.id });
   return (
-    <header className="relative z-3 flex flex-none items-center gap-2.75 border-b border-line bg-bg pt-[calc(env(safe-area-inset-top)+0.5rem)] pr-1.5 pb-2 pl-2">
-      <button
-        type="button"
-        aria-label={elsewhere ? `Back, ${count(elsewhere, "message")} in other chats` : "Back"}
-        className="flex h-11 items-center font-medium text-accent wide:hidden"
-        onClick={() => goBack()}
-      >
-        <ChevronLeft className="-mr-0.75 size-7" strokeWidth={1.75} aria-hidden="true" />
-        {elsewhere > 0 && <span className="pr-0.5">{elsewhere > 99 ? "99+" : elsewhere}</span>}
-      </button>
-      <button
-        type="button"
-        onClick={about}
-        className="flex min-w-0 flex-1 items-center gap-2.75 text-left wide:pl-2"
-      >
-        <RoomFace
-          room={room}
-          className="h-[min(2.75rem,14vw)] w-[min(2.3125rem,11.8vw)]"
-          showHere
-        />
-        <span className="min-w-0">
-          <b className="block truncate text-[1.03125rem] font-semibold">{titleOf(room, other)}</b>
-          <small className="block truncate text-[0.78125rem] text-muted">
-            <State room={room} other={other} />
-          </small>
-        </span>
-      </button>
-      <button
-        type="button"
-        aria-label="More"
-        className="tap text-accent"
-        onClick={() => openSheet(<RoomMenu room={room} other={other} />)}
-      >
-        <Ellipsis className="size-6" strokeWidth={1.75} aria-hidden="true" />
-      </button>
+    <header className="topbar gutter relative z-3 border-b border-line bg-bg wide:overflow-hidden">
+      {/* On a wide screen its sides and its title line up with the messages below. */}
+      <div className="column flex items-center gap-2.75 pr-1.5 pl-2 wide:pr-0.75">
+        <button
+          type="button"
+          aria-label={elsewhere ? `Back, ${count(elsewhere, "message")} in other chats` : "Back"}
+          className="flex h-11 items-center font-medium text-accent wide:hidden"
+          onClick={() => goBack()}
+        >
+          <ChevronLeft className="-mr-0.75 size-7" strokeWidth={1.75} aria-hidden="true" />
+          {elsewhere > 0 && <span className="pr-0.5">{elsewhere > 99 ? "99+" : elsewhere}</span>}
+        </button>
+        <button
+          type="button"
+          onClick={about}
+          className="flex min-w-0 flex-1 items-center gap-2.75 text-left wide:gap-4.5 wide:pl-2"
+        >
+          <RoomFace
+            room={room}
+            className="h-[min(2.75rem,14vw)] w-[min(2.3125rem,11.8vw)]"
+            showHere
+          />
+          <span className="min-w-0">
+            <b className="block truncate text-[1.03125rem] font-semibold">{titleOf(room, other)}</b>
+            <small className="block truncate text-[0.78125rem] text-muted">
+              <State room={room} other={other} />
+            </small>
+          </span>
+        </button>
+        <button
+          type="button"
+          aria-label="More"
+          className="tap text-accent"
+          onClick={() => openSheet(<RoomMenu room={room} other={other} />)}
+        >
+          <Ellipsis className="size-6" strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      </div>
     </header>
   );
 }

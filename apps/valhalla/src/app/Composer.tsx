@@ -153,7 +153,7 @@ export function Composer({ to, room }: { to: Outgoing["to"]; room: Room }) {
       // On a wide screen, with one line in it, it is as tall as the tabs next to it.
       className="foot gutter relative z-2 overflow-hidden pt-2.25 pb-[max(0.5625rem,env(safe-area-inset-bottom))] in-data-keyboard:pb-2.25 wide:pt-3 wide:pb-[calc(0.375rem+var(--below))]"
     >
-      <div className="mx-auto max-w-[52rem] px-3">
+      <div className="column px-3 wide:px-4">
         {reply && <Answering message={reply} />}
         {pictures.length > 0 && (
           <ul className="flex gap-2.5 overflow-x-auto pb-2.5">
@@ -203,7 +203,7 @@ export function Composer({ to, room }: { to: Outgoing["to"]; room: Room }) {
               aria-label="Message"
               enterKeyHint={isTouch ? "enter" : "send"}
               autoCapitalize="sentences"
-              className="scroll max-h-37 min-h-10 min-w-0 flex-1 resize-none bg-transparent py-2.25 pl-3.75 leading-5.5 outline-none placeholder:text-faint"
+              className="scroll max-h-37 min-h-10 min-w-0 flex-1 resize-none bg-transparent py-2.25 pl-3.75 leading-5.5 outline-none wide:pl-3.25 placeholder:text-faint"
               onChange={(event) => {
                 write(event.target.value);
                 if ("room" in to && event.target.value && !covered) tellTyping(to.room);

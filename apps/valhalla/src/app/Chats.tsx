@@ -27,8 +27,7 @@ import { Count } from "./Messages.tsx";
 import { Results, SearchField } from "./Search.tsx";
 import { confirm, openSheet, Row, SheetRows, SheetText } from "./Sheet.tsx";
 
-const HEADER =
-  "relative z-2 flex-none bg-bg px-3.5 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2";
+const HEADER = "topbar relative z-2 bg-bg px-3.5";
 
 /** All chats of the person, the ones with something new first. */
 export function Chats() {
@@ -56,7 +55,7 @@ function Searching({ room }: { room: number | undefined }) {
   return (
     <>
       <header className={HEADER}>
-        <div className="flex h-11 items-center">
+        <div className="flex h-(--tap) items-center">
           <SearchField
             value={words}
             onChange={setWords}

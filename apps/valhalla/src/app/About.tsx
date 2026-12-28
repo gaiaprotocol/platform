@@ -37,8 +37,8 @@ function AboutRoom({ room }: { room: Room }) {
   const everyone = [...people.values()].filter(({ inside, erased }) => inside && !erased).length;
   const title = titleOf(room, undefined);
   return (
-    <section aria-label={title} className="scroll h-full">
-      <header className="px-2 pt-[calc(env(safe-area-inset-top)+0.5rem)]">
+    <section aria-label={title} className="scroll gutter h-full">
+      <header className="column px-2 pt-[calc(env(safe-area-inset-top)+0.5rem)]">
         <button
           type="button"
           aria-label="Back"

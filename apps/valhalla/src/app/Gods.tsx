@@ -28,15 +28,17 @@ export function Gods() {
 
   return (
     <>
-      <header className="flex-none px-4 pt-[calc(env(safe-area-inset-top)+0.875rem)] pb-3">
-        <h1 className="mb-3 flex items-baseline justify-between text-xl font-semibold">
+      <header className="topbar px-4 wide:mb-3.5">
+        <h1 className="flex items-baseline justify-between text-xl leading-(--tap) font-semibold">
           Gods
           <span className="text-sm font-normal text-muted">
             {count(all.length + 1, "person", "people")}
           </span>
         </h1>
-        <SearchField value={words} onChange={setWords} placeholder="Name or number" />
       </header>
+      <div className="flex-none px-4 pb-3">
+        <SearchField value={words} onChange={setWords} placeholder="Name or number" />
+      </div>
       <div className="scroll min-h-0 flex-1 px-4 pb-6">
         {groups.map(({ title, those }) => (
           <section key={title}>

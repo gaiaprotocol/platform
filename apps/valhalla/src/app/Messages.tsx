@@ -186,17 +186,22 @@ export function Messages({ room }: { room: Room }) {
         {isNews && `${nameIn(newcomer.from)}: ${lineOf(newcomer)}`}
       </p>
       {!isDown && (
-        <button
-          type="button"
-          aria-label={
-            unread ? `${count(unread, "new message")}, go to the newest` : "Go to the newest"
-          }
-          onClick={() => scroller.current?.glideToBottom()}
-          className="absolute right-3.5 bottom-3.5 grid size-11 animate-rise place-items-center rounded-full bg-raised text-accent shadow-[inset_0_0_0_1px_rgb(200_164_93/0.3),0_6px_20px_#000a]"
-        >
-          <ArrowDown className="size-5.5" strokeWidth={1.75} aria-hidden="true" />
-          {unread > 0 && <Count number={unread} className="absolute -top-1.5" />}
-        </button>
+        // It lies over what scrolls, in the same column, with the button that sends below it.
+        <div className="gutter pointer-events-none absolute inset-0 overflow-hidden">
+          <div className="column relative h-full">
+            <button
+              type="button"
+              aria-label={
+                unread ? `${count(unread, "new message")}, go to the newest` : "Go to the newest"
+              }
+              onClick={() => scroller.current?.glideToBottom()}
+              className="pointer-events-auto absolute right-3.5 bottom-3.5 grid size-11 animate-rise place-items-center rounded-full bg-raised text-accent shadow-[inset_0_0_0_1px_rgb(200_164_93/0.3),0_6px_20px_#000a] wide:right-3.25"
+            >
+              <ArrowDown className="size-5.5" strokeWidth={1.75} aria-hidden="true" />
+              {unread > 0 && <Count number={unread} className="absolute -top-1.5" />}
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );

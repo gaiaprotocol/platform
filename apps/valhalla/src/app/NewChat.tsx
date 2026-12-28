@@ -45,19 +45,21 @@ export function NewChat() {
         void begin();
       }}
     >
-      <header className="flex flex-none items-center gap-1 px-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2">
-        <button
-          type="button"
-          aria-label="Back"
-          onClick={() => goBack()}
-          className="tap text-accent"
-        >
-          <ChevronLeft className="size-7" strokeWidth={1.75} aria-hidden="true" />
-        </button>
-        <h1 className="text-lg font-semibold">New chat</h1>
-        <span className="ml-auto pr-3 text-sm text-muted">
-          {chosen.size > 0 && `${chosen.size} chosen`}
-        </span>
+      <header className="topbar gutter wide:mb-3.5 wide:overflow-hidden">
+        <div className="column flex items-center gap-1.5 px-2">
+          <button
+            type="button"
+            aria-label="Back"
+            onClick={() => goBack()}
+            className="tap text-accent"
+          >
+            <ChevronLeft className="size-7" strokeWidth={1.75} aria-hidden="true" />
+          </button>
+          <h1 className="text-lg font-semibold">New chat</h1>
+          <span className="ml-auto pr-2 text-sm text-muted">
+            {chosen.size > 0 && `${chosen.size} chosen`}
+          </span>
+        </div>
       </header>
       <ChoosePeople chosen={chosen} onChange={setChosen} leaveOut={[]} most={LIMITS.group - 1} />
       <div className="mx-auto grid w-full max-w-lg flex-none gap-2.5 px-4.5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]">
@@ -107,12 +109,14 @@ export function ChoosePeople({
   };
   return (
     <>
-      <div className="flex-none px-4 pb-2">
-        <SearchField value={words} onChange={setWords} placeholder="Name or number" />
+      <div className="gutter flex-none overflow-hidden">
+        <div className="column px-4 pb-2">
+          <SearchField value={words} onChange={setWords} placeholder="Name or number" />
+        </div>
       </div>
-      <ul className="scroll min-h-0 flex-1">
+      <ul className="scroll gutter min-h-0 flex-1">
         {found.map((one) => (
-          <li key={one.id}>
+          <li key={one.id} className="column">
             <Result
               face={<Face person={one.id} showHere className="h-12 w-10" />}
               title={nameOf(one)}

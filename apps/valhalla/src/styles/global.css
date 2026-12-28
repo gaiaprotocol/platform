@@ -124,6 +124,30 @@
 }
 
 /*
+ * What a wide screen shows beside the list keeps to one column: a chat, the bars above and below it,
+ * and whatever opens over it. Their sides meet, however wide the window is.
+ */
+@utility column {
+  width: 100%;
+  max-width: 52rem;
+  margin-inline: auto;
+}
+
+/*
+ * What stands along the top of the screen, around something as tall as a finger. A wide one shows
+ * two of them side by side, and the lines below them meet.
+ */
+@utility topbar {
+  flex: none;
+  padding-top: calc(env(safe-area-inset-top) + 0.5rem);
+  padding-bottom: 0.5rem;
+
+  @variant wide {
+    border-bottom: 1px solid var(--color-line);
+  }
+}
+
+/*
  * What stands along the bottom of the screen. A wide one shows the tabs and a chat side by side, and
  * the lines above them meet: whatever is not taller by itself is as tall as the tabs.
  */
