@@ -86,7 +86,7 @@ Then open gods.gaia.cc once in every browser that the people who run Gaia are si
 
 ### Trying it first
 
-After that Valhalla is open for the operators alone. The secret `VALHALLA_GUESTS` of gaia-api lets others in: their wallets, separated by commas. Guests need a god like everyone else, and they are not covered. What they write is still there after the opening, unless they take it back.
+After that Valhalla is open for the operators alone. The secret `VALHALLA_GUESTS` of gaia-api lets others in: their wallets, separated by commas. Guests need a god like everyone else, or they borrow one: `0x…=1234` lets that wallet in as god #1234, as long as an operator holds it. They are not covered. What they write is still there after the opening, unless they take it back.
 
 Until then the app is at an address that nobody can guess. It is the name of a Worker that has nothing but the files of the app (`preview.jsonc`), so choose one with many random letters and keep it out of commits and pull requests:
 

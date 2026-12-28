@@ -112,7 +112,7 @@ The messenger itself is in [apps/valhalla](../valhalla/README.md), and this API 
 
 - **What others see.** One god, and the name and up to twelve other gods of the wallet that holds it. Nobody learns there which other wallets belong to the same account.
 - **Operators.** `OPERATOR_WALLETS` is a secret with the wallets of the people who run Gaia, separated by commas. Valhalla never sends what others write to an account that has one of them, nor to a browser that such an account was ever signed in on. While the secret is missing or not a list of addresses, Valhalla stays closed for everyone.
-- **Guests.** Until Valhalla opens, only the operators come in, and the wallets in the secret `VALHALLA_GUESTS`. The word `everyone` in it opens Valhalla for all who hold a god.
+- **Guests.** Until Valhalla opens, only the operators come in, and the wallets in the secret `VALHALLA_GUESTS`. A wallet with `=1234` behind it comes in as god #1234, as long as an operator holds that god, so nobody has to buy or send one for the trial. The word `everyone` opens Valhalla for all who hold a god.
 - **Seats.** A job tells the hall every ten minutes which accounts hold a god, which sign-ins there are, and which accounts are Gaia's own. The hall closes the seats of the others. Signing out closes Valhalla on that browser at once, and so does signing in as someone else.
 
 This Worker cannot be deployed before `gaia-valhalla` is there.

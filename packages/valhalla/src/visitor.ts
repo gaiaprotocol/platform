@@ -10,7 +10,7 @@ export interface Caller {
   covered: boolean;
 }
 
-/** Someone at the door, who holds a god. */
+/** Someone at the door, who holds a god or borrows one. */
 export interface Visitor extends Caller {
   /**
    * All of their wallets, hashed. Whoever comes back with one of them under another account is
@@ -48,7 +48,7 @@ export const callerOf = <T extends Caller = Caller>(request: { headers: Headers 
 export interface Roster {
   /** When it was put together, in milliseconds. */
   madeAt: number;
-  /** The accounts that hold a god. */
+  /** The accounts that hold a god or borrow one. */
   holders: string[];
   /** The sign-ins that have not ended. */
   sessions: string[];

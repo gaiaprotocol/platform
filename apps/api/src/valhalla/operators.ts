@@ -26,18 +26,33 @@ export const isOperator = (env: Env, wallets: readonly string[]) => {
   return wallets.some((wallet) => operators?.has(wallet.toLowerCase() as Address));
 };
 
+/** The wallets of the guests in lowercase, each with the god it borrows, if it does. */
+const guestsOf = (env: Env) =>
+  new Map(
+    (env.VALHALLA_GUESTS ?? "").split(",").map((guest) => {
+      const [wallet = "", god] = guest.split("=").map((part) => part.trim().toLowerCase());
+      return [wallet, god ? Number(god) : undefined];
+    }),
+  );
+
 /**
  * Whether Valhalla is open for someone. A deployment opens it for nobody but the operators and
  * their guests, so that they can try it before everyone else comes.
  */
 export function isInvited(env: Env, wallets: readonly string[]): boolean {
-  const guests = (env.VALHALLA_GUESTS ?? "").split(",").map((guest) => guest.trim().toLowerCase());
+  const guests = guestsOf(env);
   return (
-    guests.includes("everyone") ||
+    guests.has("everyone") ||
     isOperator(env, wallets) ||
-    wallets.some((wallet) => guests.includes(wallet.toLowerCase()))
+    wallets.some((wallet) => guests.has(wallet.toLowerCase()))
   );
 }
+
+/** The guests who borrow a god, so that nobody has to buy or send one to try Valhalla. */
+export const borrowersOf = (env: Env): { wallet: Address; god: number }[] =>
+  [...guestsOf(env)].flatMap(([wallet, god]) =>
+    god !== undefined && isAddress(wallet) ? [{ wallet, god }] : [],
+  );
 
 /** Marks the browser of an operator. */
 export function coverOperators(c: AppContext, wallets: readonly string[]) {

@@ -166,6 +166,45 @@ describe("the door of Valhalla", () => {
     expect(await enter(stranger)).toMatchObject({ god: 124, covered: false });
   });
 
+  it("lets a guest borrow a god from an operator, and from nobody else", async () => {
+    const [ours, guest, other] = [newWallet(), newWallet(), newWallet()];
+    await give(ours, 125, 126);
+    await nameIt(ours, "the lender");
+    await give(other, 127);
+    const browser = await signedIn(guest, fakeChain());
+    browser.env.OPERATOR_WALLETS = `${operator.address}, ${ours.address}`;
+    const lend = (loan: string) => {
+      browser.env.VALHALLA_GUESTS = `${other.address}=125, ${guest.address}${loan}`;
+    };
+    for (const loan of ["", "=", "=127", "=9999", "=#126", "=126 or so"]) {
+      lend(loan);
+      expect(await refusal(browser)).toBe("noGod");
+    }
+    lend(" = 126");
+    expect(await enter(browser)).toMatchObject({
+      covered: false,
+      official: false,
+      god: 126,
+      element: "Fire",
+      image: picture(126),
+      name: null,
+      gods: [{ id: 126, image: picture(126) }],
+      held: 1,
+    });
+  });
+
+  it("needs no loan for those who hold a god themselves", async () => {
+    const [ours, guest] = [newWallet(), newWallet()];
+    await give(ours, 128);
+    const browser = await signedIn(guest);
+    browser.env.OPERATOR_WALLETS = ours.address;
+    browser.env.VALHALLA_GUESTS = `${guest.address}=128`;
+    // The loan bridges the time until we have heard which god is theirs.
+    expect(await enter(browser)).toMatchObject({ god: 128 });
+    await give(guest, 129);
+    expect(await enter(browser)).toMatchObject({ god: 129 });
+  });
+
   it("says so when the hall does not answer", async () => {
     const wallet = newWallet();
     await give(wallet, 131);
@@ -549,6 +588,21 @@ describe("the roster", () => {
     expect(holders.filter((id) => id === withGods)).toHaveLength(1);
     expect(holders).not.toContain(without);
     expect(madeAt).toBeGreaterThanOrEqual(before);
+  });
+
+  it("has the guests who borrow a god, for as long as they do", async () => {
+    const [guest, both] = [newWallet(), newWallet()];
+    await give(both, 603);
+    const ids = await Promise.all(
+      [guest, both].map(async (wallet) => (await (await signedIn(wallet)).me())?.id),
+    );
+    const { binding } = fakeHall();
+    const holders = async (guests: string) => {
+      await keepSeats({ ...env, VALHALLA_GUESTS: guests, VALHALLA: binding as never });
+      return binding.compare.mock.lastCall?.[0].holders.filter((id) => ids.includes(id)).sort();
+    };
+    expect(await holders(`${guest.address}=1, ${both.address}=2`)).toEqual([...ids].sort());
+    expect(await holders(`${guest.address}, ${both.address}`)).toEqual([ids[1]]);
   });
 
   it("has the sign-ins that are left", async () => {

@@ -7,7 +7,7 @@ import type { ChainReader } from "../chain.ts";
 import type { Env } from "../env.ts";
 import { type AppContext, db, forOurApps, isFromOurApps, signInFirst } from "../http.ts";
 import { walletsOf } from "../names/store.ts";
-import { faceOf, namesFor } from "./door.ts";
+import { borrowedFace, faceOf, namesFor } from "./door.ts";
 import { isCoveredBrowser, isInvited, isOperator, operatorWallets } from "./operators.ts";
 
 /** Browsers do not tell an app why a socket was refused, but they do tell why one was closed. */
@@ -52,9 +52,10 @@ export function valhallaRoutes(chain: ChainReader) {
     if (!session) return "signedOut";
     const { wallets, godMode } = await getAccount(db(c), chain, session.userId);
     if (godMode === null || !isInvited(c.env, wallets)) return "notNow";
-    if (!godMode) return "noGod";
-    const face = await faceOf(db(c), session.userId);
-    if (!face) return "godOnItsWay";
+    const face =
+      (godMode ? await faceOf(db(c), session.userId) : undefined) ??
+      (await borrowedFace(c.env, wallets));
+    if (!face) return godMode ? "godOnItsWay" : "noGod";
     const official = isOperator(c.env, wallets);
     return {
       account: session.userId,

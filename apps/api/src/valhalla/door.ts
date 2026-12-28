@@ -1,11 +1,11 @@
 import type { Visitor } from "@gaiaprotocol/valhalla/visitor";
-import { asc, eq, inArray, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
 import { type DrizzleD1Database, drizzle } from "drizzle-orm/d1";
 import { hash, liveSessions } from "../auth/session.ts";
 import { gods, names, users, wallets } from "../db/schema.ts";
 import type { Env } from "../env.ts";
 import { thumbnailUrl } from "../gods/images.ts";
-import { operatorWallets } from "./operators.ts";
+import { borrowersOf, operatorWallets } from "./operators.ts";
 
 /** How many of someone's gods others get to see. */
 const SHOWN = 12;
@@ -54,6 +54,29 @@ export async function faceOf(db: DrizzleD1Database, userId: string): Promise<Fac
   };
 }
 
+/**
+ * The face of a guest who borrows a god. An operator has to hold it, or guests could go about as
+ * the god of someone who knows nothing of it. The name of that wallet stays with the operator.
+ */
+export async function borrowedFace(
+  env: Env,
+  addresses: readonly string[],
+): Promise<Face | undefined> {
+  const mine = addresses.map((address) => address.toLowerCase());
+  const loan = borrowersOf(env).find(({ wallet }) => mine.includes(wallet));
+  if (!loan) return;
+  const lenders = [...(operatorWallets(env) ?? [])];
+  const god = await drizzle(env.DB)
+    .select({ id: gods.tokenId, element: gods.type, image: gods.image })
+    .from(gods)
+    .where(and(eq(gods.tokenId, loan.god), inArray(gods.owner, lenders)))
+    .get();
+  if (!god) return;
+  const { id, element } = god;
+  const image = thumbnailUrl(god.image);
+  return { god: id, element, image, name: null, gods: [{ id, image }], held: 1 };
+}
+
 /** Nothing else has to wait or fail when Valhalla does not hear of it: `keepSeats` tells it again. */
 async function tellValhalla(what: string, work: Promise<void> | undefined) {
   try {
@@ -72,8 +95,8 @@ export const coverInValhalla = (env: Env, account: string) =>
   tellValhalla("Covering an account", env.VALHALLA?.cover(account));
 
 /**
- * Tells Valhalla who holds a god, which sign-ins there are, and which accounts are Gaia's own. It
- * lets go of everyone else, whether or not it heard of the change before.
+ * Tells Valhalla who holds or borrows a god, which sign-ins there are, and which accounts are
+ * Gaia's own. It lets go of everyone else, whether or not it heard of the change before.
  */
 export async function keepSeats(env: Env) {
   if (!env.VALHALLA) return;
@@ -81,14 +104,20 @@ export async function keepSeats(env: Env) {
   const db = drizzle(env.DB);
   const accountsWith = (wallet: SQL) =>
     db.selectDistinct({ id: wallets.userId }).from(wallets).where(wallet);
-  const [holders, sessions, operators] = await db.batch([
+  const [holders, borrowers, sessions, operators] = await db.batch([
     accountsWith(inArray(wallets.address, db.select({ owner: gods.owner }).from(gods))),
+    accountsWith(
+      inArray(
+        wallets.address,
+        borrowersOf(env).map(({ wallet }) => wallet),
+      ),
+    ),
     liveSessions(db),
     accountsWith(inArray(wallets.address, [...(operatorWallets(env) ?? [])])),
   ]);
   await env.VALHALLA.compare({
     madeAt,
-    holders: holders.map(({ id }) => id),
+    holders: [...new Set([...holders, ...borrowers].map(({ id }) => id))],
     sessions: sessions.map(({ name }) => name),
     operators: operators.map(({ id }) => id),
   });
