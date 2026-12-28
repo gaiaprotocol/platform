@@ -99,6 +99,23 @@ describe("a push message", () => {
     expect(Buffer.from(posts[0]!.body).toString("latin1")).not.toContain("ana.gaia");
   });
 
+  it("goes to the people who run Gaia in a rehearsal, and to them no more after it", async () => {
+    const ours = { covered: true, rehearsal: true };
+    const { phone, browser } = await asleep({ ...ours, official: true });
+    const ana = await Phone.open({ ...ours, name: "ana" });
+    const { room } = (await ana.write(phone.id, "Hi")).message;
+    await arrived(1);
+    expect(browser.read(posts[0]!.body)).toMatchObject({ title: "ana.gaia" });
+
+    const notice = () =>
+      runInDurableObject(hall(), (it) =>
+        it["noticeFor"]({ room, person: phone.id, from: ana.id, due: 0 }),
+      );
+    expect(await notice()).toMatchObject({ title: "ana.gaia" });
+    await Phone.open();
+    expect(await notice()).toBeUndefined();
+  });
+
   it("leads to where the app is tried, before it opens", async () => {
     const { phone, browser } = await asleep();
     await runInDurableObject(hall(), (it) => {

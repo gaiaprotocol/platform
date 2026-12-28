@@ -65,6 +65,9 @@ describe("a covered account", () => {
       for (const secret of [photo.id, "😢", "🔥", "3210"]) expect(all).not.toContain(secret);
     }
     expect((await request(`photos/${photo.id}`, gaia.who)).status).toBe(404);
+    expect((await request(`photos/${photo.id}`, ben.who)).status).toBe(200);
+    // Nor does anyone on a device that is covered.
+    expect((await request(`photos/${photo.id}`, { ...ben.who, covered: true })).status).toBe(404);
 
     // They do see that something is going on, and their own words.
     const { messages } = await gaia.ask("history", { room: HALL });
@@ -94,6 +97,19 @@ describe("a covered account", () => {
     const { seq } = (await ana.say(HALL, WORDS.hall)).message;
     await expect(gaia.ask("react", { room: HALL, seq, emoji: "👍" })).rejects.toThrow("not there");
     await expect(gaia.ask("report", { room: HALL, seq })).rejects.toThrow("not there");
+  });
+
+  it("does not count among those who have read something", async () => {
+    const gaia = await Phone.open({ covered: true });
+    const ana = await Phone.open();
+    const { id: room } = await ana.makeGroup(WORDS.title, [gaia.id]);
+    await gaia.ask("accept", { room });
+    const { seq } = (await ana.say(room, WORDS.group)).message;
+    gaia.tell({ t: "read", room, seq });
+    await gaia.rest();
+    expect(await ana.rest("seen")).toEqual([]);
+    const { rooms } = (await Phone.open(ana.who)).welcome;
+    expect(rooms.find(({ id }) => id === room)?.seen).toBeLessThan(seq);
   });
 
   it("has no private chats", async () => {
@@ -156,11 +172,15 @@ describe("a covered account", () => {
     const who = visitor({ official: true, covered: true });
     await Phone.open(who);
     const ana = await Phone.open();
+    const ben = await Phone.open();
     await ana.say(HALL, WORDS.hall);
     await refuseToWrite();
     const gaia = await Phone.open({ ...who, name: "a new name" });
     expect(gaia.welcome.stats?.messagesToday).toBe(1);
-    expect(gaia.raw.join()).not.toContain(WORDS.hall);
+    // It cannot be written down that this one is covered since today.
+    const late = await Phone.open({ ...ben.who, covered: true });
+    expect(late.welcome.me.covered).toBe(true);
+    for (const { raw } of [gaia, late]) expect(raw.join()).not.toContain(WORDS.hall);
   });
 });
 

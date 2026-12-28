@@ -26,14 +26,42 @@ export const isOperator = (env: Env, wallets: readonly string[]) => {
   return wallets.some((wallet) => operators?.has(wallet.toLowerCase() as Address));
 };
 
-/** The wallets of the guests in lowercase, each with the god it borrows, if it does. */
+interface Guest {
+  /** The god it borrows, if it does. */
+  god: number | undefined;
+  /** It is another wallet of someone who runs Gaia. */
+  ours: boolean;
+}
+
+/** The guests, by their wallets in lowercase. */
 const guestsOf = (env: Env) =>
   new Map(
-    (env.VALHALLA_GUESTS ?? "").split(",").map((guest) => {
-      const [wallet = "", god] = guest.split("=").map((part) => part.trim().toLowerCase());
-      return [wallet, god ? Number(god) : undefined];
+    (env.VALHALLA_GUESTS ?? "").split(",").map((guest): [string, Guest] => {
+      const [who = "", god] = guest.split("=").map((part) => part.trim().toLowerCase());
+      const wallet = who.replace(/^ours:\s*/, "");
+      const ours = wallet !== who && isAddress(wallet);
+      return [wallet, { god: god ? Number(god) : undefined, ours }];
     }),
   );
+
+/** The wallets of the people who run Gaia: the operators', and those that are only guests. */
+export const ourWallets = (env: Env): Address[] => [
+  ...(operatorWallets(env) ?? []),
+  ...[...guestsOf(env)].flatMap(([wallet, { ours }]) => (ours ? [wallet as Address] : [])),
+];
+
+/** Whether Valhalla covers what others write for an account with these wallets. */
+export const isOurs = (env: Env, wallets: readonly string[]) => {
+  const ours = ourWallets(env);
+  return wallets.some((wallet) => ours.includes(wallet.toLowerCase() as Address));
+};
+
+/**
+ * Whether nobody can come in but the people who run Gaia. Everything in the hall is their own
+ * then, so it covers nothing, and they get to see it the way everyone will.
+ */
+export const isRehearsal = (env: Env) =>
+  [...guestsOf(env)].every(([wallet, { ours }]) => ours || wallet === "");
 
 /**
  * Whether Valhalla is open for someone. A deployment opens it for nobody but the operators and
@@ -50,13 +78,13 @@ export function isInvited(env: Env, wallets: readonly string[]): boolean {
 
 /** The guests who borrow a god, so that nobody has to buy or send one to try Valhalla. */
 export const borrowersOf = (env: Env): { wallet: Address; god: number }[] =>
-  [...guestsOf(env)].flatMap(([wallet, god]) =>
+  [...guestsOf(env)].flatMap(([wallet, { god }]) =>
     god !== undefined && isAddress(wallet) ? [{ wallet, god }] : [],
   );
 
-/** Marks the browser of an operator. */
+/** Marks the browser of someone who runs Gaia. */
 export function coverOperators(c: AppContext, wallets: readonly string[]) {
-  if (!isOperator(c.env, wallets)) return;
+  if (!isOurs(c.env, wallets)) return;
   setCookie(c, COOKIE, "1", {
     prefix: "host",
     path: "/",

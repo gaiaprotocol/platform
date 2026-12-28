@@ -28,8 +28,8 @@ export interface Env {
   OPERATOR_WALLETS?: string;
   /**
    * Secret: whose wallets can come into Valhalla besides the operators', separated by commas.
-   * "0x…=1234" also lends that wallet the god #1234 of an operator, and "everyone" opens Valhalla
-   * for all who hold a god.
+   * "0x…=1234" also lends that wallet the god #1234 of an operator, "ours:0x…" is another wallet
+   * of someone who runs Gaia, and "everyone" opens Valhalla for all who hold a god.
    */
   VALHALLA_GUESTS?: string;
   /** Secret: the private key that signs vouchers for ENS. Without it, names cannot be put on ENS. */

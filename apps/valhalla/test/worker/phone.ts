@@ -38,6 +38,7 @@ export const compare = (roster: Partial<Roster>) =>
     holders: [],
     sessions: ["first"],
     operators: [],
+    rehearsal: false,
     ...roster,
   });
 
@@ -85,6 +86,7 @@ export const visitor = (about: Partial<Visitor> = {}): Visitor => {
     held: 1,
     official: false,
     covered: false,
+    rehearsal: false,
     wallets: [crypto.randomUUID()],
     ...about,
   };

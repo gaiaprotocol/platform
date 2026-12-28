@@ -5,7 +5,7 @@ import { hash, liveSessions } from "../auth/session.ts";
 import { gods, names, users, wallets } from "../db/schema.ts";
 import type { Env } from "../env.ts";
 import { thumbnailUrl } from "../gods/images.ts";
-import { borrowersOf, operatorWallets } from "./operators.ts";
+import { borrowersOf, isRehearsal, operatorWallets, ourWallets } from "./operators.ts";
 
 /** How many of someone's gods others get to see. */
 const SHOWN = 12;
@@ -113,13 +113,14 @@ export async function keepSeats(env: Env) {
       ),
     ),
     liveSessions(db),
-    accountsWith(inArray(wallets.address, [...(operatorWallets(env) ?? [])])),
+    accountsWith(inArray(wallets.address, ourWallets(env))),
   ]);
   await env.VALHALLA.compare({
     madeAt,
     holders: [...new Set([...holders, ...borrowers].map(({ id }) => id))],
     sessions: sessions.map(({ name }) => name),
     operators: operators.map(({ id }) => id),
+    rehearsal: isRehearsal(env),
   });
 }
 

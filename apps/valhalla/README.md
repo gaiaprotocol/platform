@@ -25,7 +25,7 @@ Every ten minutes gaia-api tells the hall who holds a god, which sign-ins there 
 
 - **Sealed.** Text, photos and the names of groups are encrypted (AES-256-GCM) before they are stored. This is not end-to-end encryption: the server opens them to pass them on. Whoever has both the key and the database can read everything, so nobody should have them.
 - **90 days.** The hall deletes messages and photos that are older. Phones may keep them for longer.
-- **Not for the people who run Gaia.** The wallets in `OPERATOR_WALLETS` of gaia-api make an account _covered_, as soon as one of them is on it. The hall never sends it what others write, nor their names, photos, reactions and groups. It gets numbers instead, such as how many messages there were today. An account that was covered once stays so, and so does the next one with a wallet of it. A cookie covers every browser that it was signed in on, whoever signs in there later. Without that list, Valhalla does not open for anyone.
+- **Not for the people who run Gaia.** The wallets in `OPERATOR_WALLETS` of gaia-api make an account _covered_, as soon as one of them is on it. The hall never sends it what others write, nor their names, photos, reactions and groups. It gets numbers instead, such as how many messages there were today. An account that was covered once stays so, and so does the next one with a wallet of it. A cookie covers every browser that it was signed in on, whoever signs in there later. Without that list, Valhalla does not open for anyone. Only while nobody else has ever been in the hall is nothing covered (see [Trying it first](#trying-it-first)).
 - **For one person on each device.** Someone else can sign in on it, also in another app of ours. Before the app shows anything it looks at the cookie `gaia_seat`, which says whose sign-in the browser has, and it deletes what belongs to somebody else.
 - **Not in logs.** Errors are logged by their name alone, and this Worker does not log requests.
 - **Not in notifications.** They say who wrote, never what. They are encrypted for one device, so the push services that carry them cannot read even that.
@@ -86,7 +86,9 @@ Then open gods.gaia.cc once in every browser that the people who run Gaia are si
 
 ### Trying it first
 
-After that Valhalla is open for the operators alone. The secret `VALHALLA_GUESTS` of gaia-api lets others in: their wallets, separated by commas. Guests need a god like everyone else, or they borrow one: `0x…=1234` lets that wallet in as god #1234, as long as an operator holds it. They are not covered. What they write is still there after the opening, unless they take it back.
+After that Valhalla is open for the operators alone. The secret `VALHALLA_GUESTS` of gaia-api lets others in: their wallets, separated by commas. Guests need a god like everyone else, or they borrow one: `0x…=1234` lets that wallet in as god #1234, as long as an operator holds it. What they write is still there after the opening, unless they take it back.
+
+`ours:` in front, as in `ours:0x…=1234`, says that a guest is someone who runs Gaia, with another wallet. While all guests are, it is a rehearsal: everything in the hall is their own, so nothing is covered, and all of them have private chats and notifications. That is how they get to see what everyone will. It ends for good when the first other guest comes in. Before that one is inside, the hall hangs up on everybody else, and the operators come back covered, and so do the wallets with `ours:`. Other guests are not covered.
 
 Until then the app is at an address that nobody can guess. It is the name of a Worker that has nothing but the files of the app (`preview.jsonc`), so choose one with many random letters and keep it out of commits and pull requests:
 
@@ -106,7 +108,7 @@ An address under gaia.cc would not stay a secret. Cloudflare gets a certificate 
 
 1. Take valhalla.gaia.cc off `apps/closed`, put `routes` back in `wrangler.jsonc`, deploy this Worker, and delete its secret `PREVIEW_ORIGIN`. Notifications lead to valhalla.gaia.cc from then on.
 2. Deploy `apps/site` with the day of the opening in `src/pages/privacy.astro` and `src/pages/child-safety-policy.astro`.
-3. `pnpm wrangler secret put VALHALLA_GUESTS` in `apps/api`, with the word `everyone`. From then on everyone with a god can come in.
+3. `pnpm wrangler secret put VALHALLA_GUESTS` in `apps/api`, with the word `everyone`. From then on everyone with a god can come in. The hall remembers which accounts were `ours:`, and covers them.
 4. Change what `apps/site`, `apps/gods` and `apps/closed` say about Valhalla.
 5. Delete the Worker of the preview, and `PREVIEW_ORIGIN` in gaia-api. Whoever has the preview on their home screen removes it there and adds valhalla.gaia.cc instead.
 

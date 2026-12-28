@@ -470,7 +470,7 @@ export class Store {
     this.run("UPDATE strikes SET person = ? WHERE person = ?", person, earlier);
   }
 
-  /** From now on they get nothing that others write. */
+  /** From now on they get nothing that others write, or once the rehearsal is over. */
   cover(person: number) {
     this.run("UPDATE people SET covered = 1 WHERE id = ?", person);
     this.forgetListeners();
@@ -943,6 +943,8 @@ export class Store {
     session === undefined
       ? this.run("DELETE FROM devices WHERE person = ?", person)
       : this.run("DELETE FROM devices WHERE person = ? AND session = ?", person, session);
+  removeDevicesOfCovered = () =>
+    this.run("DELETE FROM devices WHERE person IN (SELECT id FROM people WHERE covered)");
   /** Lets go of the devices of sign-ins that are not on the list, unless they came after the time given. */
   keepDevicesOf = (sessions: string[], before: number) =>
     this.run(

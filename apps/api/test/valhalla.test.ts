@@ -75,6 +75,7 @@ describe("the door of Valhalla", () => {
       account: (await browser.me())?.id,
       session: expect.stringMatching(/^[0-9a-f]{16}$/),
       covered: false,
+      rehearsal: false,
       wallets: [expect.stringMatching(/^[0-9a-f]{32}$/)],
       official: false,
       god: 101,
@@ -405,6 +406,72 @@ describe("those who run Gaia", () => {
   });
 });
 
+describe("a rehearsal", () => {
+  it("lasts while nobody can come in but the people who run Gaia", async () => {
+    const [ours, second, stranger] = [newWallet(), newWallet(), newWallet()];
+    await give(ours, 321);
+    const browser = await signedIn(ours);
+    browser.env.OPERATOR_WALLETS = ours.address;
+    const isRehearsal = async (guests: string | undefined) => {
+      if (guests === undefined) delete browser.env.VALHALLA_GUESTS;
+      else browser.env.VALHALLA_GUESTS = guests;
+      // Whether it is one or not, gaia-api says who is to be covered. The rest is up to the hall.
+      const visitor = await enter(browser);
+      expect(visitor).toMatchObject({ covered: true, official: true });
+      return visitor.rehearsal;
+    };
+    const mine = `ours:${second.address}`;
+    for (const guests of [undefined, "", " , ", mine, ` Ours: ${lower(second)} = 321 ,`])
+      expect(await isRehearsal(guests), guests).toBe(true);
+    for (const guests of [
+      "everyone",
+      "ours:everyone",
+      "ours:0x123",
+      second.address,
+      `${second.address}=321`,
+      `${mine}, everyone`,
+      `${mine}, ${stranger.address}`,
+      `${stranger.address}, ${mine}`,
+      `${mine}, ${second.address}`,
+      `${mine}, 0x123`,
+    ])
+      expect(await isRehearsal(guests), guests).toBe(false);
+  });
+
+  it("has other wallets of theirs in it, which are covered like the operators' afterwards", async () => {
+    const [ours, guest] = [newWallet(), newWallet()];
+    await give(ours, 322);
+    const browser = await signedIn(guest, fakeChain());
+    browser.env.OPERATOR_WALLETS = ours.address;
+    for (const [others, rehearsal] of [
+      ["", true],
+      [", everyone", false],
+    ] as const) {
+      browser.env.VALHALLA_GUESTS = `ours:${guest.address}=322${others}`;
+      browser.cookies.delete("__Host-gaia_covered");
+      expect(await enter(browser)).toMatchObject({
+        god: 322,
+        covered: true,
+        rehearsal,
+        official: false,
+      });
+      await browser.fetch("GET", "/valhalla/photos/abc");
+      expect(browser.hall.lastCaller()).toMatchObject({ covered: true });
+      await browser.me();
+      expect(browser.cookies.has("__Host-gaia_covered")).toBe(true);
+      expect(browser.cookies.get("gaia_seat")?.endsWith("-covered")).toBe(!rehearsal);
+    }
+  });
+
+  it("is something the hall hears of when a wallet makes someone one of us", async () => {
+    const [wallet, second] = [newWallet(), newWallet()];
+    const browser = await signedIn(wallet);
+    browser.env.VALHALLA_GUESTS = `ours:${second.address}`;
+    await browser.linkWallet(second);
+    expect(browser.hall.binding.cover.mock.calls).toEqual([[(await browser.me())?.id]]);
+  });
+});
+
 describe("what tells an app whose turn it is", () => {
   const seat = (browser: Browser) => browser.cookies.get("gaia_seat");
 
@@ -624,11 +691,24 @@ describe("the roster", () => {
     const account = (await browser.me())?.id;
     expect((await roster()).operators).toEqual([account]);
     expect((await roster("")).operators).toEqual([]);
+    const guest = newWallet();
+    const theirs = (await (await signedIn(guest)).me())?.id ?? "";
+    const { operators, rehearsal } = await roster(operator.address, `ours:${guest.address}`);
+    expect(operators.sort()).toEqual([account, theirs].sort());
+    expect(rehearsal).toBe(true);
+    const { operators: alone, rehearsal: isOver } = await roster(operator.address, guest.address);
+    expect(alone).toEqual([account]);
+    expect(isOver).toBe(false);
   });
 
-  async function roster(operators: string = operator.address) {
+  async function roster(operators: string = operator.address, guests = "everyone") {
     const { binding } = fakeHall();
-    await keepSeats({ ...env, OPERATOR_WALLETS: operators, VALHALLA: binding as never });
+    await keepSeats({
+      ...env,
+      OPERATOR_WALLETS: operators,
+      VALHALLA_GUESTS: guests,
+      VALHALLA: binding as never,
+    });
     const [found] = binding.compare.mock.lastCall ?? [];
     if (!found) throw new Error("There was no roster");
     return found;

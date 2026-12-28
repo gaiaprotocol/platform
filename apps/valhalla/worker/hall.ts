@@ -182,6 +182,8 @@ const logFailure = (where: string, error: unknown) =>
  * or the names of their groups. `view`, `personView`, `roomView` and `maySee` see to that, and
  * nothing that people wrote leaves the hall in any other way, except in push messages, which
  * covered people do not get, and to the AI, one reported message or new photo at a time.
+ *
+ * Until someone comes in who does not run Gaia, it is a rehearsal, and nobody is covered.
  */
 export class Hall extends DurableObject<Env> implements Doorkeeper {
   private readonly store: Store;
@@ -189,6 +191,8 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
   private readonly seal: Seal;
   private readonly photos: Photos;
   private readonly push: Push;
+  /** Whether nobody was ever in here but the people who run Gaia. */
+  private rehearsal: boolean;
   /** Tests put another one here. */
   judge = judgeWith(this.env.AI);
 
@@ -219,6 +223,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     this.photos = new Photos(env);
     this.push = new Push(env.PUSH_KEY, env.APP_URL);
     this.store = new Store(ctx.storage);
+    this.rehearsal = this.store.recall("opened") === undefined;
     this.budget = new Budget(this.store);
     if (this.store.recall("day") === undefined) {
       this.store.keep("day", today());
@@ -248,13 +253,14 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     if (this.store.isShutOut(visitor)) return turnAway(CLOSED.shutOut);
     const known = this.store.personWith(visitor.account);
     if (known && this.budget.isUsedUp(known.id, 2)) return turnAway(CLOSED.usedUp);
+    if (!visitor.rehearsal) this.endRehearsal();
     const now = Date.now();
     this.sweep(now);
     const { person, changed, earlier } = this.seat(visitor, now);
     const { id } = person;
     if (earlier.length) this.recognize(id, earlier);
     // An account that is covered from now on is covered on its other devices too.
-    const covered = visitor.covered || Boolean(person.covered);
+    const covered = this.isCovered(person, visitor);
     if (covered) this.drawCurtain(id);
     for (const socket of this.socketsOf(id).slice(0, 1 - MOST_SOCKETS))
       this.hangUp(socket, CLOSED.tooMany);
@@ -278,8 +284,10 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
    * still come in then, and read.
    */
   private seat(visitor: Visitor, now: number): ReturnType<Store["arrive"]> {
+    // Accounts of Gaia have no private chats, but a rehearsal is for trying everything.
+    const official = visitor.official && !this.rehearsal;
     try {
-      return this.store.together(() => this.store.arrive(visitor, now));
+      return this.store.together(() => this.store.arrive({ ...visitor, official }, now));
     } catch (error) {
       const person = this.store.personWith(visitor.account);
       if (!person?.inside) throw error;
@@ -296,6 +304,25 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
       this.tellPerson(blocker, (me) => ({ t: "me", me: this.meView(me) }));
     }
   }
+
+  /**
+   * Someone comes in at a time when others can, and from then on that is how it stays. Everyone who
+   * is here starts again, so whoever is to be covered comes back covered. Should it not get written
+   * down, then nobody comes in.
+   */
+  private endRehearsal() {
+    if (!this.rehearsal) return;
+    this.store.together(() => {
+      this.store.keep("opened", Date.now());
+      this.store.removeDevicesOfCovered();
+    });
+    this.rehearsal = false;
+    for (const socket of this.sockets()) this.hangUp(socket, CLOSED.startAgain);
+  }
+
+  /** Whether someone gets nothing of what others write, on the device they call from or on any. */
+  private isCovered = (person: Pick<PersonRow, "covered">, caller?: Caller) =>
+    !this.rehearsal && Boolean(person.covered || caller?.covered);
 
   /** Someone gets nothing of what others write any more. What their devices have, they forget. */
   private drawCurtain(person: number) {
@@ -349,7 +376,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     shutOut: this.store.allShutOut(),
   });
 
-  async compare({ madeAt, holders, sessions, operators }: Roster) {
+  async compare({ madeAt, holders, sessions, operators, rehearsal }: Roster) {
     // Nobody at all would mean that something went wrong with it.
     if (!holders.length) return;
     // Those who came in about when it was made may be missing from it. So may those whose god was
@@ -361,6 +388,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
       if (since < justNow && !live.has(session)) this.hangUp(socket, CLOSED.signedOut);
     }
     // On a day whose rows are used up, nothing works from here on, and the next one makes up for it.
+    if (!rehearsal) this.endRehearsal();
     for (const account of operators) await this.cover(account);
     this.store.keepDevicesOf(sessions, justNow);
 
@@ -378,7 +406,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
   async cover(account: string) {
     const person = this.store.personWith(account);
     if (!person) return;
-    this.drawCurtain(person.id);
+    if (!this.rehearsal) this.drawCurtain(person.id);
     if (!person.covered) this.store.cover(person.id);
   }
 
@@ -405,7 +433,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     const person = this.store.personWith(caller.account);
     const photo = this.store.photo(id);
     if (!person?.inside || !photo) return false;
-    const viewer = { person: person.id, covered: caller.covered || Boolean(person.covered) };
+    const viewer = { person: person.id, covered: this.isCovered(person, caller) };
     if (photo.room === null || photo.seq === null) return photo.person === viewer.person;
     try {
       return Boolean(this.visible(viewer, photo.room, photo.seq));
@@ -622,7 +650,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
       seen: Math.max(
         first,
         ...others
-          .filter(({ invited, covered }) => !invited && !covered)
+          .filter((member) => !member.invited && !this.isCovered(member))
           .map((member) => this.readBy(member)),
       ),
       purged: room.purged,
@@ -739,9 +767,9 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
   private mayTalk(viewer: Viewer, other: PersonRow) {
     const me = this.store.person(viewer.person);
     if (!me || me.id === other.id) throw new Refused("You cannot write to yourself.");
-    if (viewer.covered || me.covered || me.official)
+    if (viewer.covered || this.isCovered(me) || me.official)
       throw new Refused("Private chats are closed for this account.");
-    if (other.covered || other.official)
+    if (this.isCovered(other) || other.official)
       throw new Refused("This account does not take private messages.");
     if (!other.inside) throw new Refused("They are not in Valhalla any more.");
     if (this.blockedBy(me.id).has(other.id)) throw new Refused("You blocked them.");
@@ -1376,7 +1404,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
     const room = this.store.room(id);
     const member = this.store.member(id, person);
     const reader = this.store.person(person);
-    if (!room || !member || !reader?.inside || reader.covered) return;
+    if (!room || !member || !reader?.inside || this.isCovered(reader)) return;
     const unread = room.last - member.read;
     if (unread <= 0) return;
     const who = nameOf(this.store.person(from));

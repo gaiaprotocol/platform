@@ -13,6 +13,11 @@ export interface Caller {
 /** Someone at the door, who holds a god or borrows one. */
 export interface Visitor extends Caller {
   /**
+   * Nobody can come in at the moment but the people who run Gaia. Until the first other one does,
+   * everything in the hall is their own, and it covers nothing.
+   */
+  rehearsal: boolean;
+  /**
    * All of their wallets, hashed. Whoever comes back with one of them under another account is
    * still who they were.
    */
@@ -54,6 +59,8 @@ export interface Roster {
   sessions: string[];
   /** The accounts of those who run Gaia. */
   operators: string[];
+  /** Nobody else can come in. See Visitor. */
+  rehearsal: boolean;
 }
 
 /** What gaia-api can ask of Valhalla, besides passing requests on. */

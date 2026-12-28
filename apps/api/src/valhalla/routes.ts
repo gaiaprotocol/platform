@@ -8,7 +8,14 @@ import type { Env } from "../env.ts";
 import { type AppContext, db, forOurApps, isFromOurApps, signInFirst } from "../http.ts";
 import { walletsOf } from "../names/store.ts";
 import { borrowedFace, faceOf, namesFor } from "./door.ts";
-import { isCoveredBrowser, isInvited, isOperator, operatorWallets } from "./operators.ts";
+import {
+  isCoveredBrowser,
+  isInvited,
+  isOperator,
+  isOurs,
+  isRehearsal,
+  operatorWallets,
+} from "./operators.ts";
 
 /** Browsers do not tell an app why a socket was refused, but they do tell why one was closed. */
 function hangUp(why: keyof typeof CLOSED): Response {
@@ -56,13 +63,13 @@ export function valhallaRoutes(chain: ChainReader) {
       (godMode ? await faceOf(db(c), session.userId) : undefined) ??
       (await borrowedFace(c.env, wallets));
     if (!face) return godMode ? "godOnItsWay" : "noGod";
-    const official = isOperator(c.env, wallets);
     return {
       account: session.userId,
       session: session.name,
-      covered: official || isCoveredBrowser(c),
+      covered: isOurs(c.env, wallets) || isCoveredBrowser(c),
+      rehearsal: isRehearsal(c.env),
       wallets: await namesFor(wallets),
-      official,
+      official: isOperator(c.env, wallets),
       ...face,
     };
   };
@@ -70,8 +77,7 @@ export function valhallaRoutes(chain: ChainReader) {
   const callerFrom = async (c: AppContext): Promise<Caller | undefined> => {
     const session = await sessionOf(c, db(c));
     if (!session) return;
-    const covered =
-      isCoveredBrowser(c) || isOperator(c.env, await walletsOf(db(c), session.userId));
+    const covered = isCoveredBrowser(c) || isOurs(c.env, await walletsOf(db(c), session.userId));
     return { account: session.userId, session: session.name, covered };
   };
 

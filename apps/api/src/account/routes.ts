@@ -22,7 +22,7 @@ import { type AppContext, appOrigins, db, forOurApps, isRecord, signInFirst } fr
 import { myNameRoutes } from "../names/routes.ts";
 import { walletsOf } from "../names/store.ts";
 import { coverInValhalla, leaveValhalla } from "../valhalla/door.ts";
-import { coverOperators, isCoveredBrowser, isOperator } from "../valhalla/operators.ts";
+import { coverOperators, isCoveredBrowser, isOurs, isRehearsal } from "../valhalla/operators.ts";
 import { addWallet, chooseFace, findOrCreateUser, getAccount, removeWallet } from "./accounts.ts";
 
 const limitAttempts = createMiddleware<{ Bindings: Env }>(async (c, next) => {
@@ -79,7 +79,8 @@ export function accountRoutes(chain: ChainReader, imagesFor: (env: Env) => Image
   const answerAccount = async (c: AppContext, session: Session) => {
     const account = await getAccount(db(c), chain, session.userId);
     coverOperators(c, account.wallets);
-    markBrowser(c, session, isCoveredBrowser(c) || isOperator(c.env, account.wallets));
+    const covered = isCoveredBrowser(c) || isOurs(c.env, account.wallets);
+    markBrowser(c, session, covered && !isRehearsal(c.env));
     return c.json(account);
   };
 
@@ -155,7 +156,7 @@ export function accountRoutes(chain: ChainReader, imagesFor: (env: Env) => Image
         return c.json({ error: "This wallet already belongs to another account" }, 409);
       if (result === "too-many")
         return c.json({ error: "Your account has as many wallets as it can have" }, 409);
-      if (isOperator(c.env, [address])) await coverInValhalla(c.env, userId);
+      if (isOurs(c.env, [address])) await coverInValhalla(c.env, userId);
       return answerAccount(c, session);
     })
     .delete("/me/wallets/:address", async (c) => {
