@@ -114,6 +114,34 @@
   scrollbar-color: rgb(200 164 93 / 0.25) transparent;
 }
 
+/*
+ * Keeps room for a scrollbar, which some computers show all the time. Below a list that scrolls,
+ * this keeps the same room, so that both stay in line.
+ */
+@utility gutter {
+  scrollbar-width: thin;
+  scrollbar-gutter: stable;
+}
+
+/*
+ * What stands along the bottom of the screen. A wide one shows the tabs and a chat side by side, and
+ * the lines above them meet: whatever is not taller by itself is as tall as the tabs.
+ */
+@utility foot {
+  --below: max(0.375rem, env(safe-area-inset-bottom));
+  flex: none;
+  border-top: 1px solid var(--color-line);
+  background-color: var(--color-bar);
+
+  @variant wide {
+    min-height: calc(3.625rem + var(--below) + 1px);
+  }
+  /* A keyboard covers what a phone or a tablet keeps free at the bottom. */
+  @variant in-data-keyboard {
+    --below: 0.375rem;
+  }
+}
+
 /* Every face in Valhalla is a god in an arch. */
 @utility arch {
   border-radius: 999px 999px 4px 4px;

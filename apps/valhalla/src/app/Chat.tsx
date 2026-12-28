@@ -135,9 +135,9 @@ function whyNot(
 }
 
 const Closed = ({ children }: { children: ReactNode }) => (
-  <p className="relative z-2 flex-none border-t border-line bg-bar px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center text-sm text-muted not-last:pb-3">
-    {children}
-  </p>
+  <div className="foot relative z-2 grid place-items-center px-6 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-center text-sm text-muted not-last:min-h-0 not-last:pb-3">
+    <p>{children}</p>
+  </div>
 );
 
 /** Someone new wrote, or added this person to a group. */
@@ -149,7 +149,7 @@ function Invitation({ room, other }: { room: Room; other: Person | undefined }) 
     if (await ask("leave", { room: room.id })) goBack();
   };
   return (
-    <div className="relative z-2 flex-none border-t border-line bg-bar px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+    <div className="foot relative z-2 px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
       <div className="mx-auto max-w-lg">
         <p className="text-center text-[0.9375rem] text-muted">
           {isGroup

@@ -111,7 +111,7 @@ function Tabs() {
   return (
     <nav
       aria-label="Valhalla"
-      className="grid flex-none grid-cols-3 border-t border-line bg-bar pb-[max(0.375rem,env(safe-area-inset-bottom))] text-[0.6875rem] font-medium text-faint in-data-keyboard:hidden"
+      className="foot grid grid-cols-3 pb-(--below) text-[0.6875rem] leading-3.5 font-medium text-faint in-data-keyboard:hidden"
     >
       {TABS.map(({ name, label, Icon }) => (
         <button
@@ -119,12 +119,15 @@ function Tabs() {
           type="button"
           aria-current={name === tab ? "page" : undefined}
           onClick={() => goToTab(name)}
-          className="relative grid justify-items-center gap-1 pt-2.5 pb-1.5 aria-[current]:text-accent aria-[current]:before:absolute aria-[current]:before:-top-px aria-[current]:before:h-0.5 aria-[current]:before:w-11 aria-[current]:before:bg-accent"
+          className="relative grid justify-items-center gap-1 pt-2.5 pb-1.5 wide:pt-3 wide:pb-1 aria-[current]:text-accent aria-[current]:before:absolute aria-[current]:before:-top-px aria-[current]:before:h-0.5 aria-[current]:before:w-11 aria-[current]:before:bg-accent"
         >
           <Icon className="size-6" strokeWidth={1.75} aria-hidden="true" />
           {label}
           {name === "chats" && unread > 0 && (
-            <Count number={unread} className="absolute top-1 left-[calc(50%+0.375rem)] scale-85" />
+            <Count
+              number={unread}
+              className="absolute top-1 left-[calc(50%+0.375rem)] scale-85 wide:top-1.5"
+            />
           )}
         </button>
       ))}

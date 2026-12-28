@@ -150,9 +150,10 @@ export function Composer({ to, room }: { to: Outgoing["to"]; room: Room }) {
         event.preventDefault();
         void take(event.dataTransfer.files);
       }}
-      className="relative z-2 flex-none border-t border-line bg-bar px-3 pt-2.25 pb-[max(0.5625rem,env(safe-area-inset-bottom))] in-data-keyboard:pb-2.25"
+      // On a wide screen, with one line in it, it is as tall as the tabs next to it.
+      className="foot gutter relative z-2 overflow-hidden pt-2.25 pb-[max(0.5625rem,env(safe-area-inset-bottom))] in-data-keyboard:pb-2.25 wide:pt-3 wide:pb-[calc(0.375rem+var(--below))]"
     >
-      <div className="mx-auto max-w-[52rem]">
+      <div className="mx-auto max-w-[52rem] px-3">
         {reply && <Answering message={reply} />}
         {pictures.length > 0 && (
           <ul className="flex gap-2.5 overflow-x-auto pb-2.5">
@@ -165,11 +166,12 @@ export function Composer({ to, room }: { to: Outgoing["to"]; room: Room }) {
             ))}
           </ul>
         )}
-        <div className="flex items-end gap-2.25">
+        {/* The first button stands below the faces, and the field below the messages. */}
+        <div className="flex items-end gap-2.5">
           <button
             type="button"
             aria-label="Send something else"
-            className="grid h-10 w-9 flex-none place-items-center text-accent"
+            className="-mx-0.5 grid h-10 w-9 flex-none place-items-center text-accent"
             onClick={() =>
               openSheet(
                 <SheetRows>
