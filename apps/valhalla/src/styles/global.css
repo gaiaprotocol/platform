@@ -145,6 +145,14 @@
   mix-blend-mode: lighten;
 }
 
+/*
+ * Cinzel draws capitals above the middle of their line. Here only the capitals count, so that they
+ * stand in the middle of what is next to them.
+ */
+@utility capitals {
+  text-box: trim-both cap alphabetic;
+}
+
 @utility gold-button {
   display: flex;
   align-items: center;

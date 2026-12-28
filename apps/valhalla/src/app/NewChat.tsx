@@ -45,7 +45,7 @@ export function NewChat() {
         void begin();
       }}
     >
-      <header className="flex flex-none items-center gap-1 px-2 pt-[calc(env(safe-area-inset-top)+0.375rem)] pb-2">
+      <header className="flex flex-none items-center gap-1 px-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2">
         <button
           type="button"
           aria-label="Back"

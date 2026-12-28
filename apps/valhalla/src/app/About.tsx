@@ -38,7 +38,7 @@ function AboutRoom({ room }: { room: Room }) {
   const title = titleOf(room, undefined);
   return (
     <section aria-label={title} className="scroll h-full">
-      <header className="px-2 pt-[calc(env(safe-area-inset-top)+0.375rem)]">
+      <header className="px-2 pt-[calc(env(safe-area-inset-top)+0.5rem)]">
         <button
           type="button"
           aria-label="Back"

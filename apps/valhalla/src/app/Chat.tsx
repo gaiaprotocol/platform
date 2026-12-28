@@ -191,7 +191,7 @@ function Head({ room, other }: { room: Room; other: Person | undefined }) {
   const about = () =>
     other ? go({ at: "person", person: other.id }) : room.id && go({ at: "about", room: room.id });
   return (
-    <header className="relative z-3 flex flex-none items-center gap-2.75 border-b border-line bg-bg pt-[calc(env(safe-area-inset-top)+0.375rem)] pr-1.5 pb-2.5 pl-2">
+    <header className="relative z-3 flex flex-none items-center gap-2.75 border-b border-line bg-bg pt-[calc(env(safe-area-inset-top)+0.5rem)] pr-1.5 pb-2 pl-2">
       <button
         type="button"
         aria-label={elsewhere ? `Back, ${count(elsewhere, "message")} in other chats` : "Back"}

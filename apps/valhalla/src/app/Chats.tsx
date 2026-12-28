@@ -28,7 +28,7 @@ import { Results, SearchField } from "./Search.tsx";
 import { confirm, openSheet, Row, SheetRows, SheetText } from "./Sheet.tsx";
 
 const HEADER =
-  "relative z-2 flex-none bg-bg px-3.5 pt-[calc(env(safe-area-inset-top)+0.375rem)] pb-2.5";
+  "relative z-2 flex-none bg-bg px-3.5 pt-[calc(env(safe-area-inset-top)+0.5rem)] pb-2";
 
 /** All chats of the person, the ones with something new first. */
 export function Chats() {
@@ -86,8 +86,9 @@ function Top() {
         <SearchIcon className="size-6" strokeWidth={1.75} aria-hidden="true" />
       </button>
       <h1 className="@container bg-bg">
-        <span className="flex items-center justify-center gap-[0.5em] font-display text-[min(1.125rem,11cqi)] font-medium tracking-[0.13em]">
-          <img src={emblem.src} alt="" className="emblem w-[1.9em]" />
+        {/* Capitals take 0.7 of the font size. At 12px they stand in the middle without rounding. */}
+        <span className="flex items-center justify-center gap-[0.5em] font-display text-[min(0.75rem/0.7,11cqi)] font-medium tracking-[0.13em]">
+          <img src={emblem.src} alt="" className="emblem w-[2em]" />
           <Steady on={on} />
         </span>
       </h1>
@@ -118,7 +119,7 @@ function Steady({ on }: { on: boolean }) {
       Connecting…
     </span>
   ) : (
-    "VALHALLA"
+    <span className="capitals">VALHALLA</span>
   );
 }
 
