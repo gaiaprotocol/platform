@@ -3,6 +3,7 @@ import emblem from "../assets/emblem.webp";
 import hall from "../assets/hall.webp";
 import { otherIn } from "../lib/known.ts";
 import { useKnown } from "../lib/valhalla.ts";
+import { RemoteImage } from "./RemoteImage.tsx";
 
 /** A god in an arch. Its size comes with the class names. */
 export function God({
@@ -19,17 +20,12 @@ export function God({
 }) {
   return (
     <span className={`relative block flex-none ${className}`}>
-      {image ? (
-        <img
-          src={image}
-          alt=""
-          decoding="async"
-          draggable={false}
-          className={`arch head block size-full ${gold ? "arch-gold" : ""}`}
-        />
-      ) : (
-        <span className="arch block size-full" />
-      )}
+      {/* Those who erased themselves have no picture. */}
+      <RemoteImage
+        address={image || undefined}
+        className={`arch relative size-full ${gold ? "arch-gold" : ""}`}
+        fit="head"
+      />
       {here && (
         <span className="absolute -right-0.75 -bottom-0.75 size-3.25 rounded-full border-[2.5px] border-bg bg-accent" />
       )}

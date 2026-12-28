@@ -5,6 +5,7 @@ import {
   CircleAlert,
   Clock3,
   Ellipsis,
+  EyeOff,
   Reply,
   SmilePlus,
   X,
@@ -20,6 +21,7 @@ import { app, react, useKnown } from "../lib/valhalla.ts";
 import { isOnlyEmoji, lineOf, nameOf, partsOf, timeOf } from "../lib/words.ts";
 import { useTouches } from "./hooks.ts";
 import { askAboutLink, isOurs, MessageMenu, ReactionRow } from "./MessageMenu.tsx";
+import { RemoteImage } from "./RemoteImage.tsx";
 import { answer } from "./replying.ts";
 import { closeSheet, openSheet } from "./Sheet.tsx";
 
@@ -113,16 +115,12 @@ function GodCard({ id, mine }: { id: number; mine: boolean }) {
       rel="noopener noreferrer"
       className="block w-[13.375rem]"
     >
-      <span className="block h-[8.375rem] bg-raised">
-        {god && (
-          <img
-            src={god.thumbnail}
-            alt=""
-            draggable={false}
-            className="size-full object-cover object-[50%_11%]"
-          />
-        )}
-      </span>
+      <RemoteImage
+        address={god?.thumbnail}
+        isAsking={on && god === undefined}
+        className="relative h-[8.375rem] bg-raised"
+        fit="object-cover object-[50%_11%]"
+      />
       <span className="block px-3.25 pt-2 pb-2.25 text-[0.90625rem] font-semibold">
         {`God #${id}`}
         <small
@@ -147,8 +145,13 @@ function PhotoFrame({
   width,
   height,
   address,
+  isComing = false,
   children,
-}: Omit<Photo, "id"> & { address: string | undefined; children?: ReactNode }) {
+}: Omit<Photo, "id"> & {
+  address: string | undefined;
+  isComing?: boolean;
+  children?: ReactNode;
+}) {
   const viewer = useRef<HTMLDialogElement>(null);
   const scale = Math.min(MOST_WIDE / width, MOST_TALL / height);
   return (
@@ -158,7 +161,7 @@ function PhotoFrame({
         aria-label="Look at the photo"
         disabled={!address}
         onClick={() => viewer.current?.showModal()}
-        className="grid max-h-80 min-h-20 max-w-full place-items-center overflow-hidden bg-raised text-[0.8125rem] text-muted"
+        className={`relative grid max-h-80 min-h-20 max-w-full place-items-center overflow-hidden bg-raised text-[0.8125rem] text-muted ${isComing ? "loading" : ""}`}
         style={{ width: Math.max(width * scale, LEAST_WIDE), aspectRatio: `${width} / ${height}` }}
       >
         {address ? (
@@ -194,7 +197,11 @@ function SentPhoto({ photo }: { photo: Photo }) {
   const on = app.use((now) => now.on);
   const shown = usePhoto(photo.id, on);
   return (
-    <PhotoFrame {...photo} address={shown.state === "there" ? shown.address : undefined}>
+    <PhotoFrame
+      {...photo}
+      address={shown.state === "there" ? shown.address : undefined}
+      isComing={shown.state === "loading"}
+    >
       {shown.state === "gone" && "Not there any more"}
       {shown.state === "failed" && "No connection"}
     </PhotoFrame>
@@ -249,17 +256,23 @@ function NotSent({ outgoing }: { outgoing: Outgoing }) {
   );
 }
 
-/** Bars about as long as the words that this account does not get. */
+/**
+ * Bars about as long as the words that this account does not get. The eye says that nothing is on
+ * its way.
+ */
 function Covered({ seq, lines }: { seq: number; lines: number }) {
   return (
-    <span className="block w-56 max-w-full py-0.75" role="img" aria-label="Covered for you">
-      {Array.from({ length: lines }, (_, i) => (
-        <span
-          key={i}
-          className="bar my-1.5"
-          style={{ width: `${((seq * 37 + i * 53) % 45) + (i === lines - 1 ? 30 : 55)}%` }}
-        />
-      ))}
+    <span className="flex w-56 max-w-full gap-2 py-0.75" role="img" aria-label="Covered for you">
+      <EyeOff className="mt-1 size-3.75 flex-none text-accent" strokeWidth={1.75} />
+      <span className="flex-1">
+        {Array.from({ length: lines }, (_, i) => (
+          <span
+            key={i}
+            className="bar my-1.5"
+            style={{ width: `${((seq * 37 + i * 53) % 45) + (i === lines - 1 ? 30 : 55)}%` }}
+          />
+        ))}
+      </span>
     </span>
   );
 }

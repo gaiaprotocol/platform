@@ -11,21 +11,26 @@ export interface God {
 }
 
 const looked = new Map<number, Promise<God>>();
+/** Those who are here. What shows one of them again has it at once. */
+const here = new Map<number, God>();
 
 function lookUp(id: number): Promise<God> {
   let god = looked.get(id);
   if (!god) {
     god = call<God>(`/gods/${id}`);
     looked.set(id, god);
-    // It may work the next time.
-    god.catch(() => looked.delete(id));
+    god.then(
+      (found) => here.set(id, found),
+      // It may work the next time.
+      () => looked.delete(id),
+    );
   }
   return god;
 }
 
 /** Undefined until it is there, which takes a connection, and null when there is no such god. */
 export function useGod(id: number, on: boolean): God | null | undefined {
-  const [god, setGod] = useState<God | null>();
+  const [god, setGod] = useState<God | null | undefined>(() => here.get(id));
   useEffect(() => {
     let gone = false;
     lookUp(id).then(

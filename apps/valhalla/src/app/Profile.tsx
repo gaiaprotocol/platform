@@ -10,7 +10,7 @@ import {
   Search,
   UsersRound,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { largeImage } from "../lib/gods.ts";
 import { directWith, otherIn } from "../lib/known.ts";
 import { go, goBack, openSearch } from "../lib/route.ts";
@@ -19,6 +19,7 @@ import { aboutOf, count, lineOf, nameOf, titleOf, whenOf } from "../lib/words.ts
 import { chooseNotify, Missing } from "./Chat.tsx";
 import { Face, God, RoomFace } from "./Face.tsx";
 import { askToBlock, askToReport } from "./MessageMenu.tsx";
+import { RemoteImage } from "./RemoteImage.tsx";
 import { Result } from "./Search.tsx";
 import { closeSheet, confirm, openSheet, Row, SheetText } from "./Sheet.tsx";
 
@@ -37,25 +38,18 @@ export function Profile({ id }: { id: number }) {
   );
 }
 
+const FIT = "object-cover object-[50%_6%]";
+
 function Picture({ person }: { person: Person }) {
   const here = useKnown((known) => known.here.has(person.id));
   const { image, inside, official } = person;
-  const [isLoaded, setLoaded] = useState(false);
   const where = !inside ? ", not in Valhalla any more" : here ? ", here now" : "";
   return (
     <header className="relative h-[27.875rem] wide:h-[34rem]">
       <div className="absolute inset-y-0 left-1/2 w-full max-w-136 -translate-x-1/2 min-[34rem]:mask-[linear-gradient(90deg,transparent,#000_22%,#000_78%,transparent)]">
         {/* The large picture takes a moment. Until then the small one stands in for it. */}
-        {[image, largeImage(image)].map((address, i) => (
-          <img
-            key={address}
-            src={address}
-            alt=""
-            draggable={false}
-            onLoad={() => i === 1 && setLoaded(true)}
-            className={`absolute inset-0 size-full object-cover object-[50%_6%] transition-opacity duration-300 ${i === 1 && !isLoaded ? "opacity-0" : ""}`}
-          />
-        ))}
+        <img src={image} alt="" draggable={false} className={`absolute inset-0 size-full ${FIT}`} />
+        <RemoteImage address={largeImage(image)} className="absolute inset-0" fit={FIT} />
       </div>
       <span
         aria-hidden="true"

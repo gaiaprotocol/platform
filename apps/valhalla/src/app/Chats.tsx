@@ -236,7 +236,7 @@ function Covered({ stats }: { stats: Stats }) {
     <section className="mx-3.5 my-3 grid grid-cols-[1.5rem_1fr] gap-x-3 gap-y-0.75 rounded-[14px] bg-surface px-3.75 pt-3.25 pb-3.5 text-sm text-muted shadow-[inset_0_0_0_1px_rgb(200_164_93/0.28)]">
       <EyeOff className="row-span-2 size-6 text-accent" strokeWidth={1.75} aria-hidden="true" />
       <h2 className="text-[0.96875rem] font-semibold text-fg">Covered for you</h2>
-      <p>What others write never reaches this phone.</p>
+      <p>What others write is not sent to you.</p>
       <dl className="col-start-2 mt-2.25 flex gap-6.5">
         {numbers.map(([label, number]) => (
           <div key={label}>
@@ -335,12 +335,10 @@ function ChatRow({ room }: { room: Room }) {
           </span>
           <span className="flex min-h-5.5 items-center gap-2 text-[0.90625rem] text-muted">
             {last?.covered && !waiting ? (
-              <span
-                role="img"
-                aria-label="Covered for you"
-                className="bar my-1"
-                style={{ width: 110 + ((last.seq * 37) % 100) }}
-              />
+              <span role="img" aria-label="Covered for you" className="flex items-center gap-2">
+                <EyeOff className="size-3.75 flex-none text-accent" strokeWidth={1.75} />
+                <span className="bar my-1" style={{ width: 90 + ((last.seq * 37) % 100) }} />
+              </span>
             ) : (
               <span className="min-w-0 flex-1 truncate">
                 {typing ? (

@@ -119,6 +119,13 @@
   border-radius: 999px 999px 4px 4px;
   background-color: #14120d;
   box-shadow: 0 0 0 1px rgb(200 164 93 / 0.55);
+  transition: background-color 300ms;
+
+  /* Also between two passes of the light, someone can tell that a picture is coming. */
+  &.loading {
+    background-color: #332b1b;
+    animation: lighten 200ms 150ms backwards;
+  }
 }
 
 @utility arch-gold {
@@ -203,6 +210,23 @@
   background-image: linear-gradient(#54431f, #453718);
   box-shadow: inset 0 0 0 1px rgb(200 164 93 / 0.26);
   color: #fbf5e8;
+}
+
+/* A light moves over the place of a picture until it is there. */
+@utility loading {
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: linear-gradient(
+      100deg,
+      transparent 20%,
+      rgb(232 204 144 / 0.5) 50%,
+      transparent 80%
+    );
+    /* Most pictures are there before it begins. Without motion, the light stays where it is. */
+    animation: sweep 1.2s ease-in-out 150ms infinite backwards;
+  }
 }
 
 /* Stands in for words that were not sent here. */
@@ -347,6 +371,21 @@
   touch-action: pinch-zoom;
   /* Here a held finger is for keeping the photo. */
   -webkit-touch-callout: default;
+}
+
+@keyframes lighten {
+  from {
+    background-color: #14120d;
+  }
+}
+
+@keyframes sweep {
+  from {
+    translate: -100% 0;
+  }
+  to {
+    translate: 100% 0;
+  }
 }
 
 /* Screens slide over each other, as they do in apps. */
