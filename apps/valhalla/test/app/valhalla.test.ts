@@ -515,9 +515,11 @@ describe("older messages", () => {
 it("knows whether someone sits in front of it", async () => {
   const { now } = await comeBack();
   expect(now().here).toBe(true);
-  // Nothing answers here, so the connection is a new one by then.
   await after(5 * 60_000);
   expect(now().here).toBe(false);
+  // Nothing answers here, so it has been connecting again and again. The next try gets through.
+  const tries = FakeSocket.all.length;
+  while (FakeSocket.all.length === tries) await after(1_000);
   FakeSocket.last.say(welcome({ rev: 7, rooms: [room(1, { last: 3 })] }));
   expect(asked()).toEqual([{ t: "away", on: true }]);
   touch();
