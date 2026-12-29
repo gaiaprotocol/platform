@@ -33,14 +33,14 @@ While nobody can come in but the people who run Gaia, everything there is theirs
 ## What people write
 
 - Everything is sealed with `POST_KEY` before it is stored, and the photos in R2 with a key of their own each. Whoever opens the database or the bucket in the dashboard sees nothing. Anyone can download the file of a photo, but its key only comes with the post.
-- An AI at Cloudflare looks at every post, photo and self-description before anyone else sees it, and once more when someone reports it. Three reports by people who hold a god hide a post whatever the AI says. When the AI does not answer, nothing new is posted.
+- An AI at Cloudflare looks at every post, photo and self-description before anyone else sees it, and once more when someone reports it. Three reports by people who hold a god hide a post whatever the AI says, and each god counts once. When the AI does not answer, nothing new is posted.
 - Whoever has a right that a post violates can have it hidden without a wallet, at `/claims`.
 - Logs have the names of errors in them, and never what people wrote.
 - Nobody at Gaia reads posts, and there is no tool for it. Those who run it can hide a post by its address, shut someone out, and turn off reading or posting.
 
 ## Limits
 
-Everything runs on the Workers Free plan, which all of Gaia shares. The server counts what it uses and stops at its own share of the day: 40,000 rows written, 2,000,000 read, and half of what the AI has for free. Then people can still read, take posts back and report, or, once the share for reading is used up, hear that Personas opens again at midnight UTC.
+Everything runs on the Workers Free plan, which all of Gaia shares. The server counts what it uses and stops at its own share of the day: 40,000 rows written, 2,000,000 read, and half of what the AI has for free. Then people can still read, take posts back and report, or, once the share for reading is used up, hear that Personas opens again at midnight UTC. A page of the timeline reads about 90 rows, however much there is. Lists that take many rows to make are kept for longer, and what someone left behind is deleted a little at a time.
 
 One person can post 60 times a day, with 10 photos, and give 300 laurels, 50 encores and 100 follows. Photos stop at 3 GB in all and 100 MB for each person. The server falls asleep whenever nothing happens, and so it has no timers: only one such object could stay awake all day for free, and Valhalla needs that.
 

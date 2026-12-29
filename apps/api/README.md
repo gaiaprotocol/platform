@@ -103,8 +103,8 @@ The key that signs is the secret `NAMES_SIGNER_KEY`. Without it the API gives no
 The people who run Gaia do not read what others write in our apps, not even with a god of their own (see [AGENTS.md](../../AGENTS.md)). Valhalla and Personas never send it to them, and this API tells them who that is (`src/ours.ts`):
 
 - **Operators.** The secret `OPERATOR_WALLETS` has the wallets of the people who run Gaia, separated by commas. Others see these accounts as Gaia's own. While the secret is missing or not a list of addresses, both apps stay closed for everyone.
-- **Other wallets of theirs.** The secret `OUR_WALLETS` lists them. They look like anyone else's, and are covered like the operators'.
-- **Browsers.** Whichever browser such an account was ever signed in on stays covered, whoever signs in there later.
+- **Other wallets of theirs.** The secret `OUR_WALLETS` lists them, separated by commas. They look like anyone else's, and are covered like the operators'. With anything else in it than addresses, both apps stay closed as well: a typing error would open them to one of us.
+- **Browsers.** Whichever browser such an account was ever signed in on stays covered, whoever signs in there later. The apps remember those accounts as covered from then on, wherever they go, but these do not cover another browser.
 
 ## Valhalla
 
@@ -138,7 +138,7 @@ What people post there is in [apps/personas](../personas/README.md), and this AP
 | `POST /personas/posts/{code}/report`                      | `{ "why" }`. It needs no account                                                                                      |
 | `POST /personas/posts/{code}/objection`                   | The writer of a post that a claim hides says that it is fine                                                          |
 | `POST /personas/photos`                                   | Keeps a JPEG of up to 600 KB and 1280 pixels for a post: `{ id, width, height }`                                      |
-| `GET /personas/people/{god}`                              | Whoever holds a god                                                                                                   |
+| `GET /personas/people/{god}`                              | Whoever shows a god of the wallet that holds this one. For a god in another wallet of theirs, nobody                  |
 | `GET /personas/people/{god}/{list}`                       | Their `posts`, `replies` or `photos`, or their `following` or `followers`                                             |
 | `PUT`, `DELETE /personas/people/{god}/{what}`             | `follow` or `block`                                                                                                   |
 | `GET /personas/people?find={text}`                        | Those whose names begin like this, or the one with the god of this number                                             |
@@ -149,12 +149,13 @@ What people post there is in [apps/personas](../personas/README.md), and this AP
 | `PUT`, `DELETE /me/persona`                               | What they say about themselves and who can answer them; or taking back everything they ever wrote, also without a god |
 | `GET`, `PUT /me/persona/alerts`                           | What others did with their posts, and that they saw it                                                                |
 | `GET /me/persona/bookmarks`, `GET /me/persona/blocks`     | What they keep, and whom they blocked                                                                                 |
+| `DELETE /me/persona/blocks/{id}`                          | Unblocks someone by their number, also when they left or hold no god any more                                         |
 | `GET /personas/numbers`                                   | For the operators: how much there is of everything, and how much of the day's share is used. Never what anyone wrote  |
 | `PUT`, `DELETE /personas/switches/{which}`                | For the operators: turns `reading` for those without a god, or `writing`, on or off                                   |
 | `PUT`, `DELETE /personas/hidden/{code}`, `/shut-out/{id}` | For the operators: hides a post, or shuts someone out, by its code or their number                                    |
 
 - **The mask.** Nobody comes across what others write by accident. Everything but the start answers 403 with `masked` until someone lifts the mask in this browser, and that is remembered for 30 days in a cookie that no page can read. Those who are covered cannot lift it: they get how long a post is, and no word of it, no photo, no tag and no name.
-- **Names and gods.** Faces are remembered for a minute. Someone shows the god that they chose, or else the first one of a wallet with a name.
+- **Names and gods.** Names are words of others too, so those who are covered get only their own, and before the opening those of our own accounts. Faces are remembered for a minute. Someone shows the god that they chose, or else the first one of a wallet with a name.
 - **The same for everyone.** Those who are not signed in and have lifted the mask share answers that are up to half a minute old. Whether someone is one of them is decided before that.
 - **Opening.** The secret `PERSONAS_GUESTS` lists who can come in: wallets as in `VALHALLA_GUESTS`, the word `holders` for all who hold a god, or `everyone` for everyone, with or without a wallet. While it lists nobody but the people who run Gaia it is a rehearsal, and nothing is covered. Browsers where the mask was lifted then have it on again afterwards.
 
