@@ -24,7 +24,7 @@ afterEach(async () => {
 
 const marked = async (who: Actor, code: string) =>
   (await get(stage().conversation(who, code, null))).post;
-const alertsOf = async (who: Actor) => (await get(stage().alerts(who, null))).items;
+const alertsOf = async (who: Actor) => (await get(stage().alerts(who, "all", null))).items;
 
 describe("laurels, encores and bookmarks", () => {
   it("count once for each person, and can be taken back", async () => {
@@ -279,6 +279,40 @@ describe("alerts", () => {
     expect((await get(stage().standing(ana))).you?.alerts).toBe(1);
   });
 
+  it("can be only what others said to them", async () => {
+    const [ana, ben, cy] = [person(), person(), person()];
+    const { code } = await say(ana, "Hello");
+    await say(ben, "Hello to you", { answers: code });
+    await say(cy, { text: "Have you seen this?", names: [ana.account] });
+    for (const mark of ["laurel", "encore"] as const)
+      await get(stage().mark(ben, code, mark, true));
+    await get(stage().follow(cy, ana.account, true));
+    await get(stage().hide(code, true));
+    const kinds = async (which: "all" | "words") =>
+      (await get(stage().alerts(ana, which, null))).items.map(({ kind }) => kind);
+    expect(await kinds("words")).toEqual(["name", "reply"]);
+    expect((await kinds("all")).toSorted()).toEqual(
+      ["encore", "follow", "hidden", "laurel", "name", "reply"].toSorted(),
+    );
+  });
+
+  it("have one line for a post, however many give it a laurel", async () => {
+    const ana = person();
+    await say(ana, "Hello");
+    await inside((it) => {
+      const { store } = it as unknown as { store: { run: (query: string) => void } };
+      store.run(`WITH RECURSIVE n (i) AS (SELECT 10 UNION ALL SELECT i + 1 FROM n WHERE i < 309)
+        INSERT INTO people (id, account, god, official, covered, since)
+        SELECT i, 'account-' || i, i, 0, 0, 1 FROM n`);
+      store.run(
+        "INSERT INTO laurels SELECT people.id, posts.id, people.id, 1 FROM people, posts WHERE people.id >= 10",
+      );
+    });
+    const { items, next } = await get(stage().alerts(ana, "all", null));
+    expect(items).toMatchObject([{ kind: "laurel", count: 300 }]);
+    expect(next).toBeNull();
+  });
+
   it("do not count what is gone by now", async () => {
     const [ana, ben] = [person(), person()];
     const top = await say(ana, "Top");
@@ -331,7 +365,7 @@ describe("alerts", () => {
     let next: string | null = null;
     const counts = new Map<string, number>();
     do {
-      const page: PageOf<BareAlert> = await get(stage().alerts(ana, next));
+      const page: PageOf<BareAlert> = await get(stage().alerts(ana, "all", next));
       for (const alert of page.items)
         if (alert.kind === "laurel" && alert.post)
           counts.set(alert.post.code, (counts.get(alert.post.code) ?? 0) + alert.count);
@@ -360,6 +394,26 @@ describe("someone's app that is open", () => {
     await get(stage().mark(cy, code, "laurel", true));
     expect(await anas.rest()).toEqual([{ t: "alert" }, { t: "alert" }]);
     expect(await cys.rest()).toEqual([]);
+  });
+
+  it("hears first what came while the line was down", async () => {
+    const [ana, ben, cy, dee] = [person(), person(), person(), person()];
+    for (const who of [ana, ben, cy, dee]) await say(who, "Hi");
+    await get(stage().follow(ana, ben.account, true));
+    await get(stage().block(ana, dee.account, true));
+    // Posts that come at once are numbered a little ahead of the clock.
+    await new Promise((later) => setTimeout(later, 20));
+    const { at, ...first } = await (await listen(ana)).hello();
+    expect(first).toEqual({ t: "hello", alerts: 0, posts: 0, followed: 0 });
+    const { code } = await say(ben, "One");
+    for (const who of [ben, cy, dee]) await say(who, "More");
+    const mine = await say(ana, "Mine");
+    await say(cy, "An answer", { answers: code });
+    await get(stage().mark(cy, mine.code, "laurel", true));
+    const missed = await (await listen(ana, "first", at)).hello();
+    expect(missed).toMatchObject({ alerts: 1, posts: 3, followed: 2 });
+    const other = await (await listen(person(), "first", at)).hello();
+    expect(other).toMatchObject({ alerts: 0, posts: 5, followed: 0 });
   });
 
   it("knows who someone is from their first post on", async () => {

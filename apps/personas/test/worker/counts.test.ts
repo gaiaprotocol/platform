@@ -251,7 +251,7 @@ async function run(seed: number) {
       await stage().trends(viewer),
       await stage().tagged(viewer, "MARKtag1", null),
       await stage().bookmarks(viewer, null),
-      await stage().alerts(viewer, null),
+      await stage().alerts(viewer, "all", null),
     ];
     for (const { account } of everyone) {
       all.push(await stage().dossier(viewer, account));

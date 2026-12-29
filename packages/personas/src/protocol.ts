@@ -197,6 +197,8 @@ export interface You {
   shutOut: boolean;
 }
 
+/** Everything that happened, or only what others said to them. */
+export type AlertsWanted = "all" | "words";
 export type AlertOf<Who, Shown> = { at: number; fresh: boolean } & (
   | {
       /** People did something with your post, or began to follow you. */
@@ -214,6 +216,12 @@ export type Alert = AlertOf<Person, God>;
 
 /** What the server says over the socket. It never has words in it. */
 export type Live =
+  /**
+   * The first thing on every line: what time it is here, how many notifications there are, and how
+   * many posts came since the moment that the app named, if it did, and how many of them are by
+   * those whom they follow.
+   */
+  | { t: "hello"; at: number; alerts: number; posts: number; followed: number }
   /** Someone wrote a post that is not an answer. */
   | { t: "post"; god: { id: number; image: string } | null; followed: boolean }
   /** Someone did something that you may want to know. */

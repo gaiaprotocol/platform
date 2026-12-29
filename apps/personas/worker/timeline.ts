@@ -1,5 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import {
+  type AlertsWanted,
   AUDIENCES,
   type Audience,
   type Claim,
@@ -126,6 +127,9 @@ const ABOVE = 12;
 /** How many of each kind one page of alerts is made of. */
 const ALERTS_READ = 40;
 const ALERTS_COUNTED = 100;
+/** Many can give the same post a laurel, and they make one notification. */
+const LAURELS_READ = 400;
+const MISSED_COUNTED = 100;
 const FACES = 5;
 
 const MOST_SOCKETS = 8;
@@ -679,22 +683,25 @@ export class Timeline extends DurableObject<Env> implements Backstage {
     });
   }
 
-  alerts(viewer: Viewer, after: string | null) {
+  alerts(viewer: Viewer, which: AlertsWanted, after: string | null) {
     return this.answer(viewer, (): PageOf<BareAlert> => {
       const viewing = this.viewing(viewer);
       const { person, blocked } = viewing.reader;
       if (!person) return { items: [], next: null };
       const before = idIn(after);
+      const isAll = which === "all";
       const read = [
-        this.store.callsFor(person.id, before, ALERTS_READ),
-        this.store.laurelsFor(person.id, before, ALERTS_READ),
-        this.store.encoresFor(person.id, before, ALERTS_READ),
-        this.store.followersOf(person.id, before, ALERTS_READ),
+        this.store.callsFor(person.id, before, ALERTS_READ, isAll),
+        isAll ? this.store.laurelsFor(person.id, before, LAURELS_READ) : [],
+        isAll ? this.store.encoresFor(person.id, before, ALERTS_READ) : [],
+        isAll ? this.store.followersOf(person.id, before, ALERTS_READ) : [],
       ] as const;
       // Where one kind goes on, the others must not go past it: those would be missing below.
       const until = Math.max(
         0,
-        ...read.map((rows) => (rows.length < ALERTS_READ ? 0 : (rows.at(-1)?.at ?? 0))),
+        ...read.map((rows, n) =>
+          rows.length < (n === 1 ? LAURELS_READ : ALERTS_READ) ? 0 : (rows.at(-1)?.at ?? 0),
+        ),
       );
       const above = <Row extends { at: number }>(rows: Row[]) =>
         rows.filter(({ at }) => at > until);
@@ -1043,11 +1050,14 @@ export class Timeline extends DurableObject<Env> implements Backstage {
   // Photos and the socket come as requests
 
   override async fetch(request: Request): Promise<Response> {
-    const { pathname } = new URL(request.url);
+    const { pathname, searchParams } = new URL(request.url);
     const said = request.headers.get("x-caller");
     if (!said) return problem("Nobody said who this is", 400);
     const caller = JSON.parse(decodeURIComponent(said)) as Actor & { session: string };
-    if (pathname === "/personas/live") return this.listen(caller);
+    if (pathname === "/personas/live") {
+      const since = Number(searchParams.get("since") ?? Number.NaN);
+      return this.listen(caller, Number.isSafeInteger(since) && since > 0 ? since : undefined);
+    }
     if (pathname === "/personas/photos" && request.method === "POST") {
       const answer = await this.answer(caller, () => this.takePhoto(request, caller));
       if (answer.ok) return Response.json(answer.value);
@@ -1117,7 +1127,8 @@ export class Timeline extends DurableObject<Env> implements Backstage {
     }
   }
 
-  private listen(caller: Viewer & { session: string }): Response {
+  /** `since`: when their line went down, by our clock. */
+  private listen(caller: Viewer & { session: string }, since?: number): Response {
     if (!caller.rehearsal) this.endRehearsal();
     const person = this.personOf(caller);
     const { 0: theirs, 1: ours } = new WebSocketPair();
@@ -1133,10 +1144,29 @@ export class Timeline extends DurableObject<Env> implements Backstage {
     for (const socket of theirsBefore.slice(0, 1 - MOST_SOCKETS)) socket.close(1000);
     this.ctx.acceptWebSocket(ours, [accountTag(account), ...(id ? [tagOf(id)] : [])]);
     const covered = this.isCovered(caller, person);
-    const since = Date.now();
-    ours.serializeAttachment({ account, session, person: id, covered, since } satisfies Seat);
+    ours.serializeAttachment({
+      account,
+      session,
+      person: id,
+      covered,
+      since: Date.now(),
+    } satisfies Seat);
+    send(ours, { t: "hello", at: Date.now(), ...this.missedBy(person, since) });
     this.countRows();
     return new Response(null, { status: 101, webSocket: theirs });
+  }
+
+  /** What happened while someone had no line. Without this the app would have to ask for it. */
+  private missedBy(person: PersonRow | undefined, since: number | undefined) {
+    const blocked = new Set(person ? this.store.blockedBy(person.id) : []);
+    const writers = since === undefined ? [] : this.store.writersSince(since, MISSED_COUNTED);
+    const others = writers.filter((one) => one !== person?.id && !blocked.has(one));
+    const followed = new Set(person ? this.store.followedAmong(person.id, new Set(others)) : []);
+    return {
+      alerts: person ? this.store.countAlerts(person.id, person.seen, ALERTS_COUNTED) : 0,
+      posts: others.length,
+      followed: others.filter((one) => followed.has(one)).length,
+    };
   }
 
   override webSocketMessage() {

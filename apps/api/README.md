@@ -144,10 +144,10 @@ What people post there is in [apps/personas](../personas/README.md), and this AP
 | `GET /personas/people?find={text}`                        | Those whose names begin like this, or the one with the god of this number                                             |
 | `GET /personas/suggestions`, `/personas/tags`             | Whom to follow, and the tags that many use                                                                            |
 | `GET /personas/tags/{tag}`                                | The posts with a tag                                                                                                  |
-| `GET /personas/live`                                      | A WebSocket that says that there is something new, and never what                                                     |
+| `GET /personas/live`                                      | A WebSocket that says that there is something new, and never what. `?since=` a time counts what came in between       |
 | `POST /personas/claims`, `GET /personas/claims/{code}`    | Someone's rights are hurt by a post, and what became of that. It needs no account                                     |
 | `PUT`, `DELETE /me/persona`                               | What they say about themselves and who can answer them; or taking back everything they ever wrote, also without a god |
-| `GET`, `PUT /me/persona/alerts`                           | What others did with their posts, and that they saw it                                                                |
+| `GET`, `PUT /me/persona/alerts`                           | What others did with their posts, `?only=words` for what they said to them, and that they saw it                      |
 | `GET /me/persona/bookmarks`, `GET /me/persona/blocks`     | What they keep, and whom they blocked                                                                                 |
 | `DELETE /me/persona/blocks/{id}`                          | Unblocks someone by their number, also when they left or hold no god any more                                         |
 | `GET /personas/numbers`                                   | For the operators: how much there is of everything, and how much of the day's share is used. Never what anyone wrote  |

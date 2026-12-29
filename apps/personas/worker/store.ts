@@ -681,6 +681,14 @@ export class Store {
       before,
       count,
     );
+  /** Who wrote each of the posts since a moment, up to a number of them. */
+  writersSince = (since: number, count: number) =>
+    this.all<{ person: number }>(
+      `SELECT person FROM posts WHERE parent IS NULL AND state = '' AND id > ?
+       ORDER BY id DESC LIMIT ?`,
+      since,
+      count,
+    ).map(({ person }) => person);
   /** Answers to a post: those of its writer first, then those that people like. */
   answersTo = (post: Pick<PostRow, "id" | "person">, from: number, count: number) =>
     this.all<{ id: number }>(
@@ -798,6 +806,12 @@ export class Store {
     this.all<{ followed: number }>("SELECT followed FROM follows WHERE person = ?", person).map(
       ({ followed }) => followed,
     );
+  /** Those of these people whom someone follows. */
+  followedAmong = (person: number, people: Iterable<number>) =>
+    this.all<{ followed: number }>(
+      `SELECT followed FROM follows WHERE person = ? AND followed ${among(people)}`,
+      person,
+    ).map(({ followed }) => followed);
   /** Those of these people who follow someone. */
   followersAmong = (followed: number, people: Iterable<number>) =>
     this.all<{ person: number }>(
@@ -859,9 +873,11 @@ export class Store {
       post,
       why,
     );
-  callsFor = (person: number, before: number, count: number) =>
+  /** `isAll`: also those about what became of a post of their own. */
+  callsFor = (person: number, before: number, count: number, isAll: boolean) =>
     this.all<CallRow>(
-      "SELECT at, post, why FROM calls WHERE person = ? AND at < ? ORDER BY at DESC LIMIT ?",
+      `SELECT at, post, why FROM calls WHERE person = ? AND at < ?
+       ${isAll ? "" : "AND why IN ('reply', 'quote', 'name')"} ORDER BY at DESC LIMIT ?`,
       person,
       before,
       count,

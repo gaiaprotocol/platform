@@ -206,7 +206,7 @@ describe("a report", () => {
     // Its writer still sees it, and hears why.
     const { post } = await get(stage().conversation(ana, code, null));
     expect(post).toMatchObject({ text: "Something cruel", gone: "hidden" });
-    const { items } = await get(stage().alerts(ana, null));
+    const { items } = await get(stage().alerts(ana, "all", null));
     expect(items.map(({ kind }) => kind)).toEqual(["hidden"]);
   });
 
@@ -367,7 +367,7 @@ describe("a claim", () => {
     expect(await get(stage().claimed(ticket))).toMatchObject({ state: "held" });
     const { post } = await get(stage().conversation(ana, code, null));
     expect(post.held?.until).toBeGreaterThan(Date.now() + 29 * DAY);
-    const { items } = await get(stage().alerts(ana, null));
+    const { items } = await get(stage().alerts(ana, "all", null));
     expect(items.map(({ kind }) => kind)).toEqual(["held"]);
     // Nobody objects, so it does not come back.
     vi.setSystemTime(Date.now() + 31 * DAY);
@@ -563,7 +563,7 @@ describe("leaving", () => {
       store.run("UPDATE people SET laurels = 251 WHERE id = 1");
     });
     await stage().erase(ben.account);
-    expect((await get(stage().alerts(ana, null))).items).toEqual([]);
+    expect((await get(stage().alerts(ana, "all", null))).items).toEqual([]);
     const total = async () => (await get(stage().dossier(visitor(), ana.account))).laurels;
     for (const left of [151, 51, 0]) {
       await expect(say(ben, "Me again")).rejects.toThrow("still being deleted");
@@ -679,7 +679,7 @@ describe("Gaia", () => {
     const ana = person();
     const { code } = await say(ana, "Hello");
     for (let i = 0; i < 3; i++) await get(stage().hide(code, true));
-    expect((await get(stage().alerts(ana, null))).items).toHaveLength(1);
+    expect((await get(stage().alerts(ana, "all", null))).items).toHaveLength(1);
   });
 
   it("has posts that stay hidden deleted after a month, however many there are", async () => {

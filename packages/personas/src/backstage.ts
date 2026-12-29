@@ -1,5 +1,6 @@
 import type {
   AlertOf,
+  AlertsWanted,
   Audience,
   Claim,
   ClaimReason,
@@ -158,7 +159,12 @@ export interface Backstage {
   /** Some whom people like, without those the viewer follows already. */
   suggestions(viewer: Viewer): Promise<Answer<Ref[]>>;
   blocked(viewer: Viewer): Promise<Answer<Ref[]>>;
-  alerts(viewer: Viewer, after: string | null): Promise<Answer<PageOf<BareAlert>>>;
+  /** All of them, or only those where someone said something to them. */
+  alerts(
+    viewer: Viewer,
+    which: AlertsWanted,
+    after: string | null,
+  ): Promise<Answer<PageOf<BareAlert>>>;
 
   /** `names` are the accounts of those whom the post calls by name. */
   write(actor: Actor, draft: Draft, names: string[]): Promise<Answer<BarePost>>;

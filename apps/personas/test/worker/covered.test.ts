@@ -33,7 +33,7 @@ async function lookAround(who: Viewer | Actor, others: Actor[], codes: string[])
   await add(stage().trends(who));
   for (const tag of [WORDS.tag, "x"]) await add(stage().tagged(who, tag, null));
   await add(stage().bookmarks(who, null));
-  await add(stage().alerts(who, null));
+  await add(stage().alerts(who, "all", null));
   await add(stage().suggestions(who));
   await add(stage().blocked(who));
   await add(stage().numbers());

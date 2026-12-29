@@ -200,6 +200,7 @@ export function personasRoutes(chain: ChainReader) {
     const value = c.req.query("after");
     return value && value.length < 40 ? value : null;
   };
+  const alertsWanted = (c: AppContext) => (c.req.query("only") === "words" ? "words" : "all");
   const feedIn = (c: AppContext): Feed =>
     c.req.query("feed") === "following" ? "following" : "for-you";
 
@@ -506,7 +507,10 @@ export function personasRoutes(chain: ChainReader) {
       reading(async ({ viewer }, stage, c) =>
         viewer.account === null
           ? signInFirst(c)
-          : dressAlerts(c.env, ...yesFor(viewer, await stage.alerts(viewer, after(c)))),
+          : dressAlerts(
+              c.env,
+              ...yesFor(viewer, await stage.alerts(viewer, alertsWanted(c), after(c))),
+            ),
       ),
     )
     .put(

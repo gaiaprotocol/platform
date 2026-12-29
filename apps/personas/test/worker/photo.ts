@@ -1,4 +1,6 @@
+import type { Live } from "@gaiaprotocol/personas";
 import type { Actor } from "@gaiaprotocol/personas/backstage";
+import { expect, vi } from "vitest";
 import { stage } from "./people.ts";
 
 /** The start of a JPEG, which is all that the server looks at, and some bytes to tell it by. */
@@ -28,10 +30,10 @@ export async function send(who: Actor, body?: Uint8Array): Promise<string> {
   return id;
 }
 
-/** Someone's app, listening. */
-export async function listen(who: object, session = "first") {
+/** Someone's app, listening. Their line was down since a moment, if there is one. */
+export async function listen(who: object, session = "first", since?: number) {
   const { webSocket } = await stage().fetch(
-    new Request("https://api.gaia.cc/personas/live", {
+    new Request(`https://api.gaia.cc/personas/live${since ? `?since=${since}` : ""}`, {
       headers: { ...caller({ ...who, session }), Upgrade: "websocket" },
     }),
   );
@@ -43,12 +45,18 @@ export async function listen(who: object, session = "first") {
   webSocket.accept();
   return {
     heard,
+    /** What every line begins with, taken off the rest. */
+    async hello() {
+      await vi.waitFor(() => expect(heard).not.toEqual([]));
+      return JSON.parse(heard.shift() ?? "") as Extract<Live, { t: "hello" }>;
+    },
     close: () => webSocket.close(1000),
     isOpen: () => isOpen,
     /** What came in after a moment. */
     async rest() {
       await new Promise((done) => setTimeout(done, 30));
-      return heard.splice(0).map((news) => JSON.parse(news) as { t: string });
+      const news = heard.splice(0).map((one) => JSON.parse(one) as Live);
+      return news.filter(({ t }) => t !== "hello");
     },
   };
 }
