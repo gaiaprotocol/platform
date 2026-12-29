@@ -9,8 +9,8 @@ import { type Store, today } from "./store.ts";
 const SHARE = { written: 40_000, read: 2_000_000, ai: 5_000 };
 export type Resource = keyof typeof SHARE;
 
-/** What the AI takes to look at something, about, in Neurons. */
-export const AI = { text: 3, photo: 10 };
+/** What the AI takes to look at something, in Neurons: 1.7 for most texts, 3.4 for the longest, and 4.4 for photos. */
+export const AI = { text: 3, photo: 5 };
 
 /**
  * Counts go into the database in steps of this many. Writing each one down would use up more than

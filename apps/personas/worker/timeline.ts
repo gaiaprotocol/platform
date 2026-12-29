@@ -179,8 +179,10 @@ export class Timeline extends DurableObject<Env> implements Backstage {
   /** Tests put in their own. */
   meter: Meter;
   judge = judgeWith(this.env.AI, {
-    text: "You keep a public social site for adults safe. Someone wants to post the text below.",
-    photo: "You keep a public social site for adults safe. Someone wants to post the photo below.",
+    // Without the game, it took "we burn their castle tomorrow" for a threat.
+    text: "You keep a public social site for adults safe. People there talk as gods, and play a war game over castles. Someone wants to post the text below.",
+    photo:
+      "You keep a public social site for adults safe. People there talk as gods. Someone wants to post the photo below.",
   });
   /** Whether nobody was ever here but the people who run Gaia. */
   private rehearsal: boolean;
