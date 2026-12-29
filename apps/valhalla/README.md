@@ -108,9 +108,10 @@ An address under gaia.cc would not stay a secret. Cloudflare gets a certificate 
 
 1. Take valhalla.gaia.cc off `apps/closed`, put `routes` back in `wrangler.jsonc`, deploy this Worker, and delete its secret `PREVIEW_ORIGIN`. Notifications lead to valhalla.gaia.cc from then on.
 2. Deploy `apps/site` with the day of the opening in `src/pages/privacy.astro` and `src/pages/child-safety-policy.astro`.
-3. `pnpm wrangler secret put VALHALLA_GUESTS` in `apps/api`, with the word `everyone`. From then on everyone with a god can come in. The hall remembers which accounts were `ours:`, and covers them.
-4. Change what `apps/site`, `apps/gods` and `apps/closed` say about Valhalla.
-5. Delete the Worker of the preview, and `PREVIEW_ORIGIN` in gaia-api. Whoever has the preview on their home screen removes it there and adds valhalla.gaia.cc instead.
+3. `pnpm wrangler secret put OUR_WALLETS` in `apps/api`, with every wallet that is `ours:` among the guests. The guests are gone after the next step. The hall remembers their accounts and covers them all the same, but gaia-api would no longer mark the browsers in which they sign in.
+4. `pnpm wrangler secret put VALHALLA_GUESTS` in `apps/api`, with the word `everyone`. From then on everyone with a god can come in.
+5. Change what `apps/site`, `apps/gods` and `apps/closed` say about Valhalla.
+6. Delete the Worker of the preview, and `PREVIEW_ORIGIN` in gaia-api. Whoever has the preview on their home screen removes it there and adds valhalla.gaia.cc instead.
 
 ### Later
 
