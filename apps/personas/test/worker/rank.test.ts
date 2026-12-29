@@ -23,6 +23,16 @@ describe("the order of the timeline", () => {
     expect(heatOf(best, NOW)).toBeLessThan(heatOf(post(1, 2, { laurels: 2 }), NOW));
   });
 
+  it("gives a new post a chance to be seen", () => {
+    const liked = Array.from({ length: 30 }, (_, n) => post(4 + n, n, { laurels: 25, encores: 4 }));
+    const place = (hours: number) => {
+      const fresh = post(hours, 99);
+      return rank([...liked, fresh], NOW).indexOf(fresh.id);
+    };
+    expect(place(0)).toBeLessThan(5);
+    expect(place(3)).toBeGreaterThan(12);
+  });
+
   it("does not have one person after another", () => {
     const many = [0, 0.1, 0.2, 0.3].map((hours) => post(hours, 1));
     const other = post(1, 2);

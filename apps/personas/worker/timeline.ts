@@ -425,15 +425,18 @@ export class Timeline extends DurableObject<Env> implements Backstage {
       const shown = answers.slice(0, LIMITS.page);
       const next = answers.length > LIMITS.page ? String(from + LIMITS.page) : null;
       const below = { items: this.answersIn(viewing, row, shown), next };
+      const { person } = viewing.reader;
+      const follows = Boolean(person && this.store.follows(person.id, row.person));
       // More of the answers was all they asked for.
-      if (from) return { above: [], post: viewing.show(row.id), below };
+      if (from) return { above: [], post: viewing.show(row.id), below, follows };
       const above: number[] = [];
       for (let id = row.parent; id !== null && above.length < ABOVE;) {
         above.unshift(id);
         id = this.store.post(id)?.parent ?? null;
       }
       viewing.load(above);
-      return { above: above.map((id) => viewing.show(id)), post: viewing.show(row.id), below };
+      const show = (id: number) => viewing.show(id);
+      return { above: above.map(show), post: show(row.id), below, follows };
     });
   }
 

@@ -6,10 +6,21 @@ const HOUR = 60 * 60 * 1_000;
 /** Every further post of the same person in a row of posts counts for so much less. */
 const AGAIN = 0.6;
 
+/** Nobody can like what nobody sees, so a new post counts as if so many people liked it. */
+const CHANCE = 9;
+/** After about this many hours, most of that is gone. */
+const CHANCE_HOURS = 0.4;
+
 /** How much people like a post, against how old it is. */
-export function heatOf({ id, laurels, encores, replies }: Candidate, now: number): number {
+export function heatOf(
+  { id, laurels, encores, replies }: Candidate,
+  now: number,
+  /** Only the newest post of each person gets a chance, or one of them could fill the page. */
+  isNewest = false,
+): number {
   const hours = Math.max(0, now - id) / HOUR;
-  return (1 + laurels + 2 * encores + 1.5 * replies) ** 0.75 / (hours + 3) ** 1.3;
+  const chance = isNewest ? CHANCE * Math.exp(-hours / CHANCE_HOURS) : 0;
+  return (1 + chance + laurels + 2 * encores + 1.5 * replies) ** 0.75 / (hours + 3) ** 1.3;
 }
 
 /**
@@ -18,8 +29,11 @@ export function heatOf({ id, laurels, encores, replies }: Candidate, now: number
  */
 export function rank(candidates: readonly Candidate[], now: number): number[] {
   const times = new Map<number, number>();
+  const newest = new Map<number, number>();
+  for (const { id, person } of candidates)
+    newest.set(person, Math.max(id, newest.get(person) ?? 0));
   const left = candidates
-    .map((post) => ({ post, heat: heatOf(post, now) }))
+    .map((post) => ({ post, heat: heatOf(post, now, newest.get(post.person) === post.id) }))
     .sort((a, b) => b.heat - a.heat || b.post.id - a.post.id);
   const order: number[] = [];
   while (left.length) {

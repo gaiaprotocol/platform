@@ -158,6 +158,8 @@ What people post there is in [apps/personas](../personas/README.md), and this AP
 - **The same for everyone.** Those who are not signed in and have lifted the mask share answers that are up to half a minute old. Whether someone is one of them is decided before that.
 - **Opening.** The secret `PERSONAS_GUESTS` lists who can come in: wallets as in `VALHALLA_GUESTS`, the word `holders` for all who hold a god, or `everyone` for everyone, with or without a wallet. While it lists nobody but the people who run Gaia it is a rehearsal, and nothing is covered. Browsers where the mask was lifted then have it on again afterwards.
 
+- **Fewer requests.** Browsers ask before they send a `PUT` or a `DELETE` to another host, which counts as a request as well. So these can also be a `POST` with `?as=PUT` or `?as=DELETE`, before which they do not ask. A body needs no content type.
+
 This Worker cannot be deployed before `gaia-valhalla` and `gaia-personas` are there.
 
 ## Working on it

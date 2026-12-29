@@ -15,6 +15,7 @@ import {
 import type { Actor, Answer, Backstage, Viewer } from "@gaiaprotocol/personas/backstage";
 import { namesIn } from "@gaiaprotocol/personas/words";
 import { type Context, Hono } from "hono";
+import { methodOverride } from "hono/method-override";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import { getAccount } from "../account/accounts.ts";
 import { currentSession } from "../auth/session.ts";
@@ -227,7 +228,7 @@ export function personasRoutes(chain: ChainReader) {
   };
 
   const conversation: Handler<unknown> = async ({ viewer }, stage, c) => {
-    const [reader, { above, post, below }] = yesFor(
+    const [reader, { above, post, below, follows }] = yesFor(
       viewer,
       await stage.conversation(viewer, code(c), after(c)),
     );
@@ -235,7 +236,7 @@ export function personasRoutes(chain: ChainReader) {
       dressAll(c.env, reader, [...above, post]),
       dressPage(c.env, reader, below),
     ]);
-    return { above: posts.slice(0, -1), post: posts.at(-1), below: page };
+    return { above: posts.slice(0, -1), post: posts.at(-1), below: page, follows };
   };
 
   /** What someone wrote or passed on, or the people around them. */
@@ -328,225 +329,234 @@ export function personasRoutes(chain: ChainReader) {
     (await c.env.REPORT_LIMIT.limit({ key: where(c) })).success;
   const tooMuch = (c: AppContext) => say(c, "Too many attempts. Try again in a minute.", 429);
 
-  return (
-    new Hono<{ Bindings: Env }>()
-      .get("/personas/live", (c) => {
-        if (c.req.header("upgrade")?.toLowerCase() !== "websocket")
-          return say(c, "Connect with a WebSocket", 426);
-        // Other sites can open sockets too, and nothing but this stops them from listening.
-        if (!isFromOurApps(c)) return say(c, "This site may not use Gaia accounts", 403);
-        return run(c, async (stage) => {
-          const visit = await visitOf(c);
-          if (!visit.session) return signInFirst(c);
-          return (
-            keptOut(c, visit) ?? passOn(c, stage, { ...visit.viewer, session: visit.session.name })
-          );
-        });
-      })
-      .use("/personas/*", ...forOurApps)
-      .use("/me/persona", ...forOurApps)
-      .use("/me/persona/*", ...forOurApps)
+  const routes = new Hono<{ Bindings: Env }>()
+    .get("/personas/live", (c) => {
+      if (c.req.header("upgrade")?.toLowerCase() !== "websocket")
+        return say(c, "Connect with a WebSocket", 426);
+      // Other sites can open sockets too, and nothing but this stops them from listening.
+      if (!isFromOurApps(c)) return say(c, "This site may not use Gaia accounts", 403);
+      return run(c, async (stage) => {
+        const visit = await visitOf(c);
+        if (!visit.session) return signInFirst(c);
+        return (
+          keptOut(c, visit) ?? passOn(c, stage, { ...visit.viewer, session: visit.session.name })
+        );
+      });
+    })
+    .use("/personas/*", ...forOurApps)
+    .use("/me/persona", ...forOurApps)
+    .use("/me/persona/*", ...forOurApps)
 
-      .get("/personas/start", start)
-      .put("/personas/mask", (c) =>
-        run(c, async () => {
-          const said = await body(c);
-          const to = isRecord(said) ? said.to : undefined;
-          if (!isOneOf(to, ["lifted", "on", "left"] as const))
-            return say(c, "Send { to: lifted, on or left }", 400);
-          const visit = await visitOf(c);
-          if (!moveMask(c, visit, to)) return say(c, "The mask stays on here", 403);
-          return { lifted: to === "lifted" };
-        }),
-      )
+    .get("/personas/start", start)
+    .put("/personas/mask", (c) =>
+      run(c, async () => {
+        const said = await body(c);
+        const to = isRecord(said) ? said.to : undefined;
+        if (!isOneOf(to, ["lifted", "on", "left"] as const))
+          return say(c, "Send { to: lifted, on or left }", 400);
+        const visit = await visitOf(c);
+        if (!moveMask(c, visit, to)) return say(c, "The mask stays on here", 403);
+        return { lifted: to === "lifted" };
+      }),
+    )
 
-      .get(
-        "/personas/posts",
-        reading(async ({ viewer }, stage, c): Promise<Page> => {
-          const feed = c.req.query("feed") === "following" ? "following" : "for-you";
-          return dressPage(c.env, ...yesFor(viewer, await stage.timeline(viewer, feed, after(c))));
-        }, true),
-      )
-      .post(
-        "/personas/posts",
-        acting(async (actor, stage, c) => {
-          const draft = draftOf(await body(c));
-          if (!draft) return say(c, "This is not a post", 400);
-          const names = await accountsNamed(c.env, namesCalled(draft.text));
-          const [reader, post] = yesFor(actor, await stage.write(actor, draft, names));
-          return (await dressAll(c.env, reader, [post]))[0];
-        }),
-      )
-      .get("/personas/posts/:code", reading(conversation, true))
-      .delete(
-        "/personas/posts/:code",
-        signedIn(async ({ viewer }, stage, c) => yes(await stage.takeBack(viewer, code(c)))),
-      )
-      .on(
-        ["PUT", "DELETE"],
-        "/personas/posts/:code/:what",
-        acting(async (actor, stage, c) => {
-          const [what, on] = [c.req.param("what"), c.req.method === "PUT"];
-          if (isOneOf(what, MARKS)) return yes(await stage.mark(actor, code(c), what, on));
-          if (what === "pin") return yes(await stage.pin(actor, code(c), on));
-          if (what === "swept") return yes(await stage.sweep(actor, code(c), on));
-          return say(c, "Not found", 404);
-        }),
-      )
-      .post("/personas/posts/:code/report", (c) =>
-        run(c, async (stage) => {
-          const said = await body(c);
-          const why = isRecord(said) ? said.why : undefined;
-          if (!isOneOf(why, REPORTS)) return say(c, "Say why", 400);
-          const visit = await visitOf(c);
-          const no = keptOut(c, visit);
-          if (no) return no;
-          if (!(await mayAsk(c))) return tooMuch(c);
-          return yes(await stage.report(visit.viewer, code(c), why));
-        }),
-      )
-      .post(
-        "/personas/posts/:code/objection",
-        signedIn(async ({ viewer }, stage, c) => yes(await stage.object(viewer, code(c)))),
-      )
-      .post(
-        "/personas/photos",
-        acting(async (actor, stage, c) => passOn(c, stage, actor)),
-      )
+    .get(
+      "/personas/posts",
+      reading(async ({ viewer }, stage, c): Promise<Page> => {
+        const feed = c.req.query("feed") === "following" ? "following" : "for-you";
+        return dressPage(c.env, ...yesFor(viewer, await stage.timeline(viewer, feed, after(c))));
+      }, true),
+    )
+    .post(
+      "/personas/posts",
+      acting(async (actor, stage, c) => {
+        const draft = draftOf(await body(c));
+        if (!draft) return say(c, "This is not a post", 400);
+        const names = await accountsNamed(c.env, namesCalled(draft.text));
+        const [reader, post] = yesFor(actor, await stage.write(actor, draft, names));
+        return (await dressAll(c.env, reader, [post]))[0];
+      }),
+    )
+    .get("/personas/posts/:code", reading(conversation, true))
+    .delete(
+      "/personas/posts/:code",
+      signedIn(async ({ viewer }, stage, c) => yes(await stage.takeBack(viewer, code(c)))),
+    )
+    .on(
+      ["PUT", "DELETE"],
+      "/personas/posts/:code/:what",
+      acting(async (actor, stage, c) => {
+        const [what, on] = [c.req.param("what"), c.req.method === "PUT"];
+        if (isOneOf(what, MARKS)) return yes(await stage.mark(actor, code(c), what, on));
+        if (what === "pin") return yes(await stage.pin(actor, code(c), on));
+        if (what === "swept") return yes(await stage.sweep(actor, code(c), on));
+        return say(c, "Not found", 404);
+      }),
+    )
+    .post("/personas/posts/:code/report", (c) =>
+      run(c, async (stage) => {
+        const said = await body(c);
+        const why = isRecord(said) ? said.why : undefined;
+        if (!isOneOf(why, REPORTS)) return say(c, "Say why", 400);
+        const visit = await visitOf(c);
+        const no = keptOut(c, visit);
+        if (no) return no;
+        if (!(await mayAsk(c))) return tooMuch(c);
+        return yes(await stage.report(visit.viewer, code(c), why));
+      }),
+    )
+    .post(
+      "/personas/posts/:code/objection",
+      signedIn(async ({ viewer }, stage, c) => yes(await stage.object(viewer, code(c)))),
+    )
+    .post(
+      "/personas/photos",
+      acting(async (actor, stage, c) => passOn(c, stage, actor)),
+    )
 
-      .get("/personas/people", reading(find))
-      .get(
-        "/personas/suggestions",
-        reading(
-          async ({ viewer }, stage, c) =>
-            dressPeople(c.env, ...yesFor(viewer, await stage.suggestions(viewer))),
-          true,
-        ),
-      )
-      .get("/personas/people/:god", reading(profile, true))
-      .get("/personas/people/:god/:list", reading(listOf))
-      .on(
-        ["PUT", "DELETE"],
-        "/personas/people/:god/:what",
-        acting(async (actor, stage, c) => {
-          const [what, on] = [c.req.param("what"), c.req.method === "PUT"];
-          if (what === "follow") return yes(await stage.follow(actor, await other(c), on));
-          if (what === "block") return yes(await stage.block(actor, await other(c), on));
-          return say(c, "Not found", 404);
-        }),
-      )
-      .get(
-        "/personas/tags",
-        reading(async ({ viewer }, stage) => yes(await stage.trends(viewer)), true),
-      )
-      .get(
-        "/personas/tags/:tag",
-        reading(async ({ viewer }, stage, c) => {
-          const tag = (c.req.param("tag") ?? "").slice(0, 200);
-          return dressPage(c.env, ...yesFor(viewer, await stage.tagged(viewer, tag, after(c))));
-        }),
-      )
+    .get("/personas/people", reading(find))
+    .get(
+      "/personas/suggestions",
+      reading(
+        async ({ viewer }, stage, c) =>
+          dressPeople(c.env, ...yesFor(viewer, await stage.suggestions(viewer))),
+        true,
+      ),
+    )
+    .get("/personas/people/:god", reading(profile, true))
+    .get("/personas/people/:god/:list", reading(listOf))
+    .on(
+      ["PUT", "DELETE"],
+      "/personas/people/:god/:what",
+      acting(async (actor, stage, c) => {
+        const [what, on] = [c.req.param("what"), c.req.method === "PUT"];
+        if (what === "follow") return yes(await stage.follow(actor, await other(c), on));
+        if (what === "block") return yes(await stage.block(actor, await other(c), on));
+        return say(c, "Not found", 404);
+      }),
+    )
+    .get(
+      "/personas/tags",
+      reading(async ({ viewer }, stage) => yes(await stage.trends(viewer)), true),
+    )
+    .get(
+      "/personas/tags/:tag",
+      reading(async ({ viewer }, stage, c) => {
+        const tag = (c.req.param("tag") ?? "").slice(0, 200);
+        return dressPage(c.env, ...yesFor(viewer, await stage.tagged(viewer, tag, after(c))));
+      }),
+    )
 
-      .post("/personas/claims", (c) =>
-        run(c, async (stage) => {
-          const said = await body(c);
-          const { post, why } = isRecord(said) ? said : {};
-          if (!isCode(post) || !isOneOf(why, CLAIMS)) return say(c, "Send { post, why }", 400);
-          if (!(await mayAsk(c))) return tooMuch(c);
-          return { claim: yes(await stage.claim(post, why, where(c))) };
-        }),
-      )
-      .get("/personas/claims/:code", (c) =>
-        run(c, async (stage) => yes(await stage.claimed(code(c)))),
-      )
+    .post("/personas/claims", (c) =>
+      run(c, async (stage) => {
+        const said = await body(c);
+        const { post, why } = isRecord(said) ? said : {};
+        if (!isCode(post) || !isOneOf(why, CLAIMS)) return say(c, "Send { post, why }", 400);
+        if (!(await mayAsk(c))) return tooMuch(c);
+        return { claim: yes(await stage.claim(post, why, where(c))) };
+      }),
+    )
+    .get("/personas/claims/:code", (c) =>
+      run(c, async (stage) => yes(await stage.claimed(code(c)))),
+    )
 
-      .put(
-        "/me/persona",
-        acting(async (actor, stage, c) => {
-          const said = await body(c);
-          const { about, audience } = isRecord(said) ? said : {};
-          const wishes: { about?: string; audience?: Audience } = {
-            ...(isText(about, LIMITS.about * 8) ? { about } : {}),
-            ...(isOneOf(audience, AUDIENCES) ? { audience } : {}),
-          };
-          return yes(await stage.setUp(actor, wishes));
-        }),
-      )
-      // Whoever has sold their god cannot do anything here, but what they wrote is still theirs.
-      .delete(
-        "/me/persona",
-        signedIn(async ({ session }, stage) => {
-          if (session) await stage.erase(session.userId);
-        }),
-      )
-      .get(
-        "/me/persona/alerts",
-        reading(async ({ viewer }, stage, c) =>
-          viewer.account === null
-            ? signInFirst(c)
-            : dressAlerts(c.env, ...yesFor(viewer, await stage.alerts(viewer, after(c)))),
-        ),
-      )
-      .put(
-        "/me/persona/alerts",
-        signedIn(async ({ viewer }, stage) => yes(await stage.sawAlerts(viewer))),
-      )
-      .get(
-        "/me/persona/bookmarks",
-        reading(async ({ viewer }, stage, c) =>
-          viewer.account === null
-            ? signInFirst(c)
-            : dressPage(c.env, ...yesFor(viewer, await stage.bookmarks(viewer, after(c)))),
-        ),
-      )
-      .get(
-        "/me/persona/blocks",
-        reading(async ({ viewer }, stage, c) => {
-          if (viewer.account === null) return signInFirst(c);
-          const [{ covered }, refs] = yesFor(viewer, await stage.blocked(viewer));
-          const accounts = refs.flatMap(({ account }) => account ?? []);
-          const faces = await facesOf(c.env, accounts);
-          return refs.map((ref) => personFrom(ref, faces, () => covered));
-        }),
-      )
-      // By their number here: someone who holds no god any more has no other.
-      .delete(
-        "/me/persona/blocks/:id",
-        acting(async (actor, stage, c) => {
-          const refs = yes(await stage.blocked(actor));
-          const account = refs.find(({ id }) => String(id) === c.req.param("id"))?.account;
-          return account ? yes(await stage.block(actor, account, false)) : null;
-        }),
-      )
+    .put(
+      "/me/persona",
+      acting(async (actor, stage, c) => {
+        const said = await body(c);
+        const { about, audience } = isRecord(said) ? said : {};
+        const wishes: { about?: string; audience?: Audience } = {
+          ...(isText(about, LIMITS.about * 8) ? { about } : {}),
+          ...(isOneOf(audience, AUDIENCES) ? { audience } : {}),
+        };
+        return yes(await stage.setUp(actor, wishes));
+      }),
+    )
+    // Whoever has sold their god cannot do anything here, but what they wrote is still theirs.
+    .delete(
+      "/me/persona",
+      signedIn(async ({ session }, stage) => {
+        if (session) await stage.erase(session.userId);
+      }),
+    )
+    .get(
+      "/me/persona/alerts",
+      reading(async ({ viewer }, stage, c) =>
+        viewer.account === null
+          ? signInFirst(c)
+          : dressAlerts(c.env, ...yesFor(viewer, await stage.alerts(viewer, after(c)))),
+      ),
+    )
+    .put(
+      "/me/persona/alerts",
+      signedIn(async ({ viewer }, stage) => yes(await stage.sawAlerts(viewer))),
+    )
+    .get(
+      "/me/persona/bookmarks",
+      reading(async ({ viewer }, stage, c) =>
+        viewer.account === null
+          ? signInFirst(c)
+          : dressPage(c.env, ...yesFor(viewer, await stage.bookmarks(viewer, after(c)))),
+      ),
+    )
+    .get(
+      "/me/persona/blocks",
+      reading(async ({ viewer }, stage, c) => {
+        if (viewer.account === null) return signInFirst(c);
+        const [{ covered }, refs] = yesFor(viewer, await stage.blocked(viewer));
+        const accounts = refs.flatMap(({ account }) => account ?? []);
+        const faces = await facesOf(c.env, accounts);
+        return refs.map((ref) => personFrom(ref, faces, () => covered));
+      }),
+    )
+    // By their number here: someone who holds no god any more has no other.
+    .delete(
+      "/me/persona/blocks/:id",
+      acting(async (actor, stage, c) => {
+        const refs = yes(await stage.blocked(actor));
+        const account = refs.find(({ id }) => String(id) === c.req.param("id"))?.account;
+        return account ? yes(await stage.block(actor, account, false)) : null;
+      }),
+    )
 
-      .get(
-        "/personas/numbers",
-        operating((_visit, stage) => stage.numbers()),
-      )
-      .on(
-        ["PUT", "DELETE"],
-        "/personas/switches/:which",
-        operating(async (_visit, stage, c) => {
-          const which = c.req.param("which");
-          if (which !== "reading" && which !== "writing") return say(c, "Not found", 404);
-          await stage.setSwitch(which, c.req.method === "PUT");
-        }),
-      )
-      .on(
-        ["PUT", "DELETE"],
-        "/personas/hidden/:code",
-        operating(async (_visit, stage, c) =>
-          yes(await stage.hide(code(c), c.req.method === "PUT")),
-        ),
-      )
-      .on(
-        ["PUT", "DELETE"],
-        "/personas/shut-out/:id{[1-9][0-9]{0,9}}",
-        operating(async (_visit, stage, c) =>
-          yes(await stage.shutOut(Number(c.req.param("id")), c.req.method === "PUT")),
-        ),
-      )
-  );
+    .get(
+      "/personas/numbers",
+      operating((_visit, stage) => stage.numbers()),
+    )
+    .on(
+      ["PUT", "DELETE"],
+      "/personas/switches/:which",
+      operating(async (_visit, stage, c) => {
+        const which = c.req.param("which");
+        if (which !== "reading" && which !== "writing") return say(c, "Not found", 404);
+        await stage.setSwitch(which, c.req.method === "PUT");
+      }),
+    )
+    .on(
+      ["PUT", "DELETE"],
+      "/personas/hidden/:code",
+      operating(async (_visit, stage, c) => yes(await stage.hide(code(c), c.req.method === "PUT"))),
+    )
+    .on(
+      ["PUT", "DELETE"],
+      "/personas/shut-out/:id{[1-9][0-9]{0,9}}",
+      operating(async (_visit, stage, c) =>
+        yes(await stage.shutOut(Number(c.req.param("id")), c.req.method === "PUT")),
+      ),
+    );
+
+  /*
+   * Before a PUT or a DELETE to another host, browsers ask whether they may, and that counts as a
+   * request of its own. Our plan has so many a day, for all of Gaia, and people tap a lot here. So
+   * the app sends a POST that says what it stands for, before which no browser asks. Where it comes
+   * from is checked all the same.
+   */
+  const standIn = methodOverride({ app: routes, query: "as" });
+  return new Hono<{ Bindings: Env }>()
+    .use("/personas/*", standIn)
+    .use("/me/persona", standIn)
+    .use("/me/persona/*", standIn)
+    .route("/", routes);
 }
 
 /**

@@ -89,7 +89,12 @@ function wholeStage(items: BareEntry[] = []) {
     shelf: vi.fn(async (viewer: Viewer) => page(viewer)),
     conversation: vi.fn(async (viewer: Viewer) =>
       yes(
-        { above: [], post: items[0]?.post ?? post(null), below: { items: [], next: null } },
+        {
+          above: [],
+          post: items[0]?.post ?? post(null),
+          below: { items: [], next: null },
+          follows: false,
+        },
         viewer,
       ),
     ),
@@ -112,7 +117,7 @@ function wholeStage(items: BareEntry[] = []) {
     write: vi.fn(async (actor: Actor, _draft: unknown, _names: string[]) =>
       yes(post(actor.account), actor),
     ),
-    mark: vi.fn(async () => yes(null)),
+    mark: vi.fn(async (_actor: Actor, _code: string, _mark: string, _on: boolean) => yes(null)),
     follow: vi.fn(async (_actor: Actor, _account: string, _on: boolean) => yes(null)),
     takeBack: vi.fn(async () => yes(null)),
     report: vi.fn(async () => yes(null)),
@@ -526,6 +531,23 @@ describe("whoever does something", () => {
     }
     expect((await browser.fetch("PUT", "/personas/people/9999/follow")).status).toBe(404);
     expect((await browser.fetch("PUT", "/personas/people/x/follow")).status).toBe(404);
+  });
+
+  it("can say with a POST what a browser would ask for first", async () => {
+    const { browser, stage } = await actorWith(5_039);
+    const path = "/personas/posts/aaaaaaaaaa/laurel";
+    for (const [as, on] of [
+      ["PUT", true],
+      ["DELETE", false],
+    ] as const) {
+      expect((await browser.fetch("POST", `${path}?as=${as}`)).status).toBe(204);
+      expect(stage.mark.mock.lastCall?.slice(1)).toEqual(["aaaaaaaaaa", "laurel", on]);
+    }
+    stage.mark.mockClear();
+    const evil = { origin: "https://evil.example" };
+    expect((await browser.fetch("POST", `${path}?as=PUT`, undefined, evil)).status).toBe(403);
+    expect((await browser.fetch("GET", `${path}?as=PUT`)).status).toBe(404);
+    expect(stage.mark).not.toHaveBeenCalled();
   });
 
   it("can take back what they wrote also without a god", async () => {

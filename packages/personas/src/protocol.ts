@@ -123,6 +123,8 @@ export interface Conversation {
   above: Post[];
   post: Post;
   below: Page;
+  /** Whether you follow whoever wrote it. */
+  follows: boolean;
 }
 
 export interface Trend {

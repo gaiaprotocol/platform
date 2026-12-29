@@ -77,6 +77,7 @@ export interface BareConversation {
   above: BarePost[];
   post: BarePost;
   below: PageOf<BareEntry>;
+  follows: boolean;
 }
 
 export type Circle = "following" | "followers";
