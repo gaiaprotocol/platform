@@ -584,22 +584,24 @@ export function personasRoutes(chain: ChainReader) {
 
 /**
  * The same answer for everyone who is not signed in and has lifted the mask, for a short while. Who
- * asks was decided before this: nobody else ever gets what is kept here.
+ * asks was decided before this: nobody else ever gets what is kept here. It is a cache of its own,
+ * because Cloudflare looks into the usual one for requests that never come to this Worker as well.
  */
 async function sharedJson(
   c: AppContext,
   what: string,
   make: () => Promise<object>,
 ): Promise<Response> {
+  const cache = await caches.open("personas");
   const key = new Request(`https://cache.api.gaia.cc/anyone${what}`);
-  const hit = await caches.default.match(key);
+  const hit = await cache.match(key);
   if (hit) return new Response(hit.body, { headers: { "content-type": "application/json" } });
   const made = await make();
   if (made instanceof Response) return made;
   const response = Response.json(made, {
     headers: { "cache-control": `public, max-age=${SHARED_FOR}` },
   });
-  const store = caches.default.put(key, response.clone());
+  const store = cache.put(key, response.clone());
   try {
     c.executionCtx.waitUntil(store);
   } catch {
