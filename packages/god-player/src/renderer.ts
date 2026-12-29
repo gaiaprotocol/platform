@@ -14,6 +14,17 @@ export interface View {
  */
 export type Filter = "smooth" | "sharp";
 
+/** How to draw something other than one picture that fills the canvas. */
+export interface DrawOptions {
+  /** Draws into so many pixels at the top left of the drawing buffer. By default into all of it. */
+  size?: { width: number; height: number };
+  /**
+   * Blends sixteen texels instead of four. Pictures that are drawn much larger than they are
+   * packed get smooth lines that way, where they would have steps.
+   */
+  fine?: boolean;
+}
+
 const VERTEX_SHADER = `
 attribute vec2 position;
 attribute vec2 uv;
@@ -39,11 +50,38 @@ precision highp float;
 precision mediump float;
 #endif
 uniform sampler2D page;
+uniform vec2 pageSize;
+uniform bool fine;
 varying vec2 vUv;
 varying vec4 vColor;
 varying vec4 vBounds;
+
+// How much a texel counts at a distance: the filter of Mitchell and Netravali, which is sharp
+// without drawing halos around lines.
+float weight(float distance) {
+  float t = abs(distance);
+  if (t < 1.0) return (7.0 * t * t * t - 12.0 * t * t) / 6.0 + 8.0 / 9.0;
+  if (t < 2.0) return (-7.0 * t * t * t / 3.0 + 12.0 * t * t - 20.0 * t) / 6.0 + 16.0 / 9.0;
+  return 0.0;
+}
+
 void main() {
-  gl_FragColor = texture2D(page, clamp(vUv, vBounds.xy, vBounds.zw)) * vColor;
+  if (!fine) {
+    gl_FragColor = texture2D(page, clamp(vUv, vBounds.xy, vBounds.zw)) * vColor;
+    return;
+  }
+  vec2 place = vUv * pageSize - 0.5;
+  vec2 corner = floor(place);
+  vec2 rest = place - corner;
+  vec4 sum = vec4(0.0);
+  for (int j = -1; j <= 2; j++) {
+    for (int i = -1; i <= 2; i++) {
+      vec2 texel = vec2(float(i), float(j));
+      vec2 uv = clamp((corner + texel + 0.5) / pageSize, vBounds.xy, vBounds.zw);
+      sum += texture2D(page, uv) * weight(texel.x - rest.x) * weight(texel.y - rest.y);
+    }
+  }
+  gl_FragColor = clamp(sum, 0.0, 1.0) * vColor;
 }`;
 
 /** Position (2), texture coordinate (2), color (4) and region bounds (4). */
@@ -53,7 +91,9 @@ const FLOATS_PER_VERTEX = 12;
 export class Renderer {
   private readonly gl: WebGLRenderingContext;
   private readonly view: WebGLUniformLocation | null;
-  private readonly textures: WebGLTexture[] = [];
+  private readonly pageSize: WebGLUniformLocation | null;
+  private readonly fine: WebGLUniformLocation | null;
+  private readonly pages: { texture: WebGLTexture; width: number; height: number }[] = [];
   private vertices = new Float32Array(FLOATS_PER_VERTEX * 4096);
   private indices = new Uint16Array(4096 * 3);
   private world: number[] = [];
@@ -86,6 +126,8 @@ export class Renderer {
       throw new Error(gl.getProgramInfoLog(program) ?? "");
     gl.useProgram(program);
     this.view = gl.getUniformLocation(program, "view");
+    this.pageSize = gl.getUniformLocation(program, "pageSize");
+    this.fine = gl.getUniformLocation(program, "fine");
 
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer());
@@ -105,10 +147,9 @@ export class Renderer {
   }
 
   /** Uploads atlas pages, in page order. */
-  setPages(images: TexImageSource[], filter: Filter = "smooth") {
+  setPages(images: ImageBitmap[], filter: Filter = "smooth") {
     const gl = this.gl;
-    for (const texture of this.textures) gl.deleteTexture(texture);
-    this.textures.length = 0;
+    this.deletePages();
     for (const image of images) {
       const texture = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, texture);
@@ -119,26 +160,34 @@ export class Renderer {
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, sampling);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-      this.textures.push(texture);
+      this.pages.push({ texture, width: image.width, height: image.height });
     }
   }
 
-  draw(skeleton: Skeleton, view: View) {
+  private deletePages() {
+    for (const { texture } of this.pages) this.gl.deleteTexture(texture);
+    this.pages.length = 0;
+  }
+
+  draw(skeleton: Skeleton, view: View, { size, fine = false }: DrawOptions = {}) {
     const gl = this.gl;
     const { x, y, width, height } = view;
-    gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+    const area = size ?? { width: gl.drawingBufferWidth, height: gl.drawingBufferHeight };
+    gl.viewport(0, gl.drawingBufferHeight - area.height, area.width, area.height);
     gl.clearColor(0, 0, 0, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
     gl.uniform4f(this.view, x, y, width, height);
+    gl.uniform1i(this.fine, fine ? 1 : 0);
 
     let page = -1;
     let vertexCount = 0;
     let indexCount = 0;
     const flush = () => {
       if (!indexCount) return;
-      const texture = this.textures[page];
-      if (!texture) throw new Error(`Atlas page ${page} was not loaded`);
-      gl.bindTexture(gl.TEXTURE_2D, texture);
+      const loaded = this.pages[page];
+      if (!loaded) throw new Error(`Atlas page ${page} was not loaded`);
+      gl.bindTexture(gl.TEXTURE_2D, loaded.texture);
+      gl.uniform2f(this.pageSize, loaded.width, loaded.height);
       gl.bufferData(
         gl.ARRAY_BUFFER,
         this.vertices.subarray(0, vertexCount * FLOATS_PER_VERTEX),
@@ -198,8 +247,7 @@ export class Renderer {
   }
 
   dispose() {
-    for (const texture of this.textures) this.gl.deleteTexture(texture);
-    this.textures.length = 0;
+    this.deletePages();
     this.gl.getExtension("WEBGL_lose_context")?.loseContext();
   }
 

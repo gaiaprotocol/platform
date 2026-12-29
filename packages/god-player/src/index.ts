@@ -9,7 +9,10 @@ export {
   regionBounds,
   textureCoord,
 } from "./atlas.ts";
-export { type Filter, Renderer, type View } from "./renderer.ts";
+export { Crowd, type CrowdOptions, type Face, type Sitter } from "./crowd.ts";
+export { FACES, type FacePlaces, type Kind, kindOf, PORTRAIT, viewOfEyes } from "./faces.ts";
+export type { MaskPaint } from "./mask.ts";
+export { type DrawOptions, type Filter, Renderer, type View } from "./renderer.ts";
 export { bezier, sample, Skeleton, type SkeletonData } from "./skeleton.ts";
 
 /** Where the files of one character are: skeleton JSON, atlas text and the atlas pages in order. */

@@ -18,3 +18,13 @@ Its poses match the official runtime's: across these files the world vertices of
 The canvas gets its size from CSS, and the player draws at that size in device pixels (at most 2048 across), drawing again when the size changes. The atlases are packed at 0.4 to 0.5 of the skeleton's scale, so on most screens a texel covers more than one pixel. Drawing at fewer pixels and letting the browser scale the canvas up, as the first version did, blurred the pictures and widened every thin gap between two pieces into a visible crack.
 
 Textures are sampled smoothly, so a picture keeps its shape while bones move it by fractions of a texel. Each piece samples only inside its own packed rectangle (`regionBounds`): smooth sampling would otherwise blend in the transparent padding around it and draw a faint seam where two pieces meet, such as across a face or between tiles of a background.
+
+## Many gods at once
+
+`GodPlayer` has a WebGL canvas to itself, and browsers let a page have only about sixteen of those. `Crowd` is for pages with more gods than that, such as a timeline where everyone is one. It draws all gods of one kind on the same canvas, one after the other, and copies each to where people see it. There are six kinds, so six canvases are enough for any number of gods. It draws only what is on the screen, and small faces half as often.
+
+Pictures that are drawn much larger than they are packed get sixteen texels blended for each pixel (`fine`), which keeps their lines smooth.
+
+## The mask
+
+`Crowd` can put half a mask on a god: it ends along the nose, leaves a hole for the eye, and moves with the head. Where that is in a face, `src/faces.ts` says. Gods of one kind have their faces in the same place, whatever parts they wear, so this had to be measured only six times. Measure again when the skeletons change.
