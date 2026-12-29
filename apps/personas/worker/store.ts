@@ -16,7 +16,7 @@ CREATE TABLE people (
   god INTEGER NOT NULL,                -- their face when they last did something, for link previews
   official INTEGER NOT NULL,
   covered INTEGER NOT NULL,            -- never gets what others write
-  since INTEGER NOT NULL,              -- when they first did something here
+  since INTEGER NOT NULL,              -- when they first did something here, or came back after leaving
   wrote_at INTEGER,                    -- when they first posted
   about BLOB,                          -- sealed
   about_length INTEGER NOT NULL DEFAULT 0,
@@ -29,6 +29,9 @@ CREATE TABLE people (
   muted_until INTEGER NOT NULL DEFAULT 0,
   erased_at INTEGER                    -- when they took back everything; null again once they return
 );
+
+-- Accounts that never get what others write, also those that have done nothing here so far.
+CREATE TABLE covered (account TEXT PRIMARY KEY) WITHOUT ROWID;
 
 -- The wallets that people came in with, under the names gaia-api has for them, and who was the
 -- last to have each.
@@ -136,11 +139,12 @@ CREATE TABLE photos (
 ) WITHOUT ROWID;
 CREATE INDEX photos_person ON photos (person, bytes);
 
+-- Whoever reports may never have done anything else here. They are a fingerprint of their account.
 CREATE TABLE reports (
   post INTEGER NOT NULL,
-  person INTEGER NOT NULL,
+  reporter TEXT NOT NULL,
   why TEXT NOT NULL,
-  PRIMARY KEY (post, person)
+  PRIMARY KEY (post, reporter)
 ) WITHOUT ROWID;
 
 -- Posts that wait for the AI to look at them again.
@@ -171,6 +175,7 @@ CREATE TABLE claims (
   objected INTEGER NOT NULL DEFAULT 0
 ) WITHOUT ROWID;
 CREATE INDEX claims_post ON claims (post);
+CREATE INDEX claims_until ON claims (until) WHERE state = 'held' AND NOT objected;
 
 -- Those whom Gaia shut out, and the god that was their face.
 CREATE TABLE shut_out (
@@ -379,24 +384,26 @@ export class Store {
     const known = this.personWith(actor.account);
     const wallets = actor.wallets.map((wallet) => ({ wallet, before: this.lastWith(wallet) }));
     const fresh = wallets.filter(({ before }) => before === undefined || before !== known?.id);
+    const covered = Number(actor.covered || this.isCovered(actor.account));
     const isSame =
       known &&
       known.erased_at === null &&
       known.god === actor.god.id &&
       known.official === Number(actor.official) &&
-      known.covered >= Number(actor.covered);
+      known.covered >= covered;
     if (isSame && !fresh.length) return known;
     return this.together(() => {
       const [arrived] = this.all<PersonRow>(
         `INSERT INTO people (account, god, official, covered, since) VALUES (?, ?, ?, ?, ?)
          ON CONFLICT (account) DO UPDATE SET
            god = excluded.god, official = excluded.official,
-           covered = max(covered, excluded.covered), erased_at = NULL
+           covered = max(covered, excluded.covered),
+           since = iif(erased_at IS NULL, since, excluded.since), erased_at = NULL
          RETURNING *`,
         actor.account,
         actor.god.id,
         Number(actor.official),
-        Number(actor.covered),
+        covered,
         now,
       );
       if (!arrived) throw new Error("A person was not kept");
@@ -436,7 +443,17 @@ export class Store {
     );
   }
 
-  cover = (person: number) => this.run("UPDATE people SET covered = 1 WHERE id = ?", person);
+  /** Whether an account is covered that may never have done anything here. */
+  isCovered = (account: string) =>
+    this.count("SELECT count(*) AS n FROM covered WHERE account = ?", account) > 0;
+  /** From now on. Says whether that is news. */
+  cover(account: string): boolean {
+    const isNew = !this.isCovered(account);
+    if (isNew) this.run("INSERT INTO covered (account) VALUES (?)", account);
+    if (this.personWith(account)?.covered !== 0) return isNew;
+    this.run("UPDATE people SET covered = 1 WHERE account = ?", account);
+    return true;
+  }
   mute = (person: number, until: number) =>
     this.run("UPDATE people SET muted_until = ? WHERE id = ?", until, person);
   setAbout = (person: number, about: Uint8Array | null, length: number) =>
@@ -828,15 +845,33 @@ export class Store {
       before,
       count,
     );
-  /** How many things someone has not seen, counted up to a number for each kind. */
+  /**
+   * How many things someone has not seen, counted up to a number for each kind. What is gone by now
+   * does not count: they would look for it in vain.
+   */
   countAlerts(person: number, seen: number, most: number): number {
-    const upTo = (query: string) =>
-      this.count(`SELECT count(*) AS n FROM (${query} LIMIT ?)`, person, seen, most);
+    const upTo = (from: string, where: string) =>
+      this.count(
+        `SELECT count(*) AS n FROM (SELECT 1 FROM ${from} WHERE ${where} LIMIT ?)`,
+        person,
+        seen,
+        most,
+      );
+    const onPost = (table: string) => `${table} AS one JOIN posts ON posts.id = one.post`;
     return (
-      upTo("SELECT 1 FROM calls WHERE person = ? AND at > ?") +
-      upTo("SELECT 1 FROM laurels WHERE owner = ? AND at > ? AND person <> owner") +
-      upTo("SELECT 1 FROM encores WHERE owner = ? AND id > ? AND person <> owner") +
-      upTo("SELECT 1 FROM follows WHERE followed = ? AND at > ?")
+      upTo(
+        onPost("calls"),
+        "one.person = ? AND one.at > ? AND (posts.state = '' OR one.why IN ('hidden', 'held'))",
+      ) +
+      upTo(
+        onPost("laurels"),
+        "one.owner = ? AND one.at > ? AND one.person <> one.owner AND posts.state <> 'gone'",
+      ) +
+      upTo(
+        onPost("encores"),
+        "one.owner = ? AND one.id > ? AND one.person <> one.owner AND posts.state <> 'gone'",
+      ) +
+      upTo("follows", "followed = ? AND at > ?")
     );
   }
 
@@ -901,11 +936,11 @@ export class Store {
   // Reports
 
   /** Answers how many people have reported the post, this one included. */
-  report(post: number, person: number, why: ReportReason): number {
+  report(post: number, reporter: string, why: ReportReason): number {
     this.run(
-      "INSERT OR IGNORE INTO reports (post, person, why) VALUES (?, ?, ?)",
+      "INSERT OR IGNORE INTO reports (post, reporter, why) VALUES (?, ?, ?)",
       post,
-      person,
+      reporter,
       why,
     );
     return this.count("SELECT count(*) AS n FROM reports WHERE post = ?", post);
@@ -972,11 +1007,15 @@ export class Store {
     );
   objectTo = (post: number) =>
     this.run("UPDATE claims SET objected = 1 WHERE post = ? AND state = 'held'", post);
+  /** Where a writer objected, the AI decides, however long it takes. */
   claimsEnding = (now: number) =>
-    this.all<ClaimRow>("SELECT * FROM claims WHERE state = 'held' AND until <= ?", now);
+    this.all<ClaimRow>(
+      "SELECT * FROM claims WHERE state = 'held' AND NOT objected AND until <= ?",
+      now,
+    );
   nextClaim = () =>
     this.one<{ until: number | null }>(
-      "SELECT min(until) AS until FROM claims WHERE state = 'held'",
+      "SELECT min(until) AS until FROM claims WHERE state = 'held' AND NOT objected",
     )?.until ?? undefined;
 
   // Leaving, and time
@@ -1046,7 +1085,18 @@ export class Store {
   countPosts = (since: number) => this.count("SELECT count(*) AS n FROM posts WHERE id > ?", since);
   countWriters = (since: number) =>
     this.count("SELECT count(DISTINCT person) AS n FROM posts WHERE id > ?", since);
-  forgetStrikes = (before: number) => this.run("DELETE FROM strikes WHERE at < ?", before);
+  /** A strike leads to a hidden post for as long as that is there. See `longHidden`. */
+  forgetStrikes = (before: number) =>
+    this.run(
+      `DELETE FROM strikes WHERE at < ?
+         AND NOT EXISTS (SELECT 1 FROM posts WHERE id = strikes.post AND state = 'hidden')`,
+      before,
+    );
+  /** Files that the bucket did not delete when it was told to. */
+  undeleted = () =>
+    this.all<{ key: string }>("SELECT key FROM kept WHERE key GLOB 'undeleted:*'").map(({ key }) =>
+      key.slice("undeleted:".length),
+    );
   /** Photos that never made it into a post. */
   dropUnusedPhotos = (before: number) => this.dropPhotos("post IS NULL AND at < ?", before);
   /** Posts that have been hidden since before a moment. Nothing brings them back any more. */

@@ -159,6 +159,31 @@ describe("a covered account", () => {
     expect(answer).not.toContain(WORDS.post);
   });
 
+  it("stays covered in every browser, also when it never did anything but read", async () => {
+    const ana = person();
+    await say(ana, WORDS.post);
+    const reader = person();
+    const line = await listen(reader);
+    expect(JSON.stringify(await get(stage().timeline(reader, "for-you", null)))).toContain(
+      WORDS.post,
+    );
+    // Someone who runs Gaia was signed in on this browser once.
+    expect(await get(stage().standing({ ...reader, covered: true }))).toMatchObject({
+      covered: true,
+    });
+    await stage().cover(reader.account);
+    await fallAsleep();
+    // And this is another one.
+    expect(await get(stage().standing(reader))).toMatchObject({ covered: true });
+    expect(await stage().timeline(reader, "for-you", null)).toMatchObject({ covered: true });
+    expect(JSON.stringify(await get(stage().timeline(reader, "for-you", null)))).not.toContain(
+      WORDS.post,
+    );
+    await say(reader, "My own words");
+    expect(await inside((it) => it["store"].personWith(reader.account)?.covered)).toBe(1);
+    line.close();
+  });
+
   it("is covered from the moment that one of its wallets turns out to be Gaia's", async () => {
     const census = { madeAt: Date.now(), sessions: ["first"], rehearsal: false };
     for (const tell of [

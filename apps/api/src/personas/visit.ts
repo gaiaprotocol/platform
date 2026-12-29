@@ -86,6 +86,11 @@ async function holdingsOf(c: AppContext, userId: string) {
   };
 }
 
+/** Browsers forget any cookie after a while. For good means for as long as someone comes here. */
+export function renewMask(c: AppContext) {
+  if (getCookie(c, MASK, "host") === LEFT_ON) setMask(c, LEFT_ON, 400);
+}
+
 /** Lifts the mask in this browser, puts it on again, or leaves it on for good. */
 export function moveMask(c: AppContext, { liftable, viewer }: Visit, to: "lifted" | "on" | "left") {
   if (to === "lifted") {

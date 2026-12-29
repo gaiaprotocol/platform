@@ -1,8 +1,19 @@
-import { reset } from "cloudflare:test";
+import { reset, runDurableObjectAlarm } from "cloudflare:test";
 import type { PageOf } from "@gaiaprotocol/personas";
 import type { Actor, BareAlert } from "@gaiaprotocol/personas/backstage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fallAsleep, get, inside, person, read, say, setUp, stage, visitor } from "./people.ts";
+import {
+  fallAsleep,
+  get,
+  inside,
+  person,
+  read,
+  say,
+  setUp,
+  stage,
+  timeline,
+  visitor,
+} from "./people.ts";
 import { listen } from "./photo.ts";
 
 beforeEach(() => setUp());
@@ -149,6 +160,24 @@ describe("following", () => {
     expect(await read(ben)).toHaveLength(2);
   });
 
+  it("ends for good with whoever is blocked, and can go on once they are not", async () => {
+    const [ana, ben] = [person(), person()];
+    for (const who of [ana, ben]) await say(who, "Hi");
+    await get(stage().setUp(ben, { about: "Words about Ben" }));
+    await get(stage().block(ana, ben.account, true));
+    expect(await get(stage().dossier(ana, ben.account))).toMatchObject({
+      about: null,
+      yours: { blocked: true },
+    });
+    // Ben leaves, and nothing leads to him any more but his number.
+    await stage().erase(ben.account);
+    await runDurableObjectAlarm(timeline());
+    const [blocked] = await get(stage().blocked(ana));
+    expect(blocked).toMatchObject({ id: expect.any(Number), account: null });
+    await get(stage().unblock({ ...ana, inside: false }, blocked?.id ?? 0));
+    expect(await get(stage().blocked(ana))).toEqual([]);
+  });
+
   it("is not possible with oneself, nor with someone who is not here", async () => {
     const ana = person();
     await say(ana, "Hi");
@@ -203,6 +232,19 @@ describe("alerts", () => {
     expect((await alertsOf(ana)).every(({ fresh }) => !fresh)).toBe(true);
     await get(stage().mark(ben, code, "encore", true));
     expect((await get(stage().standing(ana))).you?.alerts).toBe(1);
+  });
+
+  it("do not count what is gone by now", async () => {
+    const [ana, ben] = [person(), person()];
+    const top = await say(ana, "Top");
+    const answer = await say(ben, "An answer", { answers: top.code });
+    await get(stage().mark(ben, top.code, "laurel", true));
+    const count = async () => (await get(stage().standing(ana))).you?.alerts;
+    expect(await count()).toBe(2);
+    await get(stage().takeBack(ben, answer.code));
+    expect(await count()).toBe(1);
+    await get(stage().takeBack(ana, top.code));
+    expect(await count()).toBe(0);
   });
 
   it("leave out what is gone, and people who are blocked", async () => {
@@ -269,6 +311,19 @@ describe("someone's app that is open", () => {
     await get(stage().mark(cy, code, "laurel", true));
     expect(await anas.rest()).toEqual([{ t: "alert" }, { t: "alert" }]);
     expect(await cys.rest()).toEqual([]);
+  });
+
+  it("knows who someone is from their first post on", async () => {
+    const [ana, ben] = [person(), person()];
+    await say(ben, "Hi");
+    const line = await listen(ana);
+    const { code } = await say(ana, "My first one");
+    // The app opens a new one as soon as this one ends.
+    await vi.waitFor(() => expect(line.isOpen()).toBe(false));
+    const next = await listen(ana);
+    await say(ben, "Welcome", { answers: code });
+    expect(await next.rest()).toEqual([{ t: "alert" }]);
+    next.close();
   });
 
   it("is hung up on once the sign-in has ended", async () => {

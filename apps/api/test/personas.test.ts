@@ -120,6 +120,7 @@ function wholeStage(items: BareEntry[] = []) {
     mark: vi.fn(async (_actor: Actor, _code: string, _mark: string, _on: boolean) => yes(null)),
     follow: vi.fn(async (_actor: Actor, _account: string, _on: boolean) => yes(null)),
     takeBack: vi.fn(async () => yes(null)),
+    unblock: vi.fn(async (_viewer: Viewer, _id: number) => yes(null)),
     report: vi.fn(async () => yes(null)),
     claim: vi.fn(async (_code: string, _why: string, _place: string) => yes("bbbbbbbbbb")),
     setSwitch: vi.fn(async () => {}),
@@ -189,6 +190,11 @@ describe("the mask", () => {
     expect((await get("/personas/posts")).status).toBe(403);
   });
 
+  it("tells someone their number here, also once they hold no god any more", async () => {
+    const { start } = await signedIn(newWallet(), fakeChain());
+    expect(await start()).toMatchObject({ you: { id: 7, person: null } });
+  });
+
   it("does not come off with a sign-in", async () => {
     const { get, start } = await signedIn();
     expect(await start()).toMatchObject({ mask: "on", liftable: true });
@@ -236,6 +242,15 @@ describe("the mask", () => {
     expect(await mask("on")).toBe(200);
     expect(await start()).toMatchObject({ mask: "on", liftable: false });
     expect(await mask("something")).toBe(400);
+  });
+
+  it("stays on for good for as long as someone comes here", async () => {
+    const { browser, mask } = open();
+    await mask("left");
+    const response = await browser.fetch("GET", "/personas/start");
+    const cookie = response.headers.getSetCookie().find((one) => one.includes("gaia_mask"));
+    expect(cookie).toContain("left-on");
+    expect(cookie).toContain(`Max-Age=${400 * 24 * 60 * 60}`);
   });
 });
 
@@ -553,6 +568,8 @@ describe("whoever does something", () => {
   it("can take back what they wrote also without a god", async () => {
     const { browser, stage } = await signedIn(newWallet(), fakeChain());
     expect((await browser.fetch("DELETE", "/personas/posts/aaaaaaaaaa")).status).toBe(204);
+    expect((await browser.fetch("DELETE", "/me/persona/blocks/7")).status).toBe(204);
+    expect(stage.unblock.mock.lastCall?.[1]).toBe(7);
     expect((await browser.fetch("DELETE", "/me/persona")).status).toBe(204);
     expect(stage.erase).toHaveBeenCalledWith((await browser.me())?.id);
     expect((await open().browser.fetch("DELETE", "/me/persona")).status).toBe(401);

@@ -54,6 +54,28 @@ describe("the AI", () => {
     expect(await read(visitor())).toEqual([]);
   });
 
+  it("does not bring back someone who left while it was looking", async () => {
+    const ana = person();
+    await say(ana, "Hi");
+    const leave = async () => {
+      await stage().erase(ana.account);
+      await ring();
+      return "ok" as const;
+    };
+    await setUp({ text: leave });
+    await expect(say(ana, "One last thing")).rejects.toMatchObject({ status: 409 });
+    expect(await read(visitor())).toEqual([]);
+    // The same for what they say about themselves.
+    await setUp();
+    await say(ana, "Here again");
+    await setUp({ text: leave });
+    await expect(get(stage().setUp(ana, { about: "Me" }))).rejects.toMatchObject({ status: 409 });
+    expect(await inside((it) => it["store"].personWith(ana.account))).toMatchObject({
+      about: null,
+      erased_at: expect.any(Number),
+    });
+  });
+
   it("does not let anything through that changed in the meantime", async () => {
     const [ana, ben] = [person(), person()];
     const top = await say(ana, "Top");
@@ -138,6 +160,27 @@ describe("photos", () => {
     expect((await upload(ana)).status).toBe(429);
   });
 
+  it("are deleted at night when the bucket did not do it at once", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const ana = await regular();
+    const photo = await send(ana);
+    const { code } = await say(ana, "Look", { photo });
+    await inside((it) => {
+      const { photos } = it as unknown as { photos: { delete: () => Promise<void> } };
+      photos.delete = () => Promise.reject(new Error("down"));
+    });
+    await get(stage().takeBack(ana, code));
+    await vi.waitFor(async () =>
+      expect(await inside((it) => it["store"].undeleted())).toEqual([photo]),
+    );
+    expect(await env.PHOTOS.get(photo)).not.toBeNull();
+    await fallAsleep();
+    vi.setSystemTime(Date.now() + DAY);
+    await ring();
+    expect(await env.PHOTOS.get(photo)).toBeNull();
+    expect(await inside((it) => it["store"].undeleted())).toEqual([]);
+  });
+
   it("go after a day when nobody posts them", async () => {
     const ana = await regular();
     const [left, used] = [await send(ana), await send(ana)];
@@ -195,6 +238,21 @@ describe("a report", () => {
     await get(stage().report(others[2] as Actor, code, "other"));
     expect(await stateOf(code, visitor())).toBe("hidden");
     await say(ana, "I can still post");
+  });
+
+  it("counts for those who hold a god and never did anything else here", async () => {
+    const { code } = await say(person(), "Unpopular");
+    const readers = [person(), person(), person()];
+    for (const who of readers.slice(0, 2)) {
+      await get(stage().report(who, code, "other"));
+      await get(stage().report(who, code, "hate"));
+    }
+    expect(await stateOf(code, visitor())).toBeUndefined();
+    await get(stage().report(readers[2] as Actor, code, "other"));
+    expect(await stateOf(code, visitor())).toBe("hidden");
+    // Who they were is not written down.
+    const kept = await inside((it) => JSON.stringify(it["store"]["all"]("SELECT * FROM reports")));
+    for (const { account } of readers) expect(kept).not.toContain(account);
   });
 
   it("puts a photo out of sight until the AI has looked at it", async () => {
@@ -280,6 +338,33 @@ describe("a claim", () => {
     expect(await get(stage().claimed(ticket))).toMatchObject({ state: "kept" });
     const second = await get(claim(code, "another place"));
     expect(await get(stage().claimed(second))).toMatchObject({ state: "kept" });
+    expect(await stateOf(code, visitor())).toBeUndefined();
+  });
+
+  it("does not lose the objection when the AI has the post before it already", async () => {
+    const [ana, ben] = [person(), person()];
+    const { code } = await say(ana, "Fair criticism");
+    await say(ben, "Hi");
+    await get(stage().report(ben, code, "other"));
+    const ticket = await get(claim(code));
+    await get(stage().object(ana, code));
+    await ring();
+    expect(await get(stage().claimed(ticket))).toMatchObject({ state: "kept" });
+    expect(await stateOf(code, visitor())).toBeUndefined();
+  });
+
+  it("does not end by itself while the AI has not answered an objection", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const ana = person();
+    const { code } = await say(ana, "Fair criticism");
+    const ticket = await get(claim(code));
+    await setUp({ text: () => Promise.reject(new Error("down")) });
+    await get(stage().object(ana, code));
+    await ring();
+    vi.setSystemTime(Date.now() + 31 * DAY);
+    await setUp();
+    await ring();
+    expect(await get(stage().claimed(ticket))).toMatchObject({ state: "kept" });
     expect(await stateOf(code, visitor())).toBeUndefined();
   });
 
@@ -406,6 +491,31 @@ describe("Gaia", () => {
     await get(stage().shutOut(id, false));
     await say(ana, "Thank you");
     await expect(get(stage().shutOut(9_999, true))).rejects.toThrow("nobody with this number");
+  });
+
+  it("has posts that stay hidden deleted after a month, however many there are", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const ana = person();
+    await say(ana, "Hi");
+    await inside((it) => {
+      const { store } = it as unknown as { store: { run: (query: string) => void } };
+      store.run(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 450)
+        INSERT INTO posts (id, code, person, body, length, proclaimed, audience, state)
+        SELECT i, 'code' || i, 1, x'00', 1, 0, 'all', 'hidden' FROM n`);
+      store.run("INSERT INTO strikes SELECT id, 1, 1, 0 FROM posts WHERE state = 'hidden'");
+    });
+    const left = () =>
+      inside((it) =>
+        it["store"]["count"]("SELECT count(*) AS n FROM posts WHERE state = 'hidden'"),
+      );
+    for (const expected of [250, 50, 0]) {
+      vi.setSystemTime(Date.now() + DAY);
+      await ring();
+      expect(await left()).toBe(expected);
+    }
+    vi.setSystemTime(Date.now() + DAY);
+    await ring();
+    expect(await inside((it) => it["store"]["count"]("SELECT count(*) AS n FROM strikes"))).toBe(0);
   });
 
   it("hides a post by its address, and shows it again", async () => {

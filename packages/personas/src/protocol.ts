@@ -171,12 +171,14 @@ export interface Start {
   liftable: boolean;
   /** Undefined when nobody is signed in. */
   you?: You;
-  /** The two switches of Gaia. */
+  /** Whether they can read at the moment, and whether anyone can post. */
   reading: boolean;
   writing: boolean;
 }
 
 export interface You {
+  /** Their number here, also once they hold no god any more. 0 when they never did anything. */
+  id: number;
   /** Null when they hold no god, or when we have not heard which. Then they can only read. */
   person: Person | null;
   /** Whether Ethereum says that they hold one all the same. */
@@ -264,4 +266,6 @@ export interface Numbers {
   used: { rows: number; reads: number; ai: number };
   /** Those whom Gaia shut out: their number, and the god that was their face. The newest first. */
   shutOut: { id: number; god: number; at: number }[];
+  /** What Gaia can turn off: reading for those who hold no god, and new posts. */
+  switches: { reading: boolean; writing: boolean };
 }

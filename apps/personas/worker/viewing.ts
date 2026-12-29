@@ -43,6 +43,8 @@ export const logFailure = (where: string, error: unknown) =>
  */
 export class Viewing {
   private readonly posts = new Map<number, PostRow>();
+  /** Those that can be shown with all there is to them. Others only stand around one of these. */
+  private readonly loaded = new Set<number>();
   private readonly people = new Map<number, PersonRow>();
   private readonly photos = new Map<string, PhotoRow>();
   private readonly marks: Record<Mark, Set<number>> = {
@@ -62,10 +64,12 @@ export class Viewing {
 
   /** Reads all that is needed to show these posts, in a few queries. */
   load(ids: Iterable<number>): this {
-    const wanted = new Set([...ids].filter((id) => !this.posts.has(id)));
+    const wanted = new Set([...ids].filter((id) => !this.loaded.has(id)));
     if (!wanted.size) return this;
-    const rows = this.store.posts(wanted);
-    for (const row of rows) this.posts.set(row.id, row);
+    const unread = [...wanted].filter((id) => !this.posts.has(id));
+    if (unread.length) for (const row of this.store.posts(unread)) this.posts.set(row.id, row);
+    const rows = [...wanted].flatMap((id) => this.posts.get(id) ?? []);
+    for (const id of wanted) this.loaded.add(id);
     const around = new Set(rows.flatMap(({ quote, parent }) => [quote ?? [], parent ?? []].flat()));
     const missing = [...around].filter((id) => !this.posts.has(id));
     if (missing.length) for (const row of this.store.posts(missing)) this.posts.set(row.id, row);

@@ -34,7 +34,7 @@ import {
   holderOf,
   personFrom,
 } from "./faces.ts";
-import { actorFrom, isReady, moveMask, type Visit, visitOf } from "./visit.ts";
+import { actorFrom, isReady, moveMask, renewMask, type Visit, visitOf } from "./visit.ts";
 
 type Said = AppContext | Context;
 const isOneOf = <T extends string>(value: unknown, options: readonly T[]): value is T =>
@@ -266,6 +266,7 @@ export function personasRoutes(chain: ChainReader) {
       const { open, mask, liftable, viewer } = visit;
       const { reading: canRead, writing, covered, you } = yes(await stage.standing(viewer));
       if (covered) coverBrowser(c);
+      renewMask(c);
       const answer: Start = {
         open,
         // The server remembers accounts that were covered once.
@@ -277,12 +278,11 @@ export function personasRoutes(chain: ChainReader) {
       if (!session || !you) return answer;
       const { godMode } = await getAccount(db(c), chain, session.userId);
       const faces = await facesOf(c.env, [session.userId]);
-      const { id, ...rest } = you;
-      const person = personFrom({ id, account: session.userId }, faces, () => false);
+      const person = personFrom({ id: you.id, account: session.userId }, faces, () => false);
       return {
         ...answer,
         you: {
-          ...rest,
+          ...you,
           person: person.god && (godMode || viewer.inside) ? person : null,
           godOnItsWay: godMode === true && !person.god,
           official: isOperator(c.env, visit.wallets),
@@ -511,12 +511,10 @@ export function personasRoutes(chain: ChainReader) {
     )
     // By their number here: someone who holds no god any more has no other.
     .delete(
-      "/me/persona/blocks/:id",
-      acting(async (actor, stage, c) => {
-        const refs = yes(await stage.blocked(actor));
-        const account = refs.find(({ id }) => String(id) === c.req.param("id"))?.account;
-        return account ? yes(await stage.block(actor, account, false)) : null;
-      }),
+      "/me/persona/blocks/:id{[1-9][0-9]{0,9}}",
+      signedIn(async ({ viewer }, stage, c) =>
+        yes(await stage.unblock(viewer, Number(c.req.param("id")))),
+      ),
     )
 
     .get(

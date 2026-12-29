@@ -141,6 +141,19 @@ describe("a conversation", () => {
     expect(below.items.map(({ post }) => post.text)).toEqual(["Mine", "Liked", "Plain"]);
   });
 
+  it("shows what someone did with each post in it", async () => {
+    const [ana, ben] = [person(), person()];
+    const top = await say(ana, "Top");
+    const middle = await say(ana, "Middle", { answers: top.code });
+    const last = await say(ana, "Last", { answers: middle.code });
+    for (const { code } of [top, middle, last])
+      for (const mark of ["laurel", "bookmark"] as const)
+        await get(stage().mark(ben, code, mark, true));
+    const { above, post } = await get(stage().conversation(ben, last.code, null));
+    for (const { yours } of [...above, post])
+      expect(yours).toEqual({ laurel: true, bookmark: true });
+  });
+
   it("comes in pages", async () => {
     const ana = person();
     const top = await say(ana, "Top");
@@ -205,5 +218,25 @@ describe("a quote", () => {
     const { post } = await get(stage().conversation(ana, three.code, null));
     expect(post.quote).toMatchObject({ gone: "taken back" });
     expect(post.quote).not.toHaveProperty("text");
+  });
+});
+
+describe("the timeline", () => {
+  it("goes on where someone was, also when a post before that is gone", async () => {
+    const posts = [];
+    for (let i = 0; i < 45; i++) posts.push(await say(person(), `Post ${i}`));
+    const first = await get(stage().timeline(visitor(), "for-you", null));
+    const seen = first.items.map(({ post }) => post.text);
+    // The first one that they saw is taken back, so everything moves up.
+    const gone = first.items[0]?.post.code ?? "";
+    await get(stage().hide(gone, true));
+    const rest: (string | undefined)[] = [];
+    for (let { next } = first; next;) {
+      const page = await get(stage().timeline(visitor(), "for-you", next));
+      rest.push(...page.items.map(({ post }) => post.text));
+      next = page.next;
+    }
+    expect(new Set([...seen, ...rest]).size).toBe(45);
+    expect(rest).toHaveLength(25);
   });
 });

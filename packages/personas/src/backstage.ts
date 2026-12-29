@@ -171,6 +171,7 @@ export interface Backstage {
   setUp(actor: Actor, wishes: { about?: string; audience?: Audience }): Promise<Answer<null>>;
 
   // For these nobody needs a god.
+  unblock(viewer: Viewer, person: number): Promise<Answer<null>>;
   takeBack(viewer: Viewer, code: string): Promise<Answer<null>>;
   sawAlerts(viewer: Viewer): Promise<Answer<null>>;
   report(viewer: Viewer, code: string, why: ReportReason): Promise<Answer<null>>;

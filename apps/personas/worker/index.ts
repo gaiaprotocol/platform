@@ -40,6 +40,7 @@ const METHODS = {
   takeBack: true,
   timeline: true,
   trends: true,
+  unblock: true,
   write: true,
 } satisfies Record<keyof Backstage, true>;
 

@@ -34,6 +34,10 @@ export class Secrets {
   /** How a tag is found without its name. */
   tagFor = (name: string) => this.fingerprint(`tag:${name}`).subarray(0, 12).toString("base64url");
 
+  /** Tells apart those who report a post, without saying who they are. */
+  reporter = (account: string) =>
+    this.fingerprint(`reporter:${account}`).subarray(0, 12).toString("base64url");
+
   /** Tells apart where requests come from, for one day alone. */
   placeOn = (day: string, place: string) =>
     this.fingerprint(`place:${day}:${place}`).subarray(0, 9).toString("base64url");
