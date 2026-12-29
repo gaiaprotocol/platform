@@ -64,7 +64,7 @@ export function Inside() {
   }, [here]);
   return (
     <>
-      <div className="mx-auto w-full max-w-319 justify-center rail:grid rail:grid-cols-[72px_minmax(0,1fr)] room:grid-cols-[88px_minmax(0,620px)] side:grid-cols-[88px_minmax(0,1000px)] wide:grid-cols-[276px_1000px]">
+      <div className="mx-auto w-full max-w-[1276px] justify-center rail:grid rail:grid-cols-[72px_minmax(0,1fr)] room:grid-cols-[88px_minmax(0,620px)] side:grid-cols-[88px_minmax(0,1000px)] wide:grid-cols-[276px_1000px]">
         <Rail />
         <div className="min-w-0">
           {screens.map(({ key, route }) => (
@@ -138,7 +138,7 @@ function Rail() {
       </nav>
       <button
         type="button"
-        className="pill mt-4 h-13 text-[1.0625rem] max-wide:w-13 max-wide:px-0 wide:w-58"
+        className="pill mt-4 h-13 text-[1.0625rem] max-wide:w-13 max-wide:px-0 wide:w-[232px]"
         aria-label={you ? "Post" : "Connect wallet"}
         onClick={you ? write : askToComeIn}
       >
@@ -314,7 +314,7 @@ export function PhoneTop() {
       <Link
         to={{ at: "settings" }}
         aria-label="Settings"
-        className="-mr-2 grid size-9 place-items-center justify-self-end text-muted"
+        className="-mr-2.25 grid size-9 place-items-center justify-self-end text-muted"
       >
         <Settings className="size-5.5" strokeWidth={1.9} aria-hidden="true" />
       </Link>

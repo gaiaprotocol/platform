@@ -83,6 +83,8 @@
     background-color: var(--color-bg);
     color: var(--color-fg);
     color-scheme: dark;
+    /* On a phone, text can be half as large again as usual. Beyond that hardly a word fits. */
+    font-size: min(100%, 6.4vw);
     scrollbar-color: #3a3247 transparent;
     -webkit-text-size-adjust: 100%;
   }

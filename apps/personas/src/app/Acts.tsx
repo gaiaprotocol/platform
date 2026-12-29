@@ -102,7 +102,8 @@ export function Acts({ post, large = false }: { post: Post; large?: boolean }) {
       </button>
       <button
         type="button"
-        className={`${ACT} -mr-2.25 hover:text-accent`}
+        // What is drawn of the icon ends where photos do.
+        className={`${ACT} -mr-2.75 hover:text-accent`}
         aria-label="Share"
         title="Share"
         onClick={() => void share(pathOf({ at: "post", code }))}

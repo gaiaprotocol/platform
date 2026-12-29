@@ -48,6 +48,23 @@ export function Home() {
         />
       </div>
       {you?.person && !isPhone && <Writer />}
+      {you && !you.person && (
+        <p className="border-b border-line px-4 py-3.5 text-muted">
+          {you.godOnItsWay ? (
+            "Your god is on its way from Ethereum. In a few minutes it can speak here."
+          ) : (
+            <>
+              None of your wallets holds a god, so you can read, but not speak.{" "}
+              <a
+                href="https://gods.gaia.cc"
+                className="font-semibold whitespace-nowrap text-accent hover:underline"
+              >
+                Meet The Gods
+              </a>
+            </>
+          )}
+        </p>
+      )}
       <Fresh feed={feed} />
       <Timeline key={feed} feed={feed} />
     </Columns>

@@ -47,7 +47,7 @@ export function Side({ children, isAlone = false }: { children?: ReactNode; isAl
   const you = useYou();
   if (!isThere) return null;
   return (
-    <aside className="sticky top-0 ml-7.5 flex max-h-dvh w-87.5 flex-col gap-4 self-start overflow-y-auto pt-1.25 pb-5 [scrollbar-width:none] *:flex-none">
+    <aside className="sticky top-0 ml-[30px] flex max-h-dvh w-[350px] flex-col gap-4 self-start overflow-y-auto pt-1.25 pb-5 [scrollbar-width:none] *:flex-none">
       {!isAlone && <Search isOver />}
       {children}
       {covered && you?.official ? (

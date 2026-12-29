@@ -27,7 +27,7 @@ export const More = (about: About) => (
   <Menu.Trigger
     handle={more}
     payload={about}
-    className="round -my-2 -mr-2 ml-auto text-muted hover:text-accent"
+    className="round -my-2 -mr-2.75 ml-auto text-muted hover:text-accent"
     aria-label="More"
     onClick={(event) => event.stopPropagation()}
   >

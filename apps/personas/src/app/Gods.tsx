@@ -15,13 +15,15 @@ interface FaceProps {
   /** In pixels. */
   size?: number;
   className?: string;
+  /** It only shows its picture. */
+  asleep?: boolean;
 }
 
 /** The face of someone: a living god in a ring of light. It puts its mask on when touched. */
-export function Face({ god, size = 44, className = "" }: FaceProps) {
+export function Face({ god, size = 44, className = "", asleep = false }: FaceProps) {
   const style = { "--s": `${size}px` } as CSSProperties;
   return god ? (
-    <LivingFace god={god} style={style} className={className} />
+    <LivingFace god={god} style={style} className={className} asleep={asleep} />
   ) : (
     <span className={`face ring-nobody ${className}`} style={style}>
       <span>
@@ -39,10 +41,11 @@ interface LivingFaceProps {
   god: God;
   style: CSSProperties;
   className: string;
+  asleep: boolean;
 }
 
-function LivingFace({ god, style, className }: LivingFaceProps) {
-  const { canvas, face } = useAlive(god, portrait);
+function LivingFace({ god, style, className, asleep }: LivingFaceProps) {
+  const { canvas, face } = useAlive(god, portrait, { asleep });
   return (
     <span
       className={`face ${RINGS[god.type]} ${className}`}

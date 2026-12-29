@@ -11,7 +11,7 @@ export function ScreenFor({ route }: { route: Route }) {
   return (
     <Suspense
       fallback={
-        <main className="min-h-dvh max-w-155 border-line pt-13.25 rail:border-x">
+        <main className="min-h-dvh max-w-[620px] border-line pt-13.25 rail:border-x">
           <Waiting />
         </main>
       }

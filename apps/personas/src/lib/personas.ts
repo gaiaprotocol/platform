@@ -3,7 +3,7 @@ import { markIn } from "@gaiaprotocol/social/mark";
 import { Store } from "@gaiaprotocol/social/store";
 import { accountApi } from "@gaiaprotocol/wallet/api";
 import { flushSync } from "react-dom";
-import { ask, onMasked, reasonOf, Refusal } from "./api.ts";
+import { ask, onChanged, reasonOf, Refusal } from "./api.ts";
 import { Line } from "./line.ts";
 import { forgetPhotos } from "./photo.ts";
 import { forgetPosts } from "./posts.ts";
@@ -128,7 +128,7 @@ function stirred() {
 }
 
 export function begin() {
-  onMasked(() => void look());
+  onChanged(() => void look());
   tabs?.addEventListener("message", () => void look());
   for (const event of ["visibilitychange", "pageshow", "focus", "online"])
     addEventListener(event, stirred, true);

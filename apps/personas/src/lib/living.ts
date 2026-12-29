@@ -63,12 +63,17 @@ export interface Alive {
 
 /**
  * Brings a god to life in a canvas. `still` draws its picture there until it moves. Without that
- * the canvas stays empty, for where there is a picture behind it.
+ * the canvas stays empty, for where there is a picture behind it. One that is `asleep` does not
+ * load anything.
  */
 export function useAlive(
   god: Look & { id: number; image: string },
   aim: Aim,
-  { masked = false, still = false }: { masked?: boolean; still?: boolean } = {},
+  {
+    masked = false,
+    still = false,
+    asleep = false,
+  }: { masked?: boolean; still?: boolean; asleep?: boolean } = {},
 ): Alive {
   const canvas = useRef<HTMLCanvasElement>(null);
   const face = useRef<Face>(undefined);
@@ -76,7 +81,7 @@ export function useAlive(
   const { id, image } = god;
   useEffect(() => {
     // A small still picture of a god is as good as its thumbnail, which is there already.
-    if (!canvas.current || (!still && likesStillness())) return;
+    if (!canvas.current || asleep || (!still && likesStillness())) return;
     const kind = kindOf(god);
     const made = theCrowd().show(canvas.current, {
       kind,
@@ -90,6 +95,6 @@ export function useAlive(
     return () => made.leave();
     // The god is the same one for as long as it has the same picture.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, image, masked, still]);
+  }, [id, image, masked, still, asleep]);
   return { canvas, face, isDrawn };
 }

@@ -111,7 +111,7 @@ function Strip({ person }: { person: Person }) {
         <Eyes god={god} aim={STRIP} className="h-31 rail:h-39.5">
           <span className="absolute inset-0 z-1 bg-linear-to-r from-[rgb(6_3_9/0.78)] to-transparent to-55%" />
           <span className="absolute bottom-3.25 left-4 z-2 max-w-[60%] [text-shadow:0_1px_16px_rgb(6_3_9/0.9)]">
-            <span className="flex items-center gap-1.5 text-2xl leading-tight tracking-[-0.02em]">
+            <span className="flex items-center gap-1.5 text-2xl leading-tight tracking-[-0.02em] [&_b_span]:text-white/75">
               <Name person={person} />
             </span>
             <small className="block text-sm text-[#ece5f0]">{aboutOf(person)}</small>

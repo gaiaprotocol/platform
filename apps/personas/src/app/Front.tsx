@@ -97,7 +97,7 @@ export function Front() {
           </p>
           <section className="min-[861px]:absolute min-[861px]:top-1/2 min-[861px]:-translate-y-1/2">
             {/* "Speak through" is 7.7 times as wide as its letters are tall, and fills its line. */}
-            <h1 className="max-w-[8em] font-display text-[min(4rem,(100vw-2.5rem)/7.8)] leading-[0.98] font-semibold tracking-[-0.035em] min-[861px]:text-[min(5.5rem,(44vw-3rem)/7.8)]">
+            <h1 className="max-w-[8em] font-display text-[min(4rem,(100vw-2.5rem)/7.8)] leading-[0.98] font-semibold tracking-[-0.035em] min-[861px]:text-[min(5.5rem,(44vw-3rem)/7.8,12dvh)]">
               Speak through your god
             </h1>
             <Asking start={start} canLift={canLift} held={held} lift={() => void lift()} />
@@ -144,7 +144,8 @@ function Trio({
           }`}
           onClick={() => onChoose(god)}
         >
-          <Face god={god} size={isBeside ? 50 : 38} />
+          {/* A phone may be on the road, so it only gets the files of the one on stage. */}
+          <Face god={god} size={isBeside ? 50 : 38} asleep={!isBeside && god !== chosen} />
         </button>
       ))}
     </div>
@@ -180,7 +181,9 @@ function Asking({
       <p className={PARAGRAPH}>
         {you?.person
           ? `You come in as ${nameOf(you.person)}.`
-          : "Your face is a god you hold. Your name is your .gaia name."}
+          : you && !you.godOnItsWay
+            ? "None of your wallets holds a god, so you can read, but not speak."
+            : "Your face is a god you hold. Your name is your .gaia name."}
       </p>
       <div className={WAYS}>
         {!you && (

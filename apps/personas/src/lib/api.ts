@@ -16,9 +16,9 @@ export class Refusal extends Error {
 export const reasonOf = (error: unknown) =>
   error instanceof Error ? error.message : "Something went wrong. Try again.";
 
-/** Runs when the API says that the mask is on in this browser, whatever the app thought. */
-let whenMasked = () => {};
-export const onMasked = (work: () => void) => void (whenMasked = work);
+/** Runs when the API knows whoever is here differently than the app: signed out, or masked. */
+let whenChanged = () => {};
+export const onChanged = (work: () => void) => void (whenChanged = work);
 
 interface Asking {
   /** What to do there. Without it this only reads, or posts when there is a body. */
@@ -50,6 +50,6 @@ export async function ask<T = void>(path: string, { as, body, signal }: Asking =
   const answer = (await response.json().catch(() => ({}))) as object;
   if (response.ok) return answer as T;
   const { error, wait, masked } = answer as { error?: string; wait?: number; masked?: boolean };
-  if (masked) whenMasked();
+  if (masked || response.status === 401) whenChanged();
   throw new Refusal(error ?? "Something went wrong. Try again.", response.status, wait);
 }

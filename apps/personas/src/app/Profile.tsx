@@ -248,7 +248,7 @@ function Beside({ profile: { gods, held } }: { profile: Profile }) {
   if (!isThere) return null;
   const more = held - 1 - gods.length;
   return (
-    <aside className="sticky top-0 ml-7.5 flex max-h-dvh w-87.5 flex-col gap-4 self-start overflow-y-auto pt-3.5 pb-5 [scrollbar-width:none] *:flex-none">
+    <aside className="sticky top-0 ml-[30px] flex max-h-dvh w-[350px] flex-col gap-4 self-start overflow-y-auto pt-3.5 pb-5 [scrollbar-width:none] *:flex-none">
       <Search isOver />
       {gods.length > 0 && (
         <Box title="Also holds">

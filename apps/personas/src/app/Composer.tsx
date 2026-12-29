@@ -219,7 +219,7 @@ export function Writer({ answers, quotes, isAlone = false }: WriterProps) {
               Several of your posts were hidden, so you cannot post until {endOf(mutedUntil)}.
             </p>
           )}
-          <div className="mt-3 flex items-center">
+          <div className="mt-3 flex flex-wrap items-center gap-y-2">
             <button
               type="button"
               aria-pressed={proclaimed}
@@ -256,7 +256,7 @@ export function Writer({ answers, quotes, isAlone = false }: WriterProps) {
                 onChange={(chosen) => change({ audience: chosen })}
               />
             )}
-            <Left length={length} most={most} />
+            <Left length={length} most={most} isLast={isAlone} />
             {send(isAlone ? "max-rail:hidden" : "")}
           </div>
         </div>
@@ -283,11 +283,22 @@ function useGrowing(area: { current: HTMLTextAreaElement | null }, text: string)
 }
 
 /** Fills up as someone writes, and says how much is left when it is little. */
-function Left({ length, most }: { length: number; most: number }) {
+function Left({
+  length,
+  most,
+  isLast,
+}: {
+  length: number;
+  most: number;
+  /** On a phone, nothing comes after it. */
+  isLast: boolean;
+}) {
   const left = most - length;
   const isOver = left < 0;
   return (
-    <span className="ml-auto flex items-center gap-2 rail:mr-3.5">
+    <span
+      className={`ml-auto flex items-center gap-2 rail:mr-3.5 ${isLast ? "" : "max-rail:mr-3.5"}`}
+    >
       {left <= 20 && (
         <span className={`text-sm tabular-nums ${isOver ? "text-error" : "text-muted"}`}>
           {left}
@@ -296,7 +307,7 @@ function Left({ length, most }: { length: number; most: number }) {
       <span
         role="img"
         aria-label={`${left} characters left`}
-        className="size-6 rounded-full mask-[radial-gradient(circle,transparent_8.5px,#000_9px)]"
+        className="size-6 rounded-full mask-[radial-gradient(circle_closest-side,transparent_71%,#000_75%)]"
         style={{
           background: `conic-gradient(${isOver ? "var(--color-error)" : "var(--color-accent)"} ${
             Math.min(1, length / most) * 100
