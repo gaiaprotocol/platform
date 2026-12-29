@@ -60,6 +60,17 @@ const AT_REST: Place = { a: 1, b: 0, c: 0, d: 1, worldX: 0, worldY: 0 };
 /** About how long the mask takes to come on or off, in milliseconds. */
 const MASK_TIME = 130;
 
+let canDraw: boolean | undefined;
+/** Whether this browser has WebGL at all. Some have it turned off, or run where there is none. */
+const hasWebGL = () => {
+  if (canDraw === undefined) {
+    const context = document.createElement("canvas").getContext("webgl");
+    canDraw = Boolean(context);
+    context?.getExtension("WEBGL_lose_context")?.loseContext();
+  }
+  return canDraw;
+};
+
 /** Where all characters of one kind are drawn, before each is copied to its own canvas. */
 interface Stage {
   canvas: HTMLCanvasElement;
@@ -127,6 +138,8 @@ export class Crowd {
   }
 
   character(kind: Kind): Promise<Loaded> | undefined {
+    // Without WebGL nothing could draw it, and there is the still picture.
+    if (!hasWebGL()) return;
     let loading = this.loading.get(kind);
     if (!loading && this.options.load) {
       loading = this.options.load(kind);
@@ -137,19 +150,27 @@ export class Crowd {
     return loading;
   }
 
-  /** Draws a character, and hands over the canvas with it in the top left corner. */
+  /**
+   * Draws a character, and hands over the canvas with it in the top left corner. None when the
+   * browser has no room for that at the moment.
+   */
   draw(
     kind: Kind,
     character: Loaded,
     skeleton: Skeleton,
     view: View,
     size: { width: number; height: number },
-  ): HTMLCanvasElement {
+  ): HTMLCanvasElement | undefined {
     let stage = this.stages.get(kind);
     if (!stage) {
       const canvas = document.createElement("canvas");
-      const renderer = new Renderer(canvas);
-      renderer.setPages(character.images);
+      let renderer;
+      try {
+        renderer = new Renderer(canvas);
+        renderer.setPages(character.images);
+      } catch {
+        return;
+      }
       const made: Stage = { canvas, renderer, detail: character.pages[0]?.scale ?? 1 };
       // Browsers take these away when a page was in the background for long. The next one is new.
       canvas.addEventListener("webglcontextlost", () => {
@@ -360,7 +381,7 @@ export class Face {
     if (character && skeleton) {
       this.pose(skeleton, now);
       const stage = crowd.draw(sitter.kind, character, skeleton, view, { width, height });
-      return () => context.drawImage(stage, 0, 0, width, height, 0, 0, width, height);
+      return stage && (() => context.drawImage(stage, 0, 0, width, height, 0, 0, width, height));
     }
     if (!still) return;
     const scale = width / view.width;
