@@ -58,13 +58,47 @@ pnpm test    # the server in the Workers runtime, also together with gaia-api, a
 
 ## Setting it up
 
-Nothing of this is there so far. Until the opening, personas.gaia.cc belongs to [apps/closed](../closed).
+gaia-api cannot be deployed without this Worker, so this one goes first. Nothing on the internet leads to it yet, because personas.gaia.cc belongs to [apps/closed](../closed) until the opening.
 
-1. An R2 bucket `personas-photos`, with `personas-photos.gaia.cc` as its public domain. Its CORS rules let `https://personas.gaia.cc` and the address of a preview read it.
-2. The secret `POST_KEY` of `gaia-personas`: `openssl rand -base64 32`. Keep a copy of it somewhere safe. Without it nobody can ever read again what was posted.
-3. Deploy this Worker, and then `gaia-api`.
-4. The secrets of `gaia-api`: `OUR_WALLETS` with the other wallets of the people who run Gaia, and then `PERSONAS_GUESTS`. While that is missing, only the operators can come in.
+```bash
+# In apps/personas. Any site may load the photos: without their keys the files are noise.
+pnpm wrangler r2 bucket create personas-photos
+pnpm wrangler r2 bucket domain add personas-photos --domain personas-photos.gaia.cc --zone-id … --min-tls 1.2
+echo '{"rules":[{"allowed":{"origins":["*"],"methods":["GET"]},"maxAgeSeconds":86400}]}' > cors.json
+pnpm wrangler r2 bucket cors set personas-photos --file cors.json
+pnpm build && pnpm wrangler deploy
 
-To try it before it opens, serve it at an address that nobody knows, which goes into `PREVIEW_ORIGIN` of `gaia-api`, and leave `PERSONAS_GUESTS` empty or with nothing but `ours:` wallets in it. After that it takes `holders`, and in the end `everyone`. Before others come in, open Personas with each of our own wallets and look that it says "Masked for you".
+# Keep a copy somewhere safe. Without it nobody can ever read again what was posted.
+openssl rand -base64 32 | pnpm wrangler secret put POST_KEY
+
+# In apps/api
+pnpm wrangler deploy
+pnpm wrangler secret put OUR_WALLETS   # the other wallets of the people who run Gaia, separated by commas
+```
+
+### Trying it first
+
+After that Personas is open for the operators alone. The secret `PERSONAS_GUESTS` of gaia-api lets others in, in the same words as [the one of Valhalla](../valhalla/README.md#trying-it-first). While there is nobody in it but wallets with `ours:` in front, everything there is the work of those who run Gaia, and nothing is covered.
+
+Until the opening the app is at an address that nobody can guess: the name of a Worker that has nothing but the files of the app (`preview.jsonc`). Choose one with many random letters, and keep it out of commits and pull requests.
+
+```bash
+# In apps/personas
+NAME=…
+PUBLIC_GAIA_API=https://gaia-api.gaiaprotocol.workers.dev pnpm astro build --outDir .wrangler/preview
+pnpm wrangler deploy --config preview.jsonc --name "$NAME"
+
+# In apps/api, with the previews of other apps in it as well, separated by commas
+pnpm wrangler secret put PREVIEW_ORIGIN
+```
+
+### Opening it
+
+1. `pnpm wrangler secret put PERSONAS_GUESTS` in `apps/api`, with the word `holders`. From then on we are covered, while nobody else knows the address.
+2. Open the preview with each of our own wallets, and look that it says "Masked for you".
+3. Take personas.gaia.cc off `apps/closed`, put `routes` back in `wrangler.jsonc`, and deploy this Worker.
+4. Change what `apps/site` says about Personas, and put the day of the opening into its policies.
+5. Delete the Worker of the preview, and its address in `PREVIEW_ORIGIN`.
+6. Once it goes well among holders, put `everyone` into `PERSONAS_GUESTS`.
 
 To close it, take everyone out of `PERSONAS_GUESTS`: from then on only the operators can come in. The two switches do less. Without posting, everyone can still read, and without reading, those who hold a god still can.

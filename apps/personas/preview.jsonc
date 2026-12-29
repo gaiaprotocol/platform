@@ -1,0 +1,12 @@
+// The app alone, for trying it before it opens. The name of this Worker is its address, so it is
+// missing here, where everyone could read it. See "Trying it first" in the README.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./.wrangler/preview",
+    "not_found_handling": "single-page-application",
+  },
+}
