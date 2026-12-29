@@ -672,7 +672,7 @@ describe("a day", () => {
     };
     console.info(JSON.stringify(read));
     for (const [what, rows] of Object.entries(read))
-      expect(rows, what).toBeLessThan(what === "following" ? 900 : 300);
+      expect(rows, what).toBeLessThan(what === "following" ? 600 : 200);
   });
 
   it("costs about what the plan says", async () => {

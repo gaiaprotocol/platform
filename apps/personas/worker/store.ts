@@ -296,9 +296,14 @@ export type Allowance = (typeof ALLOWANCES)[number];
 type SpendingRow = { day: string } & Record<Allowance, number>;
 
 type Value = string | number | null | ArrayBuffer | Uint8Array;
-const listOf = (values: Iterable<number | string>) => JSON.stringify([...values]);
-/** For a list of values in a query. */
+/** For a list of words in a query, with `listOf` them. */
 const ONE_OF = "IN (SELECT value FROM json_each(?))";
+const listOf = (words: Iterable<string>) => JSON.stringify([...words]);
+/**
+ * The same for our own numbers. They go into the query itself: what comes out of a list like the
+ * one above counts as rows that were read, and timelines read many.
+ */
+const among = (ids: Iterable<number>) => `IN (${[...ids].map(Number).join(", ")})`;
 
 export const SECOND = 1_000;
 export const MINUTE = 60 * SECOND;
@@ -374,7 +379,7 @@ export class Store {
   personWith = (account: string) =>
     this.one<PersonRow>("SELECT * FROM people WHERE account = ?", account);
   people = (ids: Iterable<number>) =>
-    this.all<PersonRow>(`SELECT * FROM people WHERE id ${ONE_OF}`, listOf(ids));
+    this.all<PersonRow>(`SELECT * FROM people WHERE id ${among(ids)}`);
   peopleWith = (accounts: string[]) =>
     accounts.length
       ? this.all<PersonRow>(`SELECT * FROM people WHERE account ${ONE_OF}`, listOf(accounts))
@@ -518,7 +523,7 @@ export class Store {
   post = (id: number) => this.one<PostRow>("SELECT * FROM posts WHERE id = ?", id);
   postCalled = (code: string) => this.one<PostRow>("SELECT * FROM posts WHERE code = ?", code);
   posts = (ids: Iterable<number>) =>
-    this.all<PostRow>(`SELECT * FROM posts WHERE id ${ONE_OF}`, listOf(ids));
+    this.all<PostRow>(`SELECT * FROM posts WHERE id ${among(ids)}`);
 
   addPost(post: {
     id: number;
@@ -688,13 +693,12 @@ export class Store {
 
   /** The posts among these with a laurel, an encore or a bookmark of someone. */
   marksOf(person: number, posts: Iterable<number>) {
-    const list = listOf(posts);
+    const theirs = among(posts);
     const those = (table: "laurels" | "encores" | "bookmarks") =>
       new Set(
         this.all<{ post: number }>(
-          `SELECT post FROM ${table} WHERE person = ? AND post ${ONE_OF}`,
+          `SELECT post FROM ${table} WHERE person = ? AND post ${theirs}`,
           person,
-          list,
         ).map(({ post }) => post),
       );
     return { laurel: those("laurels"), encore: those("encores"), bookmark: those("bookmarks") };
@@ -785,9 +789,8 @@ export class Store {
   /** Those of these people who follow someone. */
   followersAmong = (followed: number, people: Iterable<number>) =>
     this.all<{ person: number }>(
-      `SELECT person FROM follows WHERE followed = ? AND person ${ONE_OF}`,
+      `SELECT person FROM follows WHERE followed = ? AND person ${among(people)}`,
       followed,
-      listOf(people),
     ).map(({ person }) => person);
   followersOf = (person: number, before: number, count: number) =>
     this.all<{ person: number; at: number }>(
