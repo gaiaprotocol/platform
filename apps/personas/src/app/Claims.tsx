@@ -1,6 +1,6 @@
 import { type Claim, type ClaimReason, CLAIMS } from "@gaiaprotocol/personas";
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import logo from "../assets/logo.svg";
 import { ask, reasonOf } from "../lib/api.ts";
 import { go } from "../lib/route.ts";
@@ -17,15 +17,19 @@ const WHY: Record<ClaimReason, string> = {
 };
 
 /** For someone whose rights are hurt by a post. It needs no wallet, and does not show the post. */
-export function Claims({ code }: { code?: string | undefined }) {
+export function Claims({ code, post }: { code?: string | undefined; post?: string | undefined }) {
   useTitle("Your rights");
+  // In braces: browsers have begun to answer this with a promise, which is no way to clean up.
+  useLayoutEffect(() => {
+    scrollTo(0, 0);
+  }, []);
   return (
     <main className="mx-auto min-h-dvh max-w-150 px-5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-16">
       <Link to={{ at: "home" }} className="inline-flex items-center gap-3 font-display text-xl">
         <img src={logo.src} alt="" width="547" height="817" className="h-10 w-auto" />
         Personas
       </Link>
-      {code ? <Outcome code={code} /> : <Form />}
+      {code ? <Outcome code={code} /> : <Form about={post} />}
       <Legal className="mt-12" />
     </main>
   );
@@ -33,11 +37,8 @@ export function Claims({ code }: { code?: string | undefined }) {
 
 const codeIn = (address: string) => /(?:\/p\/|^)([a-z\d]{10})(?:[/?#]|$)/.exec(address.trim())?.[1];
 
-function Form() {
-  const [address, setAddress] = useState(() => {
-    const post = new URLSearchParams(location.search).get("post");
-    return post && codeIn(post) ? `${location.origin}/p/${post}` : "";
-  });
+function Form({ about }: { about: string | undefined }) {
+  const [address, setAddress] = useState(about ? `${location.origin}/p/${about}` : "");
   const [why, setWhy] = useState<ClaimReason>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);

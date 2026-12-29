@@ -26,9 +26,7 @@ export function Home() {
   // Whoever is here already and asks for it again wants to see what is new.
   useEffect(() => {
     onAgain(({ at }) => {
-      if (at !== "home") return;
-      sawFresh();
-      void attempt(refreshTimeline(feed));
+      if (at === "home") void attempt(refresh(feed));
     });
   }, [feed]);
   return (
@@ -71,12 +69,25 @@ export function Home() {
   );
 }
 
+/** Gets what is new in a timeline. If that does not work, they still know that there is something. */
+async function refresh(feed: Feed) {
+  await refreshTimeline(feed);
+  sawFresh(feed);
+}
+
 function Timeline({ feed }: { feed: Feed }) {
   const you = useYou();
   const going = useInfiniteQuery({
     ...timelineQuery(feed),
     enabled: feed === "for-you" || you !== undefined,
   });
+  // All that there was before it came the first time is in it.
+  const { isPending } = going;
+  const wasPending = useRef(isPending);
+  useEffect(() => {
+    if (wasPending.current && !isPending) sawFresh(feed);
+    wasPending.current = isPending;
+  }, [feed, isPending]);
   if (feed === "following" && !you)
     return (
       <Empty title="Whom would you follow?">
@@ -108,7 +119,7 @@ function Timeline({ feed }: { feed: Feed }) {
 
 /** Says that there are new posts. They come when someone asks for them, and never by themselves. */
 function Fresh({ feed }: { feed: Feed }) {
-  const { isOld, count, followed, gods } = app.use(({ fresh }) => fresh);
+  const { isOld, count, gods } = app.use(({ fresh }) => fresh[feed]);
   const [busy, setBusy] = useState(false);
   const top = useRef<HTMLDivElement>(null);
   const [isAbove, setAbove] = useState(false);
@@ -120,20 +131,19 @@ function Fresh({ feed }: { feed: Feed }) {
     watch.observe(top.current);
     return () => watch.disconnect();
   }, []);
-  const number = feed === "for-you" ? count : followed;
-  const isThere = number > 0 || isOld;
+  const isThere = count > 0 || isOld;
   const words = busy
     ? "One moment…"
     : isOld
       ? "See what is new"
-      : `Show ${number.toLocaleString("en")} new ${number === 1 ? "post" : "posts"}`;
+      : `Show ${count.toLocaleString("en")} new ${count === 1 ? "post" : "posts"}`;
   const come = async () => {
     setBusy(true);
-    if (await attempt(refreshTimeline(feed))) sawFresh();
+    await attempt(refresh(feed));
     setBusy(false);
     scrollTo({ top: 0, behavior: "smooth" });
   };
-  const faces = feed === "for-you" && (
+  const faces = gods.length > 0 && (
     <span className="flex">
       {gods.map(({ id, image }) => (
         <img

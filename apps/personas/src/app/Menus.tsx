@@ -18,19 +18,9 @@ import {
   UserX,
 } from "lucide-react";
 import { useState } from "react";
-import {
-  block,
-  canSpeak,
-  follow,
-  mark,
-  pin,
-  report,
-  share,
-  sweep,
-  takeBack,
-  useFollows,
-} from "../lib/acts.ts";
+import { block, canSpeak, follow, mark, pin, report, share, sweep, takeBack } from "../lib/acts.ts";
 import { ask } from "../lib/api.ts";
+import { useFollows } from "../lib/follows.ts";
 import { eyes } from "../lib/living.ts";
 import { attempt, say, useYou } from "../lib/personas.ts";
 import { usePost } from "../lib/posts.ts";
@@ -63,7 +53,7 @@ export function Item({
   return (
     <Menu.Item className={`${ITEM} ${isGrave ? "text-error" : ""}`} onClick={onClick}>
       <Icon className="size-4.75 flex-none" strokeWidth={1.9} aria-hidden="true" />
-      {children}
+      <span className="min-w-0 wrap-anywhere">{children}</span>
     </Menu.Item>
   );
 }
@@ -197,13 +187,7 @@ function MoreItems({ code, pinned = false, below }: About) {
               <Item icon={Flag} isGrave onClick={() => openSheet(<Report code={code} />)}>
                 Report it
               </Item>
-              <Item
-                icon={Scale}
-                onClick={() => {
-                  go({ at: "claims" });
-                  history.replaceState(history.state, "", `/claims?post=${code}`);
-                }}
-              >
+              <Item icon={Scale} onClick={() => go({ at: "claims", post: code })}>
                 It violates my rights
               </Item>
             </>

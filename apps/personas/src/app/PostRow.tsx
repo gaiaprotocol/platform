@@ -147,6 +147,7 @@ export function PostRow({ code, encoredBy, pinned, thread, isInTalk, isNew, belo
         thread ? "" : "skipped border-b border-line"
       } ${isNew ? "animate-enter" : ""}`}
       aria-label={`Post by ${shortNameOf(by)}`}
+      data-post={code}
       onClick={open}
     >
       {thread && (

@@ -1,5 +1,6 @@
 import type {
   Alert,
+  AlertsWanted,
   Conversation,
   Entry,
   Feed,
@@ -18,8 +19,9 @@ import {
   queryOptions,
 } from "@tanstack/react-query";
 import { ask, Refusal } from "./api.ts";
+import { heardFollows } from "./follows.ts";
 import { onForget } from "./forget.ts";
-import { keep, keepOnly, postAt } from "./posts.ts";
+import { keep, keepOnly, postAt, withoutWords } from "./posts.ts";
 
 const MINUTE = 60_000;
 
@@ -114,15 +116,19 @@ export const peopleQuery = (god: number, circle: "following" | "followers") =>
 /** A notification, with the code of its post. */
 type WithCode<One> = One extends { post?: Post } ? Omit<One, "post"> & { post?: string } : never;
 export type Note = WithCode<Alert>;
-export const alertsQuery = paged<Alert, Note>(["alerts"], "/me/persona/alerts", (page) => ({
-  ...page,
-  items: page.items.map(
-    (alert) => ({ ...alert, ...(alert.post ? { post: keep(alert.post) } : {}) }) as Note,
-  ),
-}));
+export const alertsQuery = (which: AlertsWanted) =>
+  paged<Alert, Note>(
+    ["alerts", which],
+    `/me/persona/alerts${which === "words" ? "?only=words" : ""}`,
+    (page) => ({
+      ...page,
+      items: page.items.map(
+        (alert) => ({ ...alert, ...(alert.post ? { post: keep(alert.post) } : {}) }) as Note,
+      ),
+    }),
+  );
 
 export interface Talk {
-  follows: boolean;
   above: string[];
   post: string;
   below: Rows;
@@ -134,9 +140,11 @@ export const talkQuery = (code: string) =>
     initialPageParam: "",
     queryFn: async ({ pageParam, signal }): Promise<Talk & Rows> => {
       const path = withAfter(`/personas/posts/${code}`, pageParam);
+      const askedAt = performance.now();
       const { above, post, below, follows } = await ask<Conversation>(path, { signal });
+      heardFollows(post.by.god?.id, follows, askedAt);
       const answers = rowsOf(below);
-      return { follows, above: above.map(keep), post: keep(post), below: answers, ...answers };
+      return { above: above.map(keep), post: keep(post), below: answers, ...answers };
     },
     getNextPageParam: ({ next }) => next ?? undefined,
     staleTime: MINUTE / 2,
@@ -145,7 +153,12 @@ export const talkQuery = (code: string) =>
 export const profileQuery = (god: number) =>
   queryOptions({
     queryKey: ["profile", god],
-    queryFn: ({ signal }) => ask<Profile>(`/personas/people/${god}`, { signal }),
+    queryFn: async ({ signal }) => {
+      const askedAt = performance.now();
+      const profile = await ask<Profile>(`/personas/people/${god}`, { signal });
+      heardFollows(profile.person.god?.id, profile.yours.follows, askedAt);
+      return profile;
+    },
   });
 export const trendsQuery = queryOptions({
   queryKey: ["trends"],
@@ -175,29 +188,79 @@ export const numbersQuery = queryOptions({
 });
 
 const timeOf = ({ post }: Row) => postAt(post)?.at ?? 0;
+type List = InfiniteData<Rows, string>;
+
+/**
+ * Puts something else into a list that is here. A further page of it may be on its way, and would
+ * bring back what was there before, so that one is not waited for.
+ */
+async function putInto(queryKey: readonly unknown[], change: (list?: List) => List | undefined) {
+  // The first page is still on its way, and has it in it.
+  if (!change(client.getQueryData<List>(queryKey))) return;
+  await client.cancelQueries({ queryKey });
+  client.setQueryData<List>(queryKey, change);
+}
 
 /**
  * Gets a timeline anew, and leaves the posts that are there in place until then. Whoever asks for
  * what is new gets that first, whatever the order for everyone is.
  */
 export async function refreshTimeline(feed: Feed) {
-  const key = timelineQuery(feed).queryKey;
-  const before = client.getQueryData<InfiniteData<Rows, string>>(key);
-  const newest = Math.max(0, ...(before?.pages.flatMap(({ items }) => items.map(timeOf)) ?? []));
   const { items, next } = rowsOf(await ask<PageOf<Entry>>(`/personas/posts?feed=${feed}`));
-  const isNew = (row: Row) => before !== undefined && timeOf(row) > newest;
-  const fresh = items.filter(isNew).sort((a, b) => timeOf(b) - timeOf(a));
-  const page = { items: [...fresh, ...items.filter((row) => !isNew(row))], next };
-  client.setQueryData<InfiniteData<Rows, string>>(key, { pages: [page], pageParams: [""] });
+  await putInto(timelineQuery(feed).queryKey, (list) => {
+    const newest = Math.max(0, ...(list?.pages.flatMap((page) => page.items.map(timeOf)) ?? []));
+    const isNew = (row: Row) => list !== undefined && timeOf(row) > newest;
+    const fresh = items.filter(isNew).sort((a, b) => timeOf(b) - timeOf(a));
+    const page = { items: [...fresh, ...items.filter((row) => !isNew(row))], next };
+    return { pages: [page], pageParams: [""] };
+  });
 }
 
-/** Puts a post of their own at the top of the timelines that are here, without asking again. */
-export function putFirst(code: string, keys: (readonly unknown[])[]) {
-  for (const key of keys)
-    client.setQueryData<InfiniteData<Rows, string>>(key, (data) => {
-      const [first, ...rest] = data?.pages ?? [];
-      if (!data || !first) return data;
-      const page = { ...first, items: [{ post: code }, ...first.items] };
-      return { ...data, pages: [page, ...rest] };
-    });
+/** Puts a post of their own at the top of the lists that are here, without asking again. */
+export const putFirst = (code: string, keys: (readonly unknown[])[]) =>
+  Promise.all(
+    keys.map((key) =>
+      putInto(key, (list) => {
+        const [first, ...rest] = list?.pages ?? [];
+        if (!list || !first) return list;
+        const page = { ...first, items: [{ post: code }, ...first.items] };
+        return { ...list, pages: [page, ...rest] };
+      }),
+    ),
+  );
+
+const isBy = (god: number, code: string | undefined) =>
+  code !== undefined && postAt(code)?.by.god?.id === god;
+
+/** Takes the lines of someone out of the timeline of those whom people follow. */
+export const unfollowed = (god: number) =>
+  putInto(timelineQuery("following").queryKey, (list) =>
+    withRows(list, (row) => {
+      const by = row.encoredBy ?? postAt(row.post)?.by;
+      return by?.god?.id === god ? [] : [row];
+    }),
+  );
+
+/** Takes what someone wrote off the whole app, and leaves everything else where it is. */
+export async function shutOutHere(god: number) {
+  const leaveOut = (list?: List) =>
+    withRows(list, ({ answer, ...row }) =>
+      isBy(god, row.post) || row.encoredBy?.god?.id === god
+        ? []
+        : [{ ...row, ...(answer === undefined || isBy(god, answer) ? {} : { answer }) }],
+    );
+  const lists = client
+    .getQueryCache()
+    .findAll({ predicate: ({ queryKey: [kind] }) => kind === "rows" || kind === "talk" });
+  await Promise.all(lists.map(({ queryKey }) => putInto(queryKey, leaveOut)));
+  withoutWords((post) => post.by.god?.id === god, "blocked");
+}
+
+function withRows(list: List | undefined, change: (row: Row) => Row[]): List | undefined {
+  return (
+    list && {
+      ...list,
+      pages: list.pages.map((page) => ({ ...page, items: page.items.flatMap(change) })),
+    }
+  );
 }

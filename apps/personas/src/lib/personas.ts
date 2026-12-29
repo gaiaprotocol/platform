@@ -1,4 +1,4 @@
-import type { Audience, God, Live, Start, You } from "@gaiaprotocol/personas";
+import type { Audience, Feed, God, Live, Start, You } from "@gaiaprotocol/personas";
 import { markIn } from "@gaiaprotocol/social/mark";
 import { Store } from "@gaiaprotocol/social/store";
 import { accountApi } from "@gaiaprotocol/wallet/api";
@@ -19,30 +19,36 @@ export type Place =
   /** There is no answer. */
   | "away";
 
-/** Posts that came while someone was reading. */
+/** Posts that came while someone was reading a timeline. */
 interface Fresh {
-  /** They were away for long, so there may be more than we heard of. */
+  /** There may be more than we heard of. */
   isOld: boolean;
   count: number;
-  /** How many of them are by those whom they follow. */
-  followed: number;
-  /** By which gods, the newest first. */
+  /** By which gods, the newest first, as far as we know. */
   gods: Pick<God, "id" | "image">[];
 }
-const NONE: Fresh = { isOld: false, count: 0, followed: 0, gods: [] };
+const NONE: Fresh = { isOld: false, count: 0, gods: [] };
+const NOTHING: Record<Feed, Fresh> = { "for-you": NONE, following: NONE };
 
 export interface App {
   place: Place;
   start?: Start;
   /** Grows whenever everything is forgotten, so that nothing on the screen outlives that. */
   life: number;
-  fresh: Fresh;
+  fresh: Record<Feed, Fresh>;
   /** Something to tell the person, for a moment. */
   notice?: { text: string } | undefined;
 }
 
-export const app = new Store<App>({ place: "opening", life: 0, fresh: NONE });
-onForget(() => app.set({ life: lifeNow(), fresh: NONE, notice: undefined }));
+export const app = new Store<App>({ place: "opening", life: 0, fresh: NOTHING });
+onForget(() => app.set({ life: lifeNow(), fresh: NOTHING, notice: undefined }));
+
+export const setFresh = (feed: Feed, by: Partial<Fresh>) => {
+  const { fresh } = app.get();
+  app.set({ fresh: { ...fresh, [feed]: { ...fresh[feed], ...by } } });
+};
+/** They have seen what was new in a timeline. */
+export const sawFresh = (feed: Feed) => setFresh(feed, NONE);
 
 export const useYou = (): You | undefined => app.use(({ start }) => start?.you);
 /** Whether nothing that others write comes here, because of who is or was signed in. */
@@ -89,12 +95,14 @@ function settle(start: Start) {
   seat = seatNow();
   const { place: before } = app.get();
   const place = isInside(start) ? "inside" : "front";
-  const show = () => app.set({ start, place });
+  const show = () => {
+    app.set({ start, place });
+    keepListening();
+  };
   // Behind the mask is the timeline.
   if (before === "front" && place === "inside" && !document.hidden && document.startViewTransition)
     document.startViewTransition(() => flushSync(show));
   else show();
-  keepListening();
 }
 
 let looking: { seat: string; done: Promise<void> } | undefined;
@@ -141,6 +149,8 @@ async function lookNow(isLast: () => boolean) {
 /** Takes everything off the screen until we know who is here. */
 function lookAgain() {
   forgetAll();
+  // Everything is asked for anew, so there is nothing that they missed.
+  line.close();
   if (app.get().place === "inside") app.set({ place: "opening" });
   return look({ anew: true });
 }
@@ -154,7 +164,9 @@ function stirred() {
     leftAt = Date.now();
     return;
   }
-  if (leftAt && Date.now() - leftAt > LONG) app.set({ fresh: { ...app.get().fresh, isOld: true } });
+  // Those with a line hear how many posts came. Others can only guess.
+  if (leftAt && Date.now() - leftAt > LONG && !app.get().start?.you)
+    setFresh("for-you", { isOld: true });
   leftAt = 0;
   if (seat !== undefined && seatNow() !== seat) return void lookAgain();
   if (misses || Date.now() - lookedAt > LONG) return void look();
@@ -207,9 +219,20 @@ export async function signedIn() {
 }
 
 export async function signOut() {
-  await accountApi.signOut().catch(() => undefined);
+  const isOut = await accountApi.signOut().then(
+    () => true,
+    () => false,
+  );
   tellTabs();
   await lookAgain();
+  if (!isOut) say("Signing out did not work, so you are still here. Try it again.");
+}
+
+/** Everything here is deleted: their posts, and what they did. */
+export async function leaveForGood() {
+  await ask("/me/persona", { as: "DELETE", isAboutWho: true });
+  await lookAgain();
+  say("What you wrote is gone for everyone.");
 }
 
 /** What the server remembers about them has changed by what they did. */
@@ -227,17 +250,26 @@ export async function setUp(wishes: { about?: string; audience?: Audience }) {
 
 const line = new Line((news: Live) => {
   switch (news.t) {
+    case "hello": {
+      const { fresh, start } = app.get();
+      setFresh("for-you", { count: fresh["for-you"].count + news.posts });
+      setFresh("following", { count: fresh.following.count + news.followed });
+      if (!start?.you || start.you.alerts === news.alerts) return;
+      changeYou({ alerts: news.alerts });
+      void client.invalidateQueries({ queryKey: ["alerts"], refetchType: "none" });
+      return;
+    }
     case "post": {
-      const { isOld, count, followed, gods } = app.get().fresh;
-      const others = gods.filter(({ id }) => id !== news.god?.id);
-      app.set({
-        fresh: {
-          isOld,
+      for (const feed of news.followed
+        ? (["for-you", "following"] as const)
+        : ["for-you" as const]) {
+        const { count, gods } = app.get().fresh[feed];
+        const others = gods.filter(({ id }) => id !== news.god?.id);
+        setFresh(feed, {
           count: count + 1,
-          followed: followed + Number(news.followed),
           gods: [...(news.god ? [news.god] : []), ...others].slice(0, 3),
-        },
-      });
+        });
+      }
       return;
     }
     case "alert": {
@@ -258,8 +290,6 @@ function keepListening() {
   if (place === "inside" && start?.you) line.open();
   else line.close();
 }
-
-export const sawFresh = () => app.set({ fresh: NONE });
 
 export async function sawAlerts() {
   if (!app.get().start?.you?.alerts) return;

@@ -1,9 +1,9 @@
 import { nameOfTag } from "@gaiaprotocol/personas/words";
 import { useQuery } from "@tanstack/react-query";
 import { Hash, Search as Glass } from "lucide-react";
-import { useDeferredValue, useEffect, useId, useState } from "react";
-import { useCovered } from "../lib/personas.ts";
-import { findQuery } from "../lib/queries.ts";
+import { useDeferredValue, useEffect, useId, useRef, useState } from "react";
+import { attempt, useCovered } from "../lib/personas.ts";
+import { client, findQuery } from "../lib/queries.ts";
 import { go } from "../lib/route.ts";
 import { aboutOf } from "../lib/words.ts";
 import { Face, Name, pageOf } from "./Gods.tsx";
@@ -19,6 +19,7 @@ function useSettled(typed: string): string {
   return useDeferredValue(settled);
 }
 
+const wordsIn = (typed: string) => typed.replace(/^[@#＃]/, "");
 const TAG = /^[#＃]?([\p{L}\p{M}\p{N}_]+)$/u;
 
 /** Finds people by their name or the number of their god, and posts by their #tag. */
@@ -27,13 +28,31 @@ export function Search({ isOver = false }: { isOver?: boolean }) {
   const [isOpen, setOpen] = useState(false);
   const covered = useCovered();
   const list = useId();
+  const field = useRef<HTMLInputElement>(null);
   const wanted = useSettled(typed.trim());
-  const { data: people = [], isFetching } = useQuery(findQuery(wanted.replace(/^[@#＃]/, "")));
+  const { data: people = [], isFetching } = useQuery(findQuery(wordsIn(wanted)));
   const tag = covered ? undefined : TAG.exec(typed.trim())?.[1];
   const shows = typed.trim() !== "" && (isOpen || !isOver);
   const done = () => {
     setTyped("");
     setOpen(false);
+  };
+  /** Goes to what fits best. The list may still be about what they typed before. */
+  const take = async () => {
+    const words = typed.trim();
+    if (!words) return;
+    const toTag = tag ? ({ at: "tag", tag: nameOfTag(tag) } as const) : undefined;
+    if (toTag && /^[#＃]/.test(words)) go(toTag);
+    else {
+      const found = await attempt(client.query(findQuery(wordsIn(words))));
+      // They typed on, or left.
+      if (!found || field.current?.value.trim() !== words) return;
+      const [first] = found.value;
+      const to = (first && pageOf(first)) ?? toTag;
+      if (!to) return;
+      go(to);
+    }
+    done();
   };
   return (
     <div
@@ -52,16 +71,11 @@ export function Search({ isOver = false }: { isOver?: boolean }) {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          const [first] = people;
-          const to = first && pageOf(first);
-          if (typed.startsWith("#") && tag) go({ at: "tag", tag: nameOfTag(tag) });
-          else if (to) go(to);
-          else if (tag) go({ at: "tag", tag: nameOfTag(tag) });
-          else return;
-          done();
+          void take();
         }}
       >
         <input
+          ref={field}
           type="search"
           value={typed}
           placeholder={covered ? "Search by the number of a god" : "Search gods and #tags"}
@@ -77,11 +91,13 @@ export function Search({ isOver = false }: { isOver?: boolean }) {
       {shows && (
         <div
           id={list}
-          className={
+          className={`animate-rise overflow-y-auto overscroll-contain ${
             isOver
-              ? "float absolute inset-x-0 top-full z-20 mt-2 animate-rise overflow-hidden py-2"
-              : "mt-2 -mb-2 animate-rise"
-          }
+              ? "float absolute inset-x-0 top-full z-20 mt-2 max-h-[calc(100dvh-6rem)] py-2"
+              : "mt-2 -mb-2 max-h-[calc(100dvh-11rem-env(safe-area-inset-bottom))]"
+          }`}
+          // Safari gives links no focus, and the list would be gone before the click.
+          onMouseDown={(event) => event.preventDefault()}
         >
           {people.map((person) => {
             const to = pageOf(person);

@@ -48,7 +48,10 @@ export function ProfilePage({ god }: { god: number }) {
       <Above person={profile.person} />
       <Cover god={face} />
       <div className="side:grid side:grid-cols-[minmax(0,619px)_380px]">
-        <main className="min-h-[calc(100dvh-12.5rem)] min-w-0 rail:min-h-[calc(100dvh-18.75rem)] border-line pb-24 rail:border-l rail:pb-20 max-side:border-r side:border-r">
+        <main
+          tabIndex={-1}
+          className="min-h-[calc(100dvh-12.5rem)] min-w-0 rail:min-h-[calc(100dvh-18.75rem)] border-line pb-24 outline-hidden rail:border-l rail:pb-20 max-side:border-r side:border-r"
+        >
           <Who profile={profile} god={face} />
           <Shelves god={face.id} profile={profile} />
         </main>

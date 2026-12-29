@@ -20,6 +20,12 @@ export class Line {
   private retrying: ReturnType<typeof setTimeout> | undefined;
   private pinging: ReturnType<typeof setInterval> | undefined;
   private proving: ReturnType<typeof setTimeout> | undefined;
+  /** What time it was for the server when a line began, and for us. */
+  private met: { there: number; here: number } | undefined;
+  /** When we last heard anything. */
+  private heardAt = 0;
+  /** When the last line went down, by the clock of the server. What came after that, we missed. */
+  private downSince: number | undefined;
   private leaving: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly hear: (news: Live) => void) {
@@ -31,9 +37,13 @@ export class Line {
 
   open() {
     this.wanted = true;
-    if (this.socket || document.hidden) return;
+    if (document.hidden) return;
+    // A device that slept may take long to notice that its line is dead.
+    if (this.socket && this.met && Date.now() - this.heardAt > 2 * PING_EVERY) this.hangUp();
+    if (this.socket) return;
     clearTimeout(this.retrying);
-    const socket = new WebSocket(`${API.replace(/^http/, "ws")}/personas/live`);
+    const since = this.downSince === undefined ? "" : `?since=${this.downSince}`;
+    const socket = new WebSocket(`${API.replace(/^http/, "ws")}/personas/live${since}`);
     this.socket = socket;
     socket.addEventListener("open", () => {
       if (socket !== this.socket) return;
@@ -41,8 +51,15 @@ export class Line {
       this.pinging = setInterval(() => socket.send("ping"), PING_EVERY);
     });
     socket.addEventListener("message", ({ data }) => {
-      if (socket !== this.socket || data === "pong") return;
-      this.hear(JSON.parse(String(data)) as Live);
+      if (socket !== this.socket) return;
+      this.heardAt = Date.now();
+      if (data === "pong") return;
+      const news = JSON.parse(String(data)) as Live;
+      if (news.t === "hello") {
+        this.met = { there: news.at, here: Date.now() };
+        this.downSince = undefined;
+      }
+      this.hear(news);
     });
     socket.addEventListener("close", () => {
       if (socket !== this.socket) return;
@@ -57,7 +74,9 @@ export class Line {
   private hangUp() {
     clearInterval(this.pinging);
     clearTimeout(this.proving);
-    const { socket } = this;
+    const { socket, met } = this;
+    if (met) this.downSince = met.there + Math.max(0, this.heardAt - met.here);
+    this.met = undefined;
     this.socket = undefined;
     socket?.close();
   }
@@ -66,5 +85,7 @@ export class Line {
     this.wanted = false;
     clearTimeout(this.retrying);
     this.hangUp();
+    // Whoever comes next has missed nothing.
+    this.downSince = undefined;
   }
 }

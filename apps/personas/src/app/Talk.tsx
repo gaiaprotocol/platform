@@ -1,7 +1,7 @@
 import type { Post } from "@gaiaprotocol/personas";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { useEffect, useLayoutEffect, useRef } from "react";
-import { askToComeIn, heardFollows, written } from "../lib/acts.ts";
+import { useLayoutEffect, useRef } from "react";
+import { askToComeIn, written } from "../lib/acts.ts";
 import { useYou } from "../lib/personas.ts";
 import { usePost } from "../lib/posts.ts";
 import { talkQuery } from "../lib/queries.ts";
@@ -25,12 +25,6 @@ export function Talk({ code }: { code: string }) {
   const above = talk?.above ?? [];
   const open = useRef<HTMLDivElement>(null);
   useTitle(post?.by.god ? `God #${post.by.god.id}` : "Post");
-
-  const god = post?.by.god?.id;
-  const follows = talk?.follows;
-  useEffect(() => {
-    if (follows !== undefined) heardFollows(god, follows);
-  }, [god, follows]);
 
   // What comes before it arrives above it. The post that they came for stays where it was.
   const hasAbove = above.length > 0;

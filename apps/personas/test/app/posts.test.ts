@@ -1,7 +1,15 @@
 import type { Post } from "@gaiaprotocol/personas";
 import { beforeEach, describe, expect, it } from "vitest";
 import { forgetAll } from "../../src/lib/forget.ts";
-import { change, keep, keepOnly, marked, postAt, putMark, takeOut } from "../../src/lib/posts.ts";
+import {
+  change,
+  keep,
+  keepOnly,
+  marked,
+  postAt,
+  putMark,
+  withoutWords,
+} from "../../src/lib/posts.ts";
 
 const post = (more: Partial<Post> = {}): Post => ({
   code: "aaaaaaaaaa",
@@ -37,7 +45,7 @@ describe("a post that was taken back", () => {
     const quoted = post({ text: "Secret words" });
     keep(quoted);
     keep(post({ code: "bbbbbbbbbb", text: "Look at this", quote: quoted }));
-    takeOut("aaaaaaaaaa");
+    withoutWords(({ code }) => code === "aaaaaaaaaa", "taken back");
     expect(postAt("aaaaaaaaaa")).toMatchObject({ gone: "taken back", answerable: false });
     expect(postAt("bbbbbbbbbb")).toMatchObject({ text: "Look at this" });
     expect(JSON.stringify([postAt("aaaaaaaaaa"), postAt("bbbbbbbbbb")])).not.toContain("Secret");

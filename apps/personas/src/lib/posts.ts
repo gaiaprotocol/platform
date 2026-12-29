@@ -44,8 +44,11 @@ export function change(code: string, by: Partial<Post>) {
   if (post) set({ ...post, ...by });
 }
 
-/** What is left of a post that was taken back: its place. */
-const bare = ({ code, by, at, replies, laurels, encores, audience, answers }: Post): Post => ({
+/** What is left of a post that nobody gets any more: its place. */
+const bare = (
+  { code, by, at, replies, laurels, encores, audience, answers }: Post,
+  gone: NonNullable<Post["gone"]>,
+): Post => ({
   code,
   by,
   at,
@@ -55,14 +58,14 @@ const bare = ({ code, by, at, replies, laurels, encores, audience, answers }: Po
   audience,
   ...(answers ? { answers } : {}),
   answerable: false,
-  gone: "taken back",
+  gone,
 });
 
-/** A post is gone, and with it its words wherever someone quotes it. */
-export function takeOut(code: string) {
+/** Some posts are gone, and with them their words wherever someone quotes them. */
+export function withoutWords(isGone: (post: Post) => boolean, why: NonNullable<Post["gone"]>) {
   for (const post of posts.values()) {
-    if (post.code === code) set(bare(post));
-    else if (post.quote?.code === code) set({ ...post, quote: bare(post.quote) });
+    if (isGone(post)) set(bare(post, why));
+    else if (post.quote && isGone(post.quote)) set({ ...post, quote: bare(post.quote, why) });
   }
 }
 

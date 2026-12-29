@@ -1,6 +1,7 @@
 import type { Person, Profile } from "@gaiaprotocol/personas";
 import { useState } from "react";
-import { follow, useFollows } from "../lib/acts.ts";
+import { follow } from "../lib/acts.ts";
+import { useFollows } from "../lib/follows.ts";
 import { useYou } from "../lib/personas.ts";
 import { shortNameOf } from "../lib/words.ts";
 

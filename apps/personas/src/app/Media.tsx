@@ -5,10 +5,16 @@ import { useEffect, useRef } from "react";
 import { onForget } from "../lib/forget.ts";
 import { eyes } from "../lib/living.ts";
 import { usePhoto } from "../lib/photo.ts";
-import { languageOf, whenOf } from "../lib/words.ts";
+import { languageOf, roomFor, whenOf } from "../lib/words.ts";
 import { Eyes, Face, Name } from "./Gods.tsx";
 import { Link } from "./Link.tsx";
 import { Bars } from "./Words.tsx";
+
+/** The most that fits over the face of a god in large letters. */
+const LARGE_UP_TO = 90;
+/** How large words stand over it. Eighty letters of Korean or Japanese take twice as much room. */
+export const sizeOver = (text: string, usual: string) =>
+  roomFor(text) > LARGE_UP_TO ? "text-[length:5.6cqi] rail:text-[length:4.4cqi]" : usual;
 
 /** A god says it: the words go over its eyes, like the subtitles of a film. */
 export function Proclaimed({ god, post, large }: { god: God; post: Post; large?: boolean }) {
@@ -16,7 +22,7 @@ export function Proclaimed({ god, post, large }: { god: God; post: Post; large?:
   return (
     <Eyes
       god={god}
-      className={`media ${
+      className={`media @container ${
         large
           ? "max-rail:-mx-4 max-rail:aspect-390/230 max-rail:rounded-none rail:aspect-560/262"
           : "aspect-300/176 rail:aspect-560/262"
@@ -25,11 +31,12 @@ export function Proclaimed({ god, post, large }: { god: God; post: Post; large?:
       <div className="shade" />
       <p
         lang={languageOf(text)}
-        className={`proclaimed inset-x-4 bottom-3.5 rail:inset-x-6.5 rail:bottom-5 ${
+        className={`proclaimed inset-x-4 bottom-3.5 rail:inset-x-6.5 rail:bottom-5 ${sizeOver(
+          text,
           large
             ? "text-[1.6875rem] rail:text-[1.9375rem]"
-            : "text-[1.3125rem] rail:text-[1.6875rem]"
-        }`}
+            : "text-[1.3125rem] rail:text-[1.6875rem]",
+        )}`}
       >
         {covered ? <Bars length={covered.length} isShort /> : text}
       </p>

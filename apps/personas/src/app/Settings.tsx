@@ -8,6 +8,7 @@ import { askToComeIn } from "../lib/acts.ts";
 import { ask } from "../lib/api.ts";
 import {
   attempt,
+  leaveForGood,
   look,
   putMaskOn,
   say,
@@ -279,16 +280,7 @@ const Never = () => (
 );
 
 const TakeAllBack = () => (
-  <Question
-    title="Take everything back?"
-    yes="Delete all that I wrote"
-    onYes={async () => {
-      await ask("/me/persona", { as: "DELETE" });
-      say("What you wrote is gone for everyone.");
-      await client.resetQueries();
-      await look();
-    }}
-  >
+  <Question title="Take everything back?" yes="Delete all that I wrote" onYes={leaveForGood}>
     All of your posts, answers and photos go away for everyone, and so do your laurels, encores,
     bookmarks and followers. This cannot be undone. Your gods and your name are not touched.
   </Question>

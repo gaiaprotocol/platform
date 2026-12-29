@@ -54,50 +54,55 @@ export interface Going<Page> {
   error: unknown;
   hasNextPage: boolean;
   isFetching: boolean;
-  isFetchingNextPage: boolean;
+  /** What did not come was a further page, and not the list itself. */
+  isFetchNextPageError: boolean;
   fetchNextPage: () => unknown;
   refetch: () => unknown;
 }
 
 /**
- * A page can come with nothing in it, although there is more: those whom someone follows may have
- * been quiet for long, or what was there is gone. After so many in a row it does not go on by
- * itself, because each of them costs one of the requests that all of Gaia has for a day.
+ * Pages can come with little in them, although there is more: those whom someone follows may have
+ * been quiet for long, or what was there is gone. When so many in a row have fewer lines than this
+ * together, it does not go on by itself, because each costs one of the requests that all of Gaia
+ * has for a day.
  */
 const PATIENCE = 2;
+const WORTH_IT = 3;
 
 /** Asks for more once the end of a list comes near. */
 export function Further<Page extends { items: readonly unknown[] }>({
   going,
-  isEnd,
 }: {
   going: Going<Page>;
-  isEnd?: ReactNode;
 }) {
-  const { data, error, hasNextPage, isFetching, fetchNextPage } = going;
-  const last = data?.pages.slice(-PATIENCE) ?? [];
-  const isTired = last.length === PATIENCE && last.every(({ items }) => !items.length);
+  const { data, error, hasNextPage, isFetching, fetchNextPage, refetch } = going;
+  const pages = data?.pages ?? [];
+  const last = pages.slice(-PATIENCE);
+  const isTired =
+    last.length === PATIENCE && last.reduce((sum, { items }) => sum + items.length, 0) < WORTH_IT;
   const box = useNear(() => {
     if (hasNextPage && !isFetching && !error && !isTired) fetchNextPage();
   });
   return (
-    // Each page moves it, so it has to look again.
-    <div ref={box} key={data?.pages.length ?? 0}>
+    <>
+      {/* Each page moves it, and it may have been near while something else came. So it looks again. */}
+      <div ref={box} key={`${pages.length} ${isFetching}`} />
       {error ? (
-        <Trouble error={error} again={() => fetchNextPage()} />
+        <Trouble
+          error={error}
+          again={() => (going.isFetchNextPageError ? fetchNextPage() : refetch())}
+        />
       ) : hasNextPage && isTired && !isFetching ? (
         <div className="grid justify-items-center gap-4 px-6 py-14 text-center">
-          <p className="text-muted">It has been quiet here for a while.</p>
+          <p className="text-muted">There is little here for a while.</p>
           <button type="button" className="pill pill-line" onClick={() => fetchNextPage()}>
             Look further back
           </button>
         </div>
-      ) : hasNextPage ? (
-        <Waiting count={2} />
       ) : (
-        isEnd
+        hasNextPage && <Waiting count={2} />
       )}
-    </div>
+    </>
   );
 }
 

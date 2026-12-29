@@ -1,4 +1,5 @@
-import type { Route } from "../lib/route.ts";
+import { useLayoutEffect } from "react";
+import { keepFocus, type Route } from "../lib/route.ts";
 import { Alerts } from "./Alerts.tsx";
 import { Bookmarks } from "./Bookmarks.tsx";
 import { Explore } from "./Explore.tsx";
@@ -14,6 +15,8 @@ import { Talk } from "./Talk.tsx";
 
 /** Every screen but the timeline. */
 export default function Around({ route }: { route: Route }) {
+  // This may have taken a while to load.
+  useLayoutEffect(() => keepFocus(), []);
   switch (route.at) {
     case "post":
       return <Talk code={route.code} />;

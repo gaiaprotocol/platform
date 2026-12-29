@@ -14,17 +14,17 @@ import {
   VenetianMask,
   Wallet,
 } from "lucide-react";
-import { Activity, type ReactNode, useLayoutEffect } from "react";
+import { Activity, type ReactNode, useEffect, useLayoutEffect } from "react";
 import logo from "../assets/logo.svg";
 import { askToComeIn, canSpeak } from "../lib/acts.ts";
 import { putMaskOn, signOut, useCovered, useYou } from "../lib/personas.ts";
-import { goBack, place, type Route, type Tab, useRoute } from "../lib/route.ts";
+import { comeBack, goBack, place, type Route, type Tab, useRoute } from "../lib/route.ts";
 import { shortNameOf } from "../lib/words.ts";
 import { compose } from "./Composer.tsx";
 import { Face } from "./Gods.tsx";
 import { Link } from "./Link.tsx";
 import { Item, Menus } from "./Menus.tsx";
-import { ScreenFor } from "./screens.tsx";
+import { loadTheRest, ScreenFor } from "./screens.tsx";
 
 interface Way {
   to: Route;
@@ -47,31 +47,38 @@ const Alerts = ({ className }: { className: string }) => {
   return count ? (
     <em
       className={`absolute h-4.5 min-w-4.5 rounded-full bg-action px-1.25 text-center text-[0.6875rem] leading-4.5 font-bold not-italic tabular-nums ${className}`}
-      aria-label={`${count} new`}
+      aria-hidden="true"
     >
       {count > 99 ? "99+" : count}
     </em>
   ) : null;
 };
 
+/** What a way is called, for those who do not see the number next to it. */
+function useNames() {
+  const count = useYou()?.alerts ?? 0;
+  return ({ to, name }: Way) => (to.at === "alerts" && count ? `${name}, ${count} new` : name);
+}
+
 /** All of the app for whoever is inside: the menu, and the screens that they went through. */
 export function Inside() {
   const { here, screens } = place.use((now) => now);
   // Before the browser draws, or people would see the top of the page for a moment.
-  useLayoutEffect(() => {
-    const { screens: all } = place.get();
-    scrollTo(0, all.find(({ key }) => key === here)?.scroll ?? 0);
-  }, [here]);
+  useLayoutEffect(comeBack, [here]);
+  useEffect(loadTheRest, []);
   return (
     <>
       <div className="mx-auto w-full max-w-[1276px] justify-center rail:grid rail:grid-cols-[72px_minmax(0,1fr)] room:grid-cols-[88px_minmax(0,620px)] side:grid-cols-[88px_minmax(0,1000px)] wide:grid-cols-[276px_1000px]">
         <Rail />
         <div className="min-w-0">
-          {screens.map(({ key, route }) => (
-            <Activity key={key} mode={key === here ? "visible" : "hidden"}>
-              <ScreenFor route={route} />
-            </Activity>
-          ))}
+          {screens.map(({ key, route }) =>
+            // That one is not in here.
+            route.at === "claims" ? null : (
+              <Activity key={key} mode={key === here ? "visible" : "hidden"}>
+                <ScreenFor route={route} />
+              </Activity>
+            ),
+          )}
         </div>
       </div>
       <Foot />
@@ -94,11 +101,12 @@ const isAt = (here: Route, to: Route) =>
 
 /** The menu on the left. */
 function Rail() {
+  const nameOf = useNames();
   const here = useRoute();
   const ways = useWays();
   const you = useYou();
   return (
-    <header className="sticky top-0 flex h-dvh flex-col items-center pr-2 pb-3.5 [view-transition-name:rail] max-rail:hidden room:pr-4 wide:items-stretch wide:pr-5">
+    <header className="sticky top-0 flex h-dvh flex-col items-center pr-2 pb-3.5 [scrollbar-width:none] [view-transition-name:rail] *:flex-none max-rail:hidden room:pr-4 wide:items-stretch wide:pr-5 [@media(max-height:600px)]:overflow-y-auto">
       <Link
         to={{ at: "home" }}
         className="group mb-2 grid h-13.25 w-14 place-items-center rounded-full"
@@ -113,13 +121,14 @@ function Rail() {
         />
       </Link>
       <nav aria-label="Main">
-        {ways.map(({ to, icon: Icon, name }) => {
+        {ways.map((way) => {
+          const { to, icon: Icon, name } = way;
           const isHere = isAt(here, to);
           return (
             <Link
               key={name}
               to={to}
-              aria-label={name}
+              aria-label={nameOf(way)}
               aria-current={isHere ? "page" : undefined}
               className={`relative flex h-13 w-fit items-center gap-5 rounded-full px-3.25 text-xl tracking-[-0.012em] transition-colors duration-150 hover:bg-white/8 wide:pr-6 wide:pl-3.75 ${
                 isHere ? "font-bold" : ""
@@ -216,6 +225,7 @@ function AccountItems({ covered, signedIn }: { covered: boolean; signedIn: boole
 
 /** The menu along the bottom of a phone. */
 function Foot() {
+  const nameOf = useNames();
   const here = useRoute();
   const you = useYou();
   const god = you?.person?.god ?? null;
@@ -227,13 +237,14 @@ function Foot() {
         aria-label="Main"
         className="fixed inset-x-0 bottom-0 z-20 grid auto-cols-fr grid-flow-col border-t border-line bg-bg/86 pb-[env(safe-area-inset-bottom)] backdrop-blur-[16px] rail:hidden"
       >
-        {ways.map(({ to, icon: Icon, name }) => {
+        {ways.map((way) => {
+          const { to, icon: Icon, name } = way;
           const isHere = isAt(here, to);
           return (
             <Link
               key={name}
               to={to}
-              aria-label={name}
+              aria-label={nameOf(way)}
               aria-current={isHere ? "page" : undefined}
               className="relative grid h-13.5 place-items-center"
             >
@@ -287,7 +298,10 @@ function Foot() {
 export function Columns({ children, side }: { children: ReactNode; side: ReactNode }) {
   return (
     <div className="side:grid side:grid-cols-[minmax(0,620px)_380px]">
-      <main className="min-h-dvh min-w-0 border-line pb-24 rail:border-x rail:pb-20">
+      <main
+        tabIndex={-1}
+        className="min-h-dvh min-w-0 border-line pb-24 outline-hidden rail:border-x rail:pb-20"
+      >
         {children}
       </main>
       {side}

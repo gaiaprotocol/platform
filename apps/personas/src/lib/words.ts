@@ -72,6 +72,15 @@ export function endOf(at: number, now = Date.now()): string {
   return new Date(at).toLocaleDateString("en", { month: "long", day: "numeric" });
 }
 
+const WIDE =
+  /[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE6F\uFF00-\uFF60\uFFE0-\uFFE6\u{1F300}-\u{1FAFF}\u{20000}-\u{3FFFD}]/u;
+/** About how much room a text takes, where a small letter takes one. */
+export const roomFor = (text: string) =>
+  [...text].reduce((sum, letter) => {
+    if (WIDE.test(letter)) return sum + 2;
+    return sum + (/[A-Zmw@%&]/.test(letter) ? 1.4 : 1);
+  }, 0);
+
 /** Korean breaks its lines between words, which browsers only do when they know that it is Korean. */
 export const languageOf = (text: string) => (/[\uAC00-\uD7A3]/.test(text) ? "ko" : undefined);
 

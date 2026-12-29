@@ -1,4 +1,4 @@
-import type { Person } from "@gaiaprotocol/personas";
+import type { AlertsWanted, Person } from "@gaiaprotocol/personas";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Repeat2, UserRound } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
@@ -20,11 +20,10 @@ import { Bars } from "./Words.tsx";
 const KINDS = [
   ["all", "All"],
   ["words", "Mentions"],
-] as const;
-type Kind = (typeof KINDS)[number][0];
+] as const satisfies [AlertsWanted, string][];
 
 export function Alerts() {
-  const [kind, setKind] = useState<Kind>("all");
+  const [kind, setKind] = useState<AlertsWanted>("all");
   const you = useYou();
   useTitle("Notifications");
   return (
@@ -34,30 +33,25 @@ export function Alerts() {
         <Title isTab>Notifications</Title>
         <Tabs names={KINDS} open={kind} onOpen={setKind} label="Kinds of notifications" />
       </div>
-      {you ? <Notes kind={kind} /> : <SignInFirst />}
+      {you ? <Notes key={kind} kind={kind} /> : <SignInFirst />}
     </Columns>
   );
 }
 
-/** Whether someone said something to them, and not only did something. */
-const hasWords = ({ kind }: Note) => kind === "reply" || kind === "quote" || kind === "name";
-
-function Notes({ kind }: { kind: Kind }) {
-  const going = useInfiniteQuery(alertsQuery);
+function Notes({ kind }: { kind: AlertsWanted }) {
+  const going = useInfiniteQuery(alertsQuery(kind));
   const count = useYou()?.alerts ?? 0;
   const { data, error, refetch, isStale, isFetching } = going;
-  // There is something new, and they are here to see it.
+  // There is something new, and they are here to see it. After an error it is up to them.
   useEffect(() => {
-    if (count && isStale && !isFetching) void refetch();
-  }, [count, isStale, isFetching, refetch]);
-  // They have seen it once it was on the screen.
+    if (count && isStale && !isFetching && !error) void refetch();
+  }, [count, isStale, isFetching, error, refetch]);
+  // They have seen it once all of it was on the screen.
   useEffect(() => {
-    if (data && !isFetching) void sawAlerts();
-  }, [data, isFetching]);
+    if (kind === "all" && data && !isFetching && !error) void sawAlerts();
+  }, [kind, data, isFetching, error]);
   if (!data) return error ? <Trouble error={error} again={() => void refetch()} /> : <Waiting />;
-  const notes = data.pages
-    .flatMap(({ items }) => items)
-    .filter((note) => kind === "all" || hasWords(note));
+  const notes = data.pages.flatMap(({ items }) => items);
   if (!notes.length && !going.hasNextPage)
     return (
       <Empty title="Nothing so far">
@@ -144,7 +138,7 @@ function Done({
             <FaceLink key={person.id} person={person} size={34} />
           ))}
         </div>
-        <p className="mt-2.25 text-base">
+        <p className="mt-2.25 text-base wrap-anywhere">
           {nameOf(first)}
           {others > 0 ? (
             <>

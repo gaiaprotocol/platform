@@ -1,10 +1,11 @@
 import { QueryClientProvider } from "@tanstack/react-query";
-import { Component, lazy, type ReactNode, Suspense, useEffect, useRef } from "react";
+import { Activity, lazy, Suspense, useEffect, useRef } from "react";
 import { useDoor } from "../lib/acts.ts";
-import { app, begin, look } from "../lib/personas.ts";
+import { app, begin, look, type Place, say } from "../lib/personas.ts";
 import { client } from "../lib/queries.ts";
-import { followHistory, useRoute } from "../lib/route.ts";
+import { followHistory, pathOf, useRoute } from "../lib/route.ts";
 import { Claims } from "./Claims.tsx";
+import { Fence } from "./Fence.tsx";
 import { Inside } from "./Frame.tsx";
 import { Front } from "./Front.tsx";
 import { Viewer } from "./Media.tsx";
@@ -25,26 +26,53 @@ export function App() {
   useEffect(start, []);
   return (
     <QueryClientProvider client={client}>
-      <Guard>
+      <Fence instead={<Broken />}>
         <Shown />
         <SheetHost />
         <Viewer />
         <Door />
         <Notice />
-      </Guard>
+      </Fence>
     </QueryClientProvider>
   );
 }
+
+const Broken = () => (
+  <Threshold>
+    <p className="text-muted">Something in the app broke.</p>
+    <button type="button" className="pill" onClick={() => location.assign("/")}>
+      Open it again
+    </button>
+  </Threshold>
+);
 
 function Shown() {
   const place = app.use((now) => now.place);
   const life = app.use((now) => now.life);
   const route = useRoute();
   // Someone whose rights are hurt does not have to lift the mask.
-  if (route.at === "claims") return <Claims key={route.code} code={route.code} />;
+  const isClaim = route.at === "claims";
+  return (
+    <>
+      {place === "inside" && (
+        // Whoever comes back from there finds everything where it was.
+        <Activity mode={isClaim ? "hidden" : "visible"}>
+          <Inside key={life} />
+        </Activity>
+      )}
+      {isClaim ? (
+        <Claims key={pathOf(route)} code={route.code} post={route.post} />
+      ) : (
+        <Outside place={place} />
+      )}
+    </>
+  );
+}
+
+function Outside({ place }: { place: Place }) {
   switch (place) {
     case "inside":
-      return <Inside key={life} />;
+      return null;
     case "front":
       return <Front />;
     case "away":
@@ -68,9 +96,15 @@ function Shown() {
 function Door() {
   const { asked } = useDoor();
   return asked ? (
-    <Suspense>
-      <Wallets />
-    </Suspense>
+    <Fence
+      key={asked}
+      instead={null}
+      onBreak={() => say("That did not load. Open the page again.")}
+    >
+      <Suspense>
+        <Wallets />
+      </Suspense>
+    </Fence>
   ) : null;
 }
 
@@ -106,23 +140,4 @@ function Notice() {
       {notice?.text}
     </div>
   );
-}
-
-/** Shows a way on when something in the app breaks. */
-class Guard extends Component<{ children: ReactNode }, { failed: boolean }> {
-  override state = { failed: false };
-
-  static getDerivedStateFromError = () => ({ failed: true });
-
-  override render() {
-    if (!this.state.failed) return this.props.children;
-    return (
-      <Threshold>
-        <p className="text-muted">Something in the app broke.</p>
-        <button type="button" className="pill" onClick={() => location.assign("/")}>
-          Open it again
-        </button>
-      </Threshold>
-    );
-  }
 }

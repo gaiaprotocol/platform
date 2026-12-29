@@ -1,42 +1,26 @@
 import { Menu } from "@base-ui/react/menu";
-import { AUDIENCES, type Audience, type Draft, type God, LIMITS } from "@gaiaprotocol/personas";
+import { AUDIENCES, type Audience, type God, LIMITS } from "@gaiaprotocol/personas";
 import type { Shrunk } from "@gaiaprotocol/social/shrink";
 import { lengthOf } from "@gaiaprotocol/social/words";
 import { Check, Drama, Earth, Image, UserRound, X } from "lucide-react";
-import { type ClipboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
-import { reasonOf } from "../lib/api.ts";
-import { onForget } from "../lib/forget.ts";
-import { canSpeak, write } from "../lib/acts.ts";
+import { type ClipboardEvent, useEffect, useId, useRef, useState } from "react";
+import { type About, type Paper, paperFor } from "../lib/draft.ts";
 import { say, useYou } from "../lib/personas.ts";
-import { sendPhoto, shrink, useOwnPhoto } from "../lib/photo.ts";
+import { shrink, useOwnPhoto } from "../lib/photo.ts";
 import { postAt, usePost } from "../lib/posts.ts";
 import { endOf, languageOf, shortNameOf } from "../lib/words.ts";
 import { GodPicker } from "./GodPicker.tsx";
 import { Eyes, Face } from "./Gods.tsx";
-import { Quote } from "./Media.tsx";
-import { closeSheet, openSheet } from "./Sheet.tsx";
+import { Quote, sizeOver } from "./Media.tsx";
+import { openSheet, useCloseSheet } from "./Sheet.tsx";
 import { Bars } from "./Words.tsx";
 
-/** What someone is about to post. */
-interface Sketch {
-  text: string;
-  proclaimed: boolean;
-  god?: God | undefined;
-  photo?: Shrunk | undefined;
-  audience?: Audience | undefined;
-}
-const EMPTY: Sketch = { text: "", proclaimed: false };
-
-/** What someone began to write and closed. It is only kept for as long as this page is open. */
-const begun = new Map<string, Sketch>();
-onForget(() => begun.clear());
-
 /** Opens the place where people write. */
-export const compose = () => openSheet(<Writer isAlone />, "writer");
+export const compose = () => openSheet(<Writer isAlone />, { kind: "writer", name: "New post" });
 export const answer = (code: string) =>
-  openSheet(<Writer key={code} answers={code} isAlone />, "writer");
+  openSheet(<Writer key={code} answers={code} isAlone />, { kind: "writer", name: "Your answer" });
 export const quote = (code: string) =>
-  openSheet(<Writer key={code} quotes={code} isAlone />, "writer");
+  openSheet(<Writer key={code} quotes={code} isAlone />, { kind: "writer", name: "Quote" });
 
 const WHO: Record<Audience, string> = {
   all: "Everyone can answer",
@@ -44,75 +28,31 @@ const WHO: Record<Audience, string> = {
   nobody: "Nobody can answer",
 };
 
-interface WriterProps {
-  /** The codes of the posts that this answers or is about. */
-  answers?: string;
-  quotes?: string;
+interface WriterProps extends About {
   /** It is all there is in the sheet over the screen. */
   isAlone?: boolean;
-  children?: ReactNode;
 }
 
 export function Writer({ answers, quotes, isAlone = false }: WriterProps) {
   const you = useYou();
-  /** What they write about, under which it is kept when they close it. */
-  const place = `${answers ?? ""} ${quotes ?? ""}`;
-  const [sketch, setSketch] = useState<Sketch>(() => (isAlone && begun.get(place)) || EMPTY);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-  /** The same for as long as it is the same post, so that sending it twice makes one. */
-  const id = useRef<string>(undefined);
-  const sentPhoto = useRef<{ photo: Shrunk; id: string }>(undefined);
-  const area = useRef<HTMLTextAreaElement>(null);
-
+  const [paper] = useState(() => paperFor({ answers, quotes }, isAlone ? "sheet" : "screen"));
+  const { sketch, busy, error, posted } = paper.use();
   const { text, proclaimed, god, photo, audience } = sketch;
-  const change = (by: Partial<Sketch>) => {
-    const next = { ...sketch, ...by };
-    setSketch(next);
-    setError(undefined);
-    id.current = undefined;
-    if (isAlone) begun.set(place, next);
-  };
-  const forget = () => {
-    begun.delete(place);
-    id.current = undefined;
-    setSketch(EMPTY);
-  };
+  const area = useRef<HTMLTextAreaElement>(null);
+  const close = useCloseSheet();
+
+  useEffect(() => paper.show(), [paper]);
+  // It is there, whoever closed and opened this in the meantime.
+  const before = useRef(posted);
+  useEffect(() => {
+    if (isAlone && posted !== before.current) close();
+  }, [isAlone, posted, close]);
 
   useGrowing(area, text);
   const most = proclaimed ? LIMITS.proclaim : LIMITS.text;
   const length = lengthOf(text.trim());
   const hasMore = Boolean(photo || god || quotes);
   const canPost = !busy && length <= most && (length > 0 || (hasMore && !proclaimed));
-
-  const post = async () => {
-    if (!canSpeak()) return;
-    setBusy(true);
-    setError(undefined);
-    try {
-      if (photo && sentPhoto.current?.photo !== photo)
-        sentPhoto.current = { photo, id: (await sendPhoto(photo.jpeg)).id };
-      id.current ??= crypto.randomUUID();
-      const draft: Draft = {
-        id: id.current,
-        text,
-        ...(proclaimed ? { proclaimed } : {}),
-        ...(god ? { god: god.id } : {}),
-        ...(photo && sentPhoto.current ? { photo: sentPhoto.current.id } : {}),
-        ...(audience ? { audience } : {}),
-        ...(answers ? { answers } : {}),
-        ...(quotes ? { quotes } : {}),
-      };
-      await write(draft);
-      forget();
-      if (isAlone) closeSheet();
-      say(answers ? "Your answer is there." : "Your post is there.");
-    } catch (failure) {
-      setError(reasonOf(failure));
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const person = you?.person;
   if (!person?.god) return null;
@@ -127,7 +67,7 @@ export function Writer({ answers, quotes, isAlone = false }: WriterProps) {
       type="button"
       className={`pill ${className}`}
       disabled={!canPost || mutedUntil > 0}
-      onClick={() => void post()}
+      onClick={() => void paper.post()}
     >
       {busy ? "Posting…" : answers ? "Answer" : "Post"}
     </button>
@@ -139,7 +79,7 @@ export function Writer({ answers, quotes, isAlone = false }: WriterProps) {
           type="button"
           className="round absolute top-[max(0.625rem,env(safe-area-inset-top))] left-3 z-5 bg-bg/50 backdrop-blur-sm"
           aria-label="Close"
-          onClick={closeSheet}
+          onClick={close}
         >
           <X className="size-5" aria-hidden="true" />
         </button>
@@ -156,13 +96,13 @@ export function Writer({ answers, quotes, isAlone = false }: WriterProps) {
           }`}
         >
           {proclaimed && (
-            <Eyes god={person.god} className="h-62.5 animate-[rise_300ms] rail:h-70">
+            <Eyes god={person.god} className="@container h-62.5 animate-[rise_300ms] rail:h-70">
               <div className="shade" />
               <p
                 lang={languageOf(text)}
                 className={`proclaimed inset-x-7 bottom-5.5 ${
                   text
-                    ? "text-[1.5625rem] rail:text-[1.8125rem]"
+                    ? sizeOver(text, "text-[1.5625rem] rail:text-[1.8125rem]")
                     : "text-[1.375rem] font-medium text-white/55"
                 }`}
               >
@@ -187,18 +127,27 @@ export function Writer({ answers, quotes, isAlone = false }: WriterProps) {
             disabled={busy}
             lang={languageOf(text)}
             className={`mt-2 block max-h-65 w-full resize-none bg-transparent text-xl leading-7 tracking-[-0.01em] placeholder:text-[#81778d] focus:outline-none ${isAlone ? "min-h-14" : ""}`}
-            onChange={(event) => change({ text: event.target.value })}
+            onChange={(event) => paper.change({ text: event.target.value })}
             onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && canPost) void post();
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && canPost)
+                void paper.post();
             }}
-            onPaste={(event) => void takePasted(event, (found) => change({ photo: found }))}
+            onPaste={(event) => {
+              const picture = proclaimed ? undefined : pictureIn(event);
+              if (!picture) return;
+              event.preventDefault();
+              if (mayPostPhotos(you?.photosFrom)) void take(picture, paper);
+            }}
           />
-          {photo && <OwnPhoto photo={photo} onRemove={() => change({ photo: undefined })} />}
+          {photo && <OwnPhoto photo={photo} onRemove={() => paper.change({ photo: undefined })} />}
           {god && (
             <div className="relative mt-3 flex items-center gap-3 rounded-2xl bg-raised p-3">
               <Face god={god} size={48} className="[--gap:var(--color-raised)]" />
               <b>God #{god.id}</b>
-              <Remove label="Do not show this god" onClick={() => change({ god: undefined })} />
+              <Remove
+                label="Do not show this god"
+                onClick={() => paper.change({ god: undefined })}
+              />
             </div>
           )}
           {quotes && <Quoted code={quotes} />}
@@ -229,26 +178,25 @@ export function Writer({ answers, quotes, isAlone = false }: WriterProps) {
               onClick={() => {
                 if (!isAlone) {
                   // There is more room for a god in the sheet.
-                  begun.set(place, { text, proclaimed: true, audience });
-                  setSketch(EMPTY);
+                  paperFor({ answers }, "sheet").change({ text, proclaimed: true, audience });
+                  paper.clear();
                   return answers ? answer(answers) : compose();
                 }
-                change({ proclaimed: !proclaimed, photo: undefined, god: undefined });
+                paper.change({ proclaimed: !proclaimed, photo: undefined, god: undefined });
               }}
             >
               <Drama className="size-5" strokeWidth={1.9} aria-hidden="true" />
               <span className={isAlone ? "max-[359px]:sr-only" : "sr-only"}>Proclaim</span>
             </button>
-            <PhotoTool
+            <PhotoTool disabled={proclaimed || busy} paper={paper} />
+            <GodTool
               disabled={proclaimed || busy}
-              onPhoto={(found) => change({ photo: found })}
-              onError={setError}
+              onGod={(found) => paper.change({ god: found })}
             />
-            <GodTool disabled={proclaimed || busy} onGod={(found) => change({ god: found })} />
             {isAlone && !answers && you && !you.official && (
               <AudienceTool
                 audience={audience ?? you.audience}
-                onChange={(chosen) => change({ audience: chosen })}
+                onChange={(chosen) => paper.change({ audience: chosen })}
               />
             )}
             <Left length={length} most={most} isLast={isAlone} />
@@ -343,15 +291,14 @@ function mayPostPhotos(from: number | null | undefined): boolean {
   return false;
 }
 
-function PhotoTool({
-  disabled,
-  onPhoto,
-  onError,
-}: {
-  disabled: boolean;
-  onPhoto: (photo: Shrunk) => void;
-  onError: (error: string) => void;
-}) {
+/** Makes a picture small enough, and puts it on what they write. */
+const take = (picture: File, paper: Paper) =>
+  shrink(picture).then((photo) => paper.add(photo), paper.fail);
+
+const pictureIn = ({ clipboardData }: ClipboardEvent) =>
+  [...clipboardData.files].find(({ type }) => type.startsWith("image/"));
+
+function PhotoTool({ disabled, paper }: { disabled: boolean; paper: Paper }) {
   const you = useYou();
   const file = useRef<HTMLInputElement>(null);
   return (
@@ -371,23 +318,15 @@ function PhotoTool({
         type="file"
         accept="image/*"
         hidden
-        onChange={async ({ target }) => {
+        onChange={({ target }) => {
           const [chosen] = target.files ?? [];
           // The same one can be chosen again after it was taken away.
           target.value = "";
-          if (!chosen) return;
-          await shrink(chosen).then(onPhoto, (failure: unknown) => onError(reasonOf(failure)));
+          if (chosen) void take(chosen, paper);
         }}
       />
     </>
   );
-}
-
-async function takePasted(event: ClipboardEvent, onPhoto: (photo: Shrunk) => void) {
-  const picture = [...event.clipboardData.files].find(({ type }) => type.startsWith("image/"));
-  if (!picture) return;
-  event.preventDefault();
-  await shrink(picture).then(onPhoto, (failure: unknown) => say(reasonOf(failure)));
 }
 
 function GodTool({ disabled, onGod }: { disabled: boolean; onGod: (god: God) => void }) {
