@@ -503,6 +503,26 @@
   }
 }
 
+@media (max-width: 600px) {
+  /* Next to the keyboard of a phone there is no room for the menu. */
+  body:has(main :is(input, textarea):focus) .foot {
+    display: none;
+  }
+
+  /*
+   * Where people write covers the whole screen. But an iPhone shows more of the page than that
+   * between it and the keyboard, so there is nothing else of the page then.
+   */
+  :root:has(.writer[data-open]) {
+    background-color: var(--color-sheet);
+
+    astro-island {
+      visibility: hidden;
+      transition: visibility 0s 260ms;
+    }
+  }
+}
+
 /* A photo over the whole screen. */
 .viewer {
   width: 100vw;

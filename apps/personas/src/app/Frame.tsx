@@ -235,7 +235,7 @@ function Foot() {
     <>
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-20 grid auto-cols-fr grid-flow-col border-t border-line bg-bg/86 pb-[env(safe-area-inset-bottom)] backdrop-blur-[16px] rail:hidden"
+        className="foot fixed inset-x-0 bottom-0 z-20 grid auto-cols-fr grid-flow-col border-t border-line bg-bg/86 pb-[env(safe-area-inset-bottom)] backdrop-blur-[16px] rail:hidden"
       >
         {ways.map((way) => {
           const { to, icon: Icon, name } = way;

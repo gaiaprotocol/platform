@@ -166,6 +166,8 @@ export function Writer({ answers, quotes, isAlone = false }: WriterProps) {
               type="button"
               aria-pressed={proclaimed}
               title="Your god says it: up to 80 characters over its face"
+              // Without this a phone puts its keyboard away, and they were about to go on writing.
+              onMouseDown={(event) => event.preventDefault()}
               className={
                 isAlone
                   ? `mr-2 flex h-8.5 flex-none items-center gap-1.75 rounded-full pr-3.5 pl-2.5 text-sm max-[359px]:pr-2.5 font-semibold ring-1 transition-colors ring-inset ${

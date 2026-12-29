@@ -135,7 +135,7 @@ function Notice() {
       ref={box}
       popover="manual"
       role="status"
-      className="fixed inset-x-4 top-auto bottom-[calc(5rem+env(safe-area-inset-bottom))] z-95 m-auto w-fit max-w-md animate-rise rounded-full bg-action px-5 py-2.75 text-center font-semibold text-white shadow-[0_12px_40px_#000c] rail:bottom-8"
+      className="visible fixed inset-x-4 top-auto bottom-[calc(5rem+env(safe-area-inset-bottom))] z-95 m-auto w-fit max-w-md animate-rise rounded-full bg-action px-5 py-2.75 text-center font-semibold text-white shadow-[0_12px_40px_#000c] rail:bottom-8"
     >
       {notice?.text}
     </div>
