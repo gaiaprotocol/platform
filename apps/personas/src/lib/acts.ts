@@ -1,6 +1,7 @@
 import type { Draft, Mark, Person, Post, Profile, ReportReason } from "@gaiaprotocol/personas";
 import { Store } from "@gaiaprotocol/social/store";
 import { ask, reasonOf } from "./api.ts";
+import { onForget } from "./forget.ts";
 import { app, changeYou, say } from "./personas.ts";
 import { change, keep, postAt, putMark } from "./posts.ts";
 import { client, profileQuery, putFirst, talkQuery, timelineQuery } from "./queries.ts";
@@ -51,6 +52,7 @@ export function mark(code: string, what: Mark, on: boolean) {
 
 /** Whom you follow, as far as the app knows, by their numbers here. */
 const follows = new Store<{ known: ReadonlyMap<number, boolean> }>({ known: new Map() });
+onForget(() => follows.set({ known: new Map() }));
 const setFollows = (god: number, on: boolean | undefined) => {
   const known = new Map(follows.get().known);
   if (on === undefined) known.delete(god);
@@ -101,6 +103,7 @@ export async function block({ god }: Pick<Person, "god">, on: boolean) {
 
 /** What they wrote while this page is open. It comes in where they can see it. */
 export const written = new Set<string>();
+onForget(() => written.clear());
 
 export async function write(draft: Draft): Promise<Post> {
   const post = await ask<Post>("/personas/posts", { body: draft });

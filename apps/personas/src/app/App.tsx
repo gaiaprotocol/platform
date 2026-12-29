@@ -38,12 +38,13 @@ export function App() {
 
 function Shown() {
   const place = app.use((now) => now.place);
+  const life = app.use((now) => now.life);
   const route = useRoute();
   // Someone whose rights are hurt does not have to lift the mask.
   if (route.at === "claims") return <Claims key={route.code} code={route.code} />;
   switch (place) {
     case "inside":
-      return <Inside />;
+      return <Inside key={life} />;
     case "front":
       return <Front />;
     case "away":

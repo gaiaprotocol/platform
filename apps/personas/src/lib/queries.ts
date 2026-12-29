@@ -18,6 +18,7 @@ import {
   queryOptions,
 } from "@tanstack/react-query";
 import { ask, Refusal } from "./api.ts";
+import { onForget } from "./forget.ts";
 import { keep, postAt } from "./posts.ts";
 
 const MINUTE = 60_000;
@@ -35,6 +36,8 @@ export const client = new QueryClient({
     },
   },
 });
+
+onForget(() => client.clear());
 
 /** A line of a timeline, with the codes of its posts. */
 export interface Row extends Omit<Entry, "post" | "answer"> {

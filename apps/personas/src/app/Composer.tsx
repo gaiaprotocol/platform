@@ -12,6 +12,7 @@ import { lengthOf } from "@gaiaprotocol/social/words";
 import { Check, Drama, Earth, Image, UserRound, X } from "lucide-react";
 import { type ClipboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { reasonOf } from "../lib/api.ts";
+import { onForget } from "../lib/forget.ts";
 import { canSpeak, write } from "../lib/acts.ts";
 import { say, useYou } from "../lib/personas.ts";
 import { sendPhoto, shrink, useOwnPhoto } from "../lib/photo.ts";
@@ -35,6 +36,7 @@ const EMPTY: Sketch = { text: "", proclaimed: false };
 
 /** What someone began to write and closed. It is only kept for as long as this page is open. */
 const begun = new Map<string, Sketch>();
+onForget(() => begun.clear());
 
 /** Opens the place where people write. */
 export const compose = (sketch?: Partial<Sketch>) => {

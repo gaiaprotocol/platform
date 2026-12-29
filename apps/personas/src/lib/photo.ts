@@ -2,6 +2,7 @@ import { LIMITS, type Photo } from "@gaiaprotocol/personas";
 import { shrink as shrinkTo } from "@gaiaprotocol/social/shrink";
 import { useEffect, useState } from "react";
 import { ask } from "./api.ts";
+import { onForget } from "./forget.ts";
 
 export const shrink = (file: Blob) =>
   shrinkTo(file, { side: LIMITS.photoSide, bytes: LIMITS.photo });
@@ -53,9 +54,9 @@ function letGo(url: string) {
   opened.delete(url);
 }
 
-export const forgetPhotos = () => {
+onForget(() => {
   for (const url of opened.keys()) letGo(url);
-};
+});
 
 /** The address of a photo that someone posted, once it is here, or that it did not come. */
 export function usePhoto(photo: Photo): { address?: string; failed?: true } {

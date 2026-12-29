@@ -1,5 +1,6 @@
 import type { Mark, Post } from "@gaiaprotocol/personas";
 import { useCallback, useSyncExternalStore } from "react";
+import { onForget } from "./forget.ts";
 
 /*
  * Every post that the app has, by its code. The same one can be in several lists at once, and what
@@ -60,8 +61,7 @@ export function putMark(code: string, mark: Mark, on: boolean) {
   if (post) set(marked(post, mark, on));
 }
 
-/** Nothing that anyone wrote is left after this. */
-export function forgetPosts() {
+onForget(() => {
   posts.clear();
   for (const all of listeners.values()) for (const listener of all) listener();
-}
+});

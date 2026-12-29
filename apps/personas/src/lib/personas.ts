@@ -4,9 +4,8 @@ import { Store } from "@gaiaprotocol/social/store";
 import { accountApi } from "@gaiaprotocol/wallet/api";
 import { flushSync } from "react-dom";
 import { ask, onChanged, reasonOf, Refusal } from "./api.ts";
+import { forgetAll, onForget } from "./forget.ts";
 import { Line } from "./line.ts";
-import { forgetPhotos } from "./photo.ts";
-import { forgetPosts } from "./posts.ts";
 import { client } from "./queries.ts";
 
 /** Where someone is. Only those inside get anything that people wrote. */
@@ -21,23 +20,28 @@ export type Place =
 
 /** Posts that came while someone was reading. */
 interface Fresh {
+  /** They were away for long, so there may be more than we heard of. */
+  isOld: boolean;
   count: number;
   /** How many of them are by those whom they follow. */
   followed: number;
   /** By which gods, the newest first. */
   gods: Pick<God, "id" | "image">[];
 }
-const NONE: Fresh = { count: 0, followed: 0, gods: [] };
+const NONE: Fresh = { isOld: false, count: 0, followed: 0, gods: [] };
 
 export interface App {
   place: Place;
   start?: Start;
+  /** Grows whenever everything is forgotten, so that nothing on the screen outlives that. */
+  life: number;
   fresh: Fresh;
   /** Something to tell the person, for a moment. */
   notice?: { text: string } | undefined;
 }
 
-export const app = new Store<App>({ place: "opening", fresh: NONE });
+export const app = new Store<App>({ place: "opening", life: 0, fresh: NONE });
+onForget(() => app.set({ life: app.get().life + 1, fresh: NONE }));
 
 export const useYou = (): You | undefined => app.use(({ start }) => start?.you);
 /** Whether nothing that others write comes here, because of who is or was signed in. */
@@ -66,14 +70,6 @@ const tabs = "BroadcastChannel" in globalThis ? new BroadcastChannel("personas")
 const tellTabs = () => tabs?.postMessage("look again");
 
 const isInside = ({ open, mask, reading }: Start) => open && reading && mask !== "on";
-
-/** Nothing that anyone wrote is left on this page after this. */
-function forgetAll() {
-  forgetPosts();
-  forgetPhotos();
-  client.clear();
-  app.set({ fresh: NONE });
-}
 
 function settle(start: Start) {
   const now = `${seatNow()} ${start.mask}`;
@@ -113,10 +109,16 @@ async function lookNow() {
 }
 
 const LONG = 10 * 60_000;
+let leftAt = 0;
 
 /** Someone comes back to this page. Meanwhile they may have signed in elsewhere. */
 function stirred() {
-  if (document.hidden) return;
+  if (document.hidden) {
+    leftAt = Date.now();
+    return;
+  }
+  if (leftAt && Date.now() - leftAt > LONG) app.set({ fresh: { ...app.get().fresh, isOld: true } });
+  leftAt = 0;
   if (seatNow() !== seat) {
     // Until we know who this is, nothing shows.
     forgetAll();
@@ -184,10 +186,11 @@ export async function setUp(wishes: { about?: string; audience?: Audience }) {
 const line = new Line((news: Live) => {
   switch (news.t) {
     case "post": {
-      const { count, followed, gods } = app.get().fresh;
+      const { isOld, count, followed, gods } = app.get().fresh;
       const others = gods.filter(({ id }) => id !== news.god?.id);
       app.set({
         fresh: {
+          isOld,
           count: count + 1,
           followed: followed + Number(news.followed),
           gods: [...(news.god ? [news.god] : []), ...others].slice(0, 3),

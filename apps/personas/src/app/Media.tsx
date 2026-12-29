@@ -1,12 +1,13 @@
 import type { God, Photo as PhotoInPost, Post } from "@gaiaprotocol/personas";
+import { Store } from "@gaiaprotocol/social/store";
 import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
+import { onForget } from "../lib/forget.ts";
 import { eyes } from "../lib/living.ts";
 import { usePhoto } from "../lib/photo.ts";
 import { languageOf, whenOf } from "../lib/words.ts";
 import { Eyes, Face, Name } from "./Gods.tsx";
 import { Link } from "./Link.tsx";
-import { Store } from "@gaiaprotocol/social/store";
 import { Bars } from "./Words.tsx";
 
 /** A god says it: the words go over its eyes, like the subtitles of a film. */
@@ -77,6 +78,7 @@ export function GodCard({ god }: { god: God }) {
 }
 
 const viewer = new Store<{ photo?: PhotoInPost | undefined }>({});
+onForget(() => viewer.set({ photo: undefined }));
 
 /** No taller than this for its width, so that one photo does not take the whole screen. */
 const TALLEST = 0.8;

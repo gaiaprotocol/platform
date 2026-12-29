@@ -108,7 +108,7 @@ function Timeline({ feed }: { feed: Feed }) {
 
 /** Says that there are new posts. They come when someone asks for them, and never by themselves. */
 function Fresh({ feed }: { feed: Feed }) {
-  const { count, followed, gods } = app.use(({ fresh }) => fresh);
+  const { isOld, count, followed, gods } = app.use(({ fresh }) => fresh);
   const [busy, setBusy] = useState(false);
   const top = useRef<HTMLDivElement>(null);
   const [isAbove, setAbove] = useState(false);
@@ -121,9 +121,12 @@ function Fresh({ feed }: { feed: Feed }) {
     return () => watch.disconnect();
   }, []);
   const number = feed === "for-you" ? count : followed;
+  const isThere = number > 0 || isOld;
   const words = busy
     ? "One moment…"
-    : `Show ${number.toLocaleString("en")} new ${number === 1 ? "post" : "posts"}`;
+    : isOld
+      ? "See what is new"
+      : `Show ${number.toLocaleString("en")} new ${number === 1 ? "post" : "posts"}`;
   const come = async () => {
     setBusy(true);
     if (await attempt(refreshTimeline(feed))) sawFresh();
@@ -145,7 +148,7 @@ function Fresh({ feed }: { feed: Feed }) {
   return (
     <>
       <div ref={top} />
-      {number > 0 && (
+      {isThere && (
         <button
           type="button"
           disabled={busy}
@@ -157,7 +160,7 @@ function Fresh({ feed }: { feed: Feed }) {
         </button>
       )}
       {/* For someone who is further down. */}
-      {number > 0 && isAbove && (
+      {isThere && isAbove && (
         <div className="sticky top-[calc(4.5rem+env(safe-area-inset-top))] z-8 flex h-0 justify-center max-rail:top-[calc(7rem+env(safe-area-inset-top))]">
           <button
             type="button"

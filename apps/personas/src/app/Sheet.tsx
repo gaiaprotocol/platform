@@ -28,11 +28,11 @@ export function SheetHost() {
     if (open) setLast(open);
   }, [open]);
   // It may have something of others in it, and it belongs to the screen under it.
+  const life = app.use((now) => now.life);
   useEffect(() => {
-    if (isInside) return;
     closeSheet();
     setLast(undefined);
-  }, [isInside]);
+  }, [isInside, life]);
   useEffect(() => {
     addEventListener("popstate", closeSheet);
     return () => removeEventListener("popstate", closeSheet);

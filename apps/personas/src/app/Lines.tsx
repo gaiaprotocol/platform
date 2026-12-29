@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useMemo } from "react";
-import { reasonOf } from "../lib/api.ts";
+import { reasonOf, Refusal } from "../lib/api.ts";
 import type { Row } from "../lib/queries.ts";
 import { useNear } from "./hooks.ts";
 import { PostRow } from "./PostRow.tsx";
@@ -31,9 +31,12 @@ export function Trouble({ error, again }: { error: unknown; again: () => void })
   return (
     <div className="grid justify-items-center gap-4 px-6 py-14 text-center">
       <p className="text-muted">{reasonOf(error)}</p>
-      <button type="button" className="pill pill-line" onClick={again}>
-        Try again
-      </button>
+      {/* What is not there does not come back. */}
+      {!(error instanceof Refusal && error.status === 404) && (
+        <button type="button" className="pill pill-line" onClick={again}>
+          Try again
+        </button>
+      )}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import type { Post } from "@gaiaprotocol/personas";
 import { beforeEach, describe, expect, it } from "vitest";
-import { change, forgetPosts, keep, marked, postAt, putMark } from "../../src/lib/posts.ts";
+import { forgetAll } from "../../src/lib/forget.ts";
+import { change, keep, marked, postAt, putMark } from "../../src/lib/posts.ts";
 
 const post = (more: Partial<Post> = {}): Post => ({
   code: "aaaaaaaaaa",
@@ -15,7 +16,7 @@ const post = (more: Partial<Post> = {}): Post => ({
   ...more,
 });
 
-beforeEach(forgetPosts);
+beforeEach(forgetAll);
 
 describe("a mark on a post", () => {
   it("counts once, however often it is put there", () => {
@@ -44,7 +45,7 @@ describe("the posts that the app has", () => {
 
   it("are all gone once they are forgotten", () => {
     keep(post());
-    forgetPosts();
+    forgetAll();
     expect(postAt("aaaaaaaaaa")).toBeUndefined();
     change("aaaaaaaaaa", { text: "Back again" });
     putMark("aaaaaaaaaa", "laurel", true);
