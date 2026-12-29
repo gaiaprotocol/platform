@@ -12,8 +12,12 @@ interface Loaded {
 }
 
 export interface CrowdOptions {
-  /** Loads a character. It is asked once for each kind, and again when that failed. */
-  load: (kind: Kind) => Promise<Loaded>;
+  /**
+   * Loads a character. It is asked once for each kind, when the first of them comes near the
+   * screen, and again when that failed. Without this everyone stays a still picture, for people who
+   * have to save data.
+   */
+  load?: ((kind: Kind) => Promise<Loaded>) | undefined;
   mask: MaskPaint;
   /** The color of the page, as red, green and blue. Pictures fade into it where they end. */
   ground: readonly [number, number, number];
@@ -26,6 +30,13 @@ export interface Sitter {
   view: (width: number, height: number) => View;
   /** Whether it comes with the mask on. */
   masked?: boolean;
+  /**
+   * The address of a still picture of the same god, such as its thumbnail. It shows until the
+   * character has loaded, and stays when that does not work.
+   */
+  still?: string;
+  /** Runs once there is something to see. */
+  drawn?: () => void;
 }
 
 /** The pictures of the gods end here, in every direction. */
@@ -39,6 +50,10 @@ const SMALL = 60;
 /** From here on a texel covers so many pixels that lines show steps. */
 const COARSE = 1.25;
 const FRAME = 1_000 / 60;
+/** Canvases that are further away than this from the screen give their memory back. */
+const AROUND = "900px";
+/** A bone that has not moved, for still pictures. */
+const AT_REST: Place = { a: 1, b: 0, c: 0, d: 1, worldX: 0, worldY: 0 };
 /** About how long the mask takes to come on or off, in milliseconds. */
 const MASK_TIME = 130;
 
@@ -74,6 +89,13 @@ export class Crowd {
     },
     { rootMargin: "60px" },
   );
+  private readonly around = new IntersectionObserver(
+    (entries) => {
+      for (const { target, isIntersecting } of entries)
+        this.faces.get(target)?.come(isIntersecting);
+    },
+    { rootMargin: AROUND },
+  );
   private readonly sizes = new ResizeObserver((entries) => {
     for (const { target } of entries) this.faces.get(target)?.fit();
   });
@@ -82,16 +104,11 @@ export class Crowd {
     document.addEventListener("visibilitychange", () => this.go());
   }
 
-  /**
-   * Shows a god in a canvas, which gets its size from CSS. The answer comes at once, and `drawn`
-   * tells when there is something to see.
-   */
+  /** Shows a god in a canvas, which gets its size from CSS. */
   show(canvas: HTMLCanvasElement, sitter: Sitter): Face {
-    const drawn = this.character(sitter.kind).then((character) => {
-      if (this.faces.get(canvas) === face) face.enter(character);
-    });
-    const face = new Face(this, canvas, sitter, drawn);
+    const face = new Face(this, canvas, sitter);
     this.faces.set(canvas, face);
+    this.around.observe(canvas);
     this.watch.observe(canvas);
     this.sizes.observe(canvas);
     return face;
@@ -100,14 +117,15 @@ export class Crowd {
   /** Lets go of a canvas, unless another god is in it by now. */
   leave(canvas: HTMLCanvasElement, face: Face) {
     if (this.faces.get(canvas) !== face) return;
+    this.around.unobserve(canvas);
     this.watch.unobserve(canvas);
     this.sizes.unobserve(canvas);
     this.faces.delete(canvas);
   }
 
-  private character(kind: Kind): Promise<Loaded> {
+  character(kind: Kind): Promise<Loaded> | undefined {
     let loading = this.loading.get(kind);
-    if (!loading) {
+    if (!loading && this.options.load) {
       loading = this.options.load(kind);
       this.loading.set(kind, loading);
       // It may work the next time.
@@ -174,7 +192,11 @@ export class Crowd {
 /** One god in one canvas. */
 export class Face {
   isSeen = false;
+  private isNear = false;
+  private hasAsked = false;
+  private hasDrawn = false;
   private character: Loaded | undefined;
+  private still: HTMLImageElement | undefined;
   private skeleton: Skeleton | undefined;
   private rest: Place | undefined;
   private view: View | undefined;
@@ -190,19 +212,52 @@ export class Face {
     private readonly crowd: Crowd,
     private readonly canvas: HTMLCanvasElement,
     private readonly sitter: Sitter,
-    /** Settles once the god is there. It fails when its files do not load or cannot be drawn. */
-    readonly drawn: Promise<void>,
   ) {
     this.lifted = this.goal = sitter.masked ? 0 : 1;
     this.context = canvas.getContext("2d");
   }
 
+  /** Comes near the screen, or goes far away from it. */
+  come(isNear: boolean) {
+    this.isNear = isNear;
+    if (isNear) {
+      this.ask();
+      return this.fit();
+    }
+    this.view = undefined;
+    this.canvas.width = this.canvas.height = 0;
+  }
+
+  /** Gets the picture and the files, the first time that someone may see them. */
+  private ask() {
+    if (this.hasAsked) return;
+    this.hasAsked = true;
+    const { kind, still } = this.sitter;
+    const picture = still === undefined ? undefined : this.look(still);
+    const files = this.crowd.character(kind)?.then((character) => this.enter(character));
+    Promise.any([picture, files].filter((one) => one !== undefined)).catch(() => {
+      // When it comes near again, it may work.
+      this.hasAsked = false;
+    });
+  }
+
+  private async look(address: string) {
+    const image = new Image();
+    image.src = address;
+    await image.decode();
+    if (this.character) return;
+    this.still = image;
+    this.fit();
+  }
+
   /** The files are there. */
-  enter(character: Loaded) {
+  private enter(character: Loaded) {
     this.character = character;
     this.skeleton = new Skeleton(character.data, character.pages, this.sitter.skins);
     this.skeleton.pose("animation", 0);
     this.rest = placeOf(this.head(this.skeleton));
+    this.still = undefined;
+    this.isNew = true;
     this.fit();
     this.crowd.go();
   }
@@ -233,7 +288,8 @@ export class Face {
     return this.isNew || this.lifted !== this.goal;
   }
   get isAwake() {
-    return Boolean(this.skeleton && this.isSeen && (this.crowd.moves || this.isChanging));
+    const moves = this.skeleton && this.crowd.moves;
+    return Boolean(this.view && this.isSeen && (moves || this.isChanging));
   }
   get isLarge() {
     return this.canvas.width > 300;
@@ -242,13 +298,12 @@ export class Face {
   /** Makes the drawing buffer as large as the canvas is on the screen. */
   fit() {
     const { clientWidth: across, clientHeight: down } = this.canvas;
-    if (!across || !down || !this.skeleton) return;
+    if (!across || !down || !this.isNear || !(this.skeleton || this.still)) return;
     const density = Math.min(devicePixelRatio, 2) * (across < SMALL ? 1.5 : 1);
     const scale = Math.min(density, WIDEST / across);
     const [width, height] = [Math.round(across * scale), Math.round(down * scale)];
-    if (this.view && this.canvas.width === width && this.canvas.height === height) return;
-    this.canvas.width = width;
-    this.canvas.height = height;
+    if (this.canvas.width !== width) this.canvas.width = width;
+    if (this.canvas.height !== height) this.canvas.height = height;
     this.view = this.sitter.view(across, down);
     // Without this it would be empty until the next picture.
     this.draw(performance.now());
@@ -262,24 +317,46 @@ export class Face {
   }
 
   private draw(now: number) {
-    const { character, skeleton, rest, view, context, canvas, sitter, crowd } = this;
-    if (!character || !skeleton || !rest || !view || !context) return;
+    const { view, context, canvas, sitter, crowd } = this;
+    if (!view || !context) return;
+    const size = { width: canvas.width, height: canvas.height };
+    const paint = this.brush(context, view, size, now);
+    if (!paint) return;
     this.isNew = false;
-    this.pose(skeleton, now);
-    const { width, height } = canvas;
-    const size = { width, height };
-    const stage = crowd.draw(sitter.kind, character, skeleton, view, size);
     const picture = () => {
-      context.drawImage(stage, 0, 0, width, height, 0, 0, width, height);
+      paint();
       fadeEdges(context, view, size, crowd.options.ground);
     };
-    context.clearRect(0, 0, width, height);
+    context.clearRect(0, 0, size.width, size.height);
     picture();
+    if (!this.hasDrawn) {
+      this.hasDrawn = true;
+      sitter.drawn?.();
+    }
     if (this.lifted >= 1) return;
-    const head = this.head(skeleton);
-    const face = FACES[sitter.kind];
-    const on = { face, rest, head, view, size, lifted: this.lifted };
+    const [rest, head] =
+      this.rest && this.skeleton ? [this.rest, this.head(this.skeleton)] : [AT_REST, AT_REST];
+    const on = { face: FACES[sitter.kind], rest, head, view, size, lifted: this.lifted };
     paintMask(context, on, crowd.options.mask, picture);
+  }
+
+  /** What draws the god without its mask: alive, or as the still picture. */
+  private brush(
+    context: CanvasRenderingContext2D,
+    view: View,
+    { width, height }: { width: number; height: number },
+    now: number,
+  ): (() => void) | undefined {
+    const { character, skeleton, still, sitter, crowd } = this;
+    if (character && skeleton) {
+      this.pose(skeleton, now);
+      const stage = crowd.draw(sitter.kind, character, skeleton, view, { width, height });
+      return () => context.drawImage(stage, 0, 0, width, height, 0, 0, width, height);
+    }
+    if (!still) return;
+    const scale = width / view.width;
+    const [left, top] = [(-EDGE - view.x) * scale, (view.y + view.height - EDGE) * scale];
+    return () => context.drawImage(still, left, top, 2 * EDGE * scale, 2 * EDGE * scale);
   }
 
   private pose(skeleton: Skeleton, now: number) {

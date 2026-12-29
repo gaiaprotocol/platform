@@ -21,7 +21,9 @@ Textures are sampled smoothly, so a picture keeps its shape while bones move it 
 
 ## Many gods at once
 
-`GodPlayer` has a WebGL canvas to itself, and browsers let a page have only about sixteen of those. `Crowd` is for pages with more gods than that, such as a timeline where everyone is one. It draws all gods of one kind on the same canvas, one after the other, and copies each to where people see it. There are six kinds, so six canvases are enough for any number of gods. It draws only what is on the screen, and small faces half as often.
+`GodPlayer` has a WebGL canvas to itself, and browsers let a page have only about sixteen of those. `Crowd` is for pages with more gods than that, such as a timeline where everyone is one. It draws all gods of one kind on the same canvas, one after the other, and copies each to where people see it. There are six kinds, so six canvases are enough for any number of gods. It draws only what is on the screen, and small faces half as often. Canvases that are far from the screen give their memory back.
+
+The files of a kind are one to three megabytes, and load when the first god of that kind comes near the screen. Until then, or when someone has to save data, a god is its still picture (`still`), which can wear the mask as well.
 
 Pictures that are drawn much larger than they are packed get sixteen texels blended for each pixel (`fine`), which keeps their lines smooth.
 
