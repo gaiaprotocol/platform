@@ -71,7 +71,7 @@ export function WalletDialog({
     <dialog
       ref={dialog}
       aria-labelledby={titleId}
-      className="m-auto w-[min(26rem,calc(100vw-2rem))] border border-line bg-surface p-0 text-left text-fg backdrop:bg-black/70"
+      className="m-auto w-[min(26rem,calc(100vw-2rem))] rounded-card border border-line bg-surface p-0 text-left text-fg backdrop:bg-black/70"
       onClose={() => {
         setError(null);
         if (!aside.current) onDismiss?.();
@@ -88,7 +88,7 @@ export function WalletDialog({
               <button
                 type="button"
                 disabled={busy !== null}
-                className="flex w-full items-center gap-3 border border-line px-4 py-3 text-left transition-colors hover:border-accent disabled:opacity-60"
+                className="flex w-full items-center gap-3 rounded-card border border-line px-4 py-3 text-left transition-colors hover:border-accent disabled:opacity-60"
                 onClick={() => void start(connector)}
               >
                 {connector.icon ? (
