@@ -102,6 +102,17 @@ const namesCalled = (text: string) =>
     return parsed.ok ? [parsed.name] : [];
   });
 
+/** Where someone is, as far as it can be told: whoever has one IPv6 address has a whole street. */
+export function placeOf(address: string): string {
+  if (!address.includes(":")) return address;
+  const [front = [], back = []] = address
+    .split("::")
+    .map((part) => part.split(":").filter((group) => group !== ""));
+  const zeros = address.includes("::") ? 8 - front.length - back.length : 0;
+  const groups = [...front, ...Array<string>(Math.max(0, zeros)).fill("0"), ...back];
+  return groups.slice(0, 4).join(":").toLowerCase();
+}
+
 /**
  * The door of Personas. This API knows who someone is and what they hold, and the server in
  * apps/personas believes what it is told here. It decides who gets what, and nothing that people
@@ -320,11 +331,7 @@ export function personasRoutes(chain: ChainReader) {
 
   const code = (c: AppContext) => c.req.param("code") ?? "";
   const body = (c: AppContext) => c.req.json<unknown>().catch(() => undefined);
-  const where = (c: AppContext) => {
-    const address = c.req.header("cf-connecting-ip") ?? "unknown";
-    // Whoever has one IPv6 address has a whole street of them.
-    return address.includes(":") ? address.split(":").slice(0, 4).join(":") : address;
-  };
+  const where = (c: AppContext) => placeOf(c.req.header("cf-connecting-ip") ?? "unknown");
   const mayAsk = async (c: AppContext) =>
     (await c.env.REPORT_LIMIT.limit({ key: where(c) })).success;
   const tooMuch = (c: AppContext) => say(c, "Too many attempts. Try again in a minute.", 429);

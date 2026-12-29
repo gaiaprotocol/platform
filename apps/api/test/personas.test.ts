@@ -4,6 +4,7 @@ import { drizzle } from "drizzle-orm/d1";
 import type { LocalAccount } from "viem";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { gods, names } from "../src/db/schema.ts";
+import { placeOf } from "../src/personas/routes.ts";
 import { keepSeats } from "../src/valhalla/door.ts";
 import { Browser, fakeChain, fakeStage, newWallet, operator } from "./browser.ts";
 
@@ -706,6 +707,15 @@ describe("the socket and photos", () => {
 });
 
 describe("reports and claims", () => {
+  it("take a whole street for one place, however its address is written", () => {
+    expect(placeOf("203.0.113.7")).toBe("203.0.113.7");
+    expect(placeOf("2001:db8:1:2:a:b:c:d")).toBe("2001:db8:1:2");
+    for (const address of ["2001:db8::1", "2001:DB8:0:0:a:b:c:d", "2001:db8::a:b:c:d"])
+      expect(placeOf(address)).toBe("2001:db8:0:0");
+    expect(placeOf("::1")).toBe("0:0:0:0");
+    expect(placeOf("unknown")).toBe("unknown");
+  });
+
   it("need no account, but have a limit for each place", async () => {
     const { browser, stage, mask } = open();
     const report = (why: string) =>
@@ -720,7 +730,7 @@ describe("reports and claims", () => {
     const answer = await browser.fetch("POST", "/personas/claims", claim);
     expect(await answer.json()).toEqual({ claim: "bbbbbbbbbb" });
     // A whole street of addresses counts as one place.
-    expect(stage.claim.mock.lastCall?.[2]).toMatch(/^2001:db8::[\da-f]{4}$/);
+    expect(stage.claim.mock.lastCall?.[2]).toMatch(/^2001:db8:[\da-f]{4}:[\da-f]{4}$/);
     expect((await browser.fetch("POST", "/personas/claims", { post: "x" })).status).toBe(400);
     const statuses = [];
     for (let i = 0; i < 12; i++)

@@ -86,7 +86,7 @@ export const operator = newWallet();
 type MessageOverrides = Partial<Parameters<typeof createSiweMessage>[0]>;
 
 const newIp = () =>
-  `2001:db8::${crypto.randomUUID().slice(0, 4)}:${crypto.randomUUID().slice(0, 4)}`;
+  `2001:db8:${crypto.randomUUID().slice(0, 4)}:${crypto.randomUUID().slice(0, 4)}::1`;
 
 /** Behaves like a browser tab on one of our apps: keeps cookies and sends its origin. */
 export class Browser {
