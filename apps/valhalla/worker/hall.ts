@@ -1,4 +1,5 @@
 import { DurableObject } from "cloudflare:workers";
+import { markOf } from "@gaiaprotocol/social/mark";
 import { measureJpeg } from "@gaiaprotocol/social/jpeg";
 import { Pace } from "@gaiaprotocol/social/pace";
 import { Seal } from "@gaiaprotocol/social/seal";
@@ -13,7 +14,6 @@ import {
   HALL,
   KEEP_DAYS,
   LIMITS,
-  markOf,
   type Me,
   type Message,
   type News,

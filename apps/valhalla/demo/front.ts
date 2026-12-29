@@ -1,4 +1,4 @@
-import { MARK, markOf } from "@gaiaprotocol/valhalla";
+import { MARK, markOf } from "@gaiaprotocol/social/mark";
 import type { Clock } from "./hall.ts";
 
 interface Env {

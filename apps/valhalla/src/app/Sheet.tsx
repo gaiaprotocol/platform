@@ -1,6 +1,6 @@
 import type { LucideIcon } from "lucide-react";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Store } from "../lib/store.ts";
+import { Store } from "@gaiaprotocol/social/store";
 import { app } from "../lib/valhalla.ts";
 
 interface Sheet {

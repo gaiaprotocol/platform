@@ -2,23 +2,31 @@
   "name": "@gaiaprotocol/social",
   "version": "0.0.0",
   "private": true,
-  "description": "What the servers of Valhalla and Personas share: sealing what people write, judging it, and keeping everyone to a pace",
+  "description": "What Valhalla and Personas share: sealing what people write, judging it, keeping everyone to a pace, and a few parts of the apps",
   "license": "MIT",
   "type": "module",
   "exports": {
     "./jpeg": "./src/jpeg.ts",
     "./judge": "./src/judge.ts",
+    "./mark": "./src/mark.ts",
     "./pace": "./src/pace.ts",
     "./seal": "./src/seal.ts",
+    "./shrink": "./src/shrink.ts",
+    "./store": "./src/store.ts",
     "./upload": "./src/upload.ts",
     "./words": "./src/words.ts"
   },
   "scripts": {
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p . && tsc -p tsconfig.app.json"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261201.0",
     "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "react": "^19.3.1",
     "typescript": "catalog:"
+  },
+  "peerDependencies": {
+    "react": "^19.3.1"
   }
 }

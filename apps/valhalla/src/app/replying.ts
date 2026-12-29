@@ -1,5 +1,5 @@
 import type { Message } from "@gaiaprotocol/valhalla";
-import { Store } from "../lib/store.ts";
+import { Store } from "@gaiaprotocol/social/store";
 
 /** The message that someone is about to answer. */
 export const replying = new Store<{ to?: Message | undefined }>({});

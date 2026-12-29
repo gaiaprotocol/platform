@@ -7,7 +7,7 @@ import { messageAt, unreadIn } from "../lib/known.ts";
 import { waitingIn } from "../lib/outbox.ts";
 import { clearNotices } from "../lib/push.ts";
 import { go } from "../lib/route.ts";
-import { Store } from "../lib/store.ts";
+import { Store } from "@gaiaprotocol/social/store";
 import { app, closeRoom, loadOlder, markRead, say, useKnown } from "../lib/valhalla.ts";
 import { count, dayOf, eventOf, lineOf, nameOf } from "../lib/words.ts";
 import { Bubble } from "./Bubble.tsx";

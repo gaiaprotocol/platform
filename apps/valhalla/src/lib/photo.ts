@@ -1,3 +1,4 @@
+import { shrink as shrinkTo } from "@gaiaprotocol/social/shrink";
 import { LIMITS, type Photo } from "@gaiaprotocol/valhalla";
 import { API } from "@gaiaprotocol/wallet/api";
 import { useEffect, useState } from "react";
@@ -7,39 +8,10 @@ import type { Outgoing } from "./outgoing.ts";
 const PHOTOS = `${API}/valhalla/photos`;
 /** Photos that this phone has seen stay on it, so that they show at once and without a connection. */
 const CACHE = "valhalla-photos";
-const QUALITIES = [0.82, 0.7, 0.55, 0.4];
 
-/**
- * Makes a picture small enough to send. It is drawn anew, so nothing else that was in the file is
- * left: not where and when it was taken, and not with what.
- */
-export async function shrink(file: Blob): Promise<NonNullable<Outgoing["photo"]>> {
-  const address = URL.createObjectURL(file);
-  try {
-    const image = new Image();
-    image.src = address;
-    await image.decode();
-    const scale = Math.min(1, LIMITS.photoSide / Math.max(image.naturalWidth, image.naturalHeight));
-    const width = Math.max(1, Math.round(image.naturalWidth * scale));
-    const height = Math.max(1, Math.round(image.naturalHeight * scale));
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = height;
-    canvas.getContext("2d", { alpha: false })?.drawImage(image, 0, 0, width, height);
-    for (const quality of QUALITIES) {
-      const jpeg = await new Promise<Blob | null>((done) =>
-        canvas.toBlob(done, "image/jpeg", quality),
-      );
-      if (jpeg && jpeg.size <= LIMITS.photo)
-        return { width, height, jpeg: await jpeg.arrayBuffer() };
-    }
-  } catch {
-    // What the browser says about it is not for people.
-  } finally {
-    URL.revokeObjectURL(address);
-  }
-  throw new Error("This picture cannot be sent. Try another one.");
-}
+/** Makes a picture small enough to send. */
+export const shrink = (file: Blob): Promise<NonNullable<Outgoing["photo"]>> =>
+  shrinkTo(file, { side: LIMITS.photoSide, bytes: LIMITS.photo });
 
 /** Long enough for a large photo over a slow connection. */
 const PATIENCE = 120_000;

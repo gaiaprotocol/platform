@@ -1,8 +1,8 @@
+import { markIn } from "@gaiaprotocol/social/mark";
 import {
   type Answers,
   type Asks,
   CLOSED,
-  MARK,
   type Message,
   type News,
   type Reaction,
@@ -31,7 +31,7 @@ import type { Outgoing } from "./outgoing.ts";
 import { forgetPhotos } from "./photo.ts";
 import { watchPresence } from "./presence.ts";
 import { clearNotices, forgetPush } from "./push.ts";
-import { Store } from "./store.ts";
+import { Store } from "@gaiaprotocol/social/store";
 
 /** Where someone is. Only those inside see any of Valhalla. */
 export type Place =
@@ -105,13 +105,8 @@ export async function attempt<T>(work: Promise<T>): Promise<{ value: T } | undef
 
 // The connection
 
-/** Which sign-in this browser has. See MARK in packages/valhalla. */
-const markHere = () =>
-  document.cookie
-    .split("; ")
-    .find((cookie) => cookie.startsWith(`${MARK}=`))
-    ?.slice(MARK.length + 1);
-/** What it was when this app last came to the door, or went out of it. */
+const markHere = () => markIn(document.cookie);
+/** Which sign-in this browser had when this app last came to the door, or went out of it. */
 let markThen: string | undefined;
 
 export const link: Link = new Link({

@@ -1,4 +1,4 @@
-import { MARK, markOf } from "@gaiaprotocol/valhalla";
+import { MARK, markOf } from "@gaiaprotocol/social/mark";
 import type { Context } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
 import type { Session } from "./session.ts";
@@ -19,7 +19,7 @@ const optionsFor = (c: Context) => {
   } as const;
 };
 
-/** Tells the apps in this browser who is signed in. See MARK in packages/valhalla. */
+/** Tells the apps in this browser who is signed in. See MARK in packages/social. */
 export const markBrowser = (c: Context, { name }: Session, covered: boolean) =>
   setCookie(c, MARK, markOf(name, covered), {
     ...optionsFor(c),

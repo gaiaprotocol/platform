@@ -1,5 +1,6 @@
 {
   "extends": "../../tsconfig.base.json",
   "compilerOptions": { "types": ["@cloudflare/workers-types", "@types/node"] },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/shrink.ts", "src/store.ts"]
 }

@@ -16,6 +16,7 @@
     "@gaiaprotocol/chains": "workspace:*",
     "@gaiaprotocol/gods": "workspace:*",
     "@gaiaprotocol/personas": "workspace:*",
+    "@gaiaprotocol/social": "workspace:*",
     "@gaiaprotocol/valhalla": "workspace:*",
     "drizzle-orm": "^0.45.0",
     "hono": "^5.0.0",

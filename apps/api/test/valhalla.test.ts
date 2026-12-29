@@ -1,5 +1,6 @@
 import { env } from "cloudflare:test";
-import { CLOSED, markOf } from "@gaiaprotocol/valhalla";
+import { markOf } from "@gaiaprotocol/social/mark";
+import { CLOSED } from "@gaiaprotocol/valhalla";
 import type { Visitor } from "@gaiaprotocol/valhalla/visitor";
 import { drizzle } from "drizzle-orm/d1";
 import type { LocalAccount } from "viem";

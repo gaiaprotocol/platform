@@ -14,7 +14,7 @@ People sign in with a wallet and nothing else. There is no email and no password
 
 Send every request with `credentials: "include"`. The session is a cookie that only this API can read, and because all apps live under gaia.cc, one sign-in covers them all. A message works once, for ten minutes, and only in the browser that asked for it. Contract wallets work too (ERC-1271, ERC-6492).
 
-Apps can read a second cookie, `gaia_seat`. It says which sign-in the browser has, by a name that opens nothing, and it changes when someone else signs in. An app that keeps something on the device looks at it before it shows that to anyone (`MARK` in `packages/valhalla`).
+Apps can read a second cookie, `gaia_seat`. It says which sign-in the browser has, by a name that opens nothing, and it changes when someone else signs in. An app that keeps something on the device looks at it before it shows that to anyone (`MARK` in `packages/social`).
 
 | Request                          | What it does                                                            |
 | -------------------------------- | ----------------------------------------------------------------------- |

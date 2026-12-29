@@ -1,5 +1,5 @@
 import { flushSync } from "react-dom";
-import { Store } from "./store.ts";
+import { Store } from "@gaiaprotocol/social/store";
 
 export type Tab = "chats" | "gods" | "you";
 

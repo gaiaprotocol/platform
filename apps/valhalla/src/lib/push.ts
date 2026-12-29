@@ -1,7 +1,7 @@
 import type { Me, PushDevice } from "@gaiaprotocol/valhalla";
 import { install, isApple } from "./install.ts";
 import { remember, remembers } from "./remember.ts";
-import { Store } from "./store.ts";
+import { Store } from "@gaiaprotocol/social/store";
 import { app, ask, link } from "./valhalla.ts";
 
 export type Push =

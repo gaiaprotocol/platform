@@ -15,7 +15,7 @@ import type { Outgoing } from "./outgoing.ts";
 export interface Known {
   readonly hall: string;
   readonly rev: number;
-  /** Which sign-in it is for. See MARK in packages/valhalla. */
+  /** Which sign-in it is for. See MARK in packages/social. */
   readonly mark: string;
   readonly me: Me;
   readonly people: ReadonlyMap<number, Person>;

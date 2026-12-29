@@ -1,4 +1,4 @@
-import { Store } from "./store.ts";
+import { Store } from "@gaiaprotocol/social/store";
 
 /** What Chrome and Edge give an app that can be installed. */
 interface InstallPrompt extends Event {
