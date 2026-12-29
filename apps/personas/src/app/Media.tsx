@@ -157,7 +157,7 @@ function Large({ photo }: { photo: PhotoInPost }) {
 }
 
 /** The post that another one is about. It is one link, so nothing in it is a link of its own. */
-export function Quote({ post }: { post: Post }) {
+export function Quote({ post, isLink = true }: { post: Post; isLink?: boolean }) {
   const { by, text, covered, gone, photo, god, proclaimed } = post;
   if (gone)
     return (
@@ -165,11 +165,9 @@ export function Quote({ post }: { post: Post }) {
         This post is not there any more.
       </p>
     );
-  return (
-    <Link
-      to={{ at: "post", code: post.code }}
-      className="mt-2.75 block rounded-2xl px-3.5 pt-2.75 pb-3 ring-1 ring-white/14 transition-colors ring-inset hover:bg-white/3"
-    >
+  const look = "mt-2.75 block rounded-2xl px-3.5 pt-2.75 pb-3 ring-1 ring-white/14 ring-inset";
+  const inside = (
+    <>
       <span className="flex items-center gap-1.5">
         <Face god={by.god} size={22} />
         <Name person={by} />
@@ -191,6 +189,16 @@ export function Quote({ post }: { post: Post }) {
       )}
       {(photo || covered?.photo) && <span className="mt-1 block text-muted">Photo</span>}
       {god && <span className="mt-1 block text-muted">Shows God #{god.id}</span>}
+    </>
+  );
+  return isLink ? (
+    <Link
+      to={{ at: "post", code: post.code }}
+      className={`${look} transition-colors hover:bg-white/3`}
+    >
+      {inside}
     </Link>
+  ) : (
+    <blockquote className={look}>{inside}</blockquote>
   );
 }

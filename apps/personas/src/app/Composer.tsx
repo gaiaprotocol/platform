@@ -1,12 +1,5 @@
 import { Menu } from "@base-ui/react/menu";
-import {
-  AUDIENCES,
-  type Audience,
-  type Draft,
-  type God,
-  LIMITS,
-  type Post,
-} from "@gaiaprotocol/personas";
+import { AUDIENCES, type Audience, type Draft, type God, LIMITS } from "@gaiaprotocol/personas";
 import type { Shrunk } from "@gaiaprotocol/social/shrink";
 import { lengthOf } from "@gaiaprotocol/social/words";
 import { Check, Drama, Earth, Image, UserRound, X } from "lucide-react";
@@ -39,10 +32,7 @@ const begun = new Map<string, Sketch>();
 onForget(() => begun.clear());
 
 /** Opens the place where people write. */
-export const compose = (sketch?: Partial<Sketch>) => {
-  if (sketch) begun.set("", { ...EMPTY, ...begun.get(""), ...sketch });
-  openSheet(<Writer isAlone />, "writer");
-};
+export const compose = () => openSheet(<Writer isAlone />, "writer");
 export const answer = (code: string) =>
   openSheet(<Writer key={code} answers={code} isAlone />, "writer");
 export const quote = (code: string) =>
@@ -65,7 +55,8 @@ interface WriterProps {
 
 export function Writer({ answers, quotes, isAlone = false }: WriterProps) {
   const you = useYou();
-  const place = `${answers ? `answers ${answers}` : ""}${quotes ? `quotes ${quotes}` : ""}`;
+  /** What they write about, under which it is kept when they close it. */
+  const place = `${answers ?? ""} ${quotes ?? ""}`;
   const [sketch, setSketch] = useState<Sketch>(() => (isAlone && begun.get(place)) || EMPTY);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -237,8 +228,10 @@ export function Writer({ answers, quotes, isAlone = false }: WriterProps) {
               }
               onClick={() => {
                 if (!isAlone) {
+                  // There is more room for a god in the sheet.
+                  begun.set(place, { text, proclaimed: true, audience });
                   setSketch(EMPTY);
-                  return compose({ text, proclaimed: true, photo: undefined, god: undefined });
+                  return answers ? answer(answers) : compose();
                 }
                 change({ proclaimed: !proclaimed, photo: undefined, god: undefined });
               }}
@@ -493,11 +486,6 @@ function Answered({ code }: { code: string }) {
 }
 
 function Quoted({ code }: { code: string }) {
-  const post: Post | undefined = postAt(code);
-  // It is only there to look at.
-  return post ? (
-    <div inert>
-      <Quote post={post} />
-    </div>
-  ) : null;
+  const post = postAt(code);
+  return post ? <Quote post={post} isLink={false} /> : null;
 }

@@ -1,4 +1,5 @@
 import { API } from "@gaiaprotocol/wallet/api";
+import { lifeNow } from "./forget.ts";
 
 /** Something did not work, in words for the person. */
 export class Refusal extends Error {
@@ -13,6 +14,9 @@ export class Refusal extends Error {
   }
 }
 
+/** Someone else sits here by the time that the answer comes. Nobody has to hear of it. */
+export class Outdated extends Error {}
+
 export const reasonOf = (error: unknown) =>
   error instanceof Error ? error.message : "Something went wrong. Try again.";
 
@@ -25,13 +29,19 @@ interface Asking {
   as?: "PUT" | "DELETE" | "POST";
   body?: object | ArrayBuffer | undefined;
   signal?: AbortSignal | undefined;
+  /** It is about who sits here, so it counts whoever that was before. */
+  isAboutWho?: boolean;
 }
 
 /**
  * Asks gaia-api. Everything goes as something that browsers send without asking first whether they
  * may, because that would count as a request of its own. See `standIn` in apps/api.
  */
-export async function ask<T = void>(path: string, { as, body, signal }: Asking = {}): Promise<T> {
+export async function ask<T = void>(
+  path: string,
+  { as, body, signal, isAboutWho = false }: Asking = {},
+): Promise<T> {
+  const life = lifeNow();
   const address = new URL(`${API}${path}`);
   if (as && as !== "POST") address.searchParams.set("as", as);
   let response: Response;
@@ -46,8 +56,9 @@ export async function ask<T = void>(path: string, { as, body, signal }: Asking =
     if (signal?.aborted) throw error;
     throw new Refusal("There is no connection at the moment. Try again.", 0);
   }
-  if (response.status === 204) return undefined as T;
   const answer = (await response.json().catch(() => ({}))) as object;
+  if (life !== lifeNow() && !isAboutWho) throw new Outdated();
+  if (response.status === 204) return undefined as T;
   if (response.ok) return answer as T;
   const { error, wait, masked } = answer as { error?: string; wait?: number; masked?: boolean };
   if (masked || response.status === 401) whenChanged();

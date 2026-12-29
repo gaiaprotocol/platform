@@ -269,6 +269,8 @@ for (let tries = 0; ; tries++) {
   await wait(500);
 }
 await replay();
+// For whoever waits for it.
+writeFileSync(join(STATE, "ready"), "");
 
 console.log(`
 Personas is open. Come in as

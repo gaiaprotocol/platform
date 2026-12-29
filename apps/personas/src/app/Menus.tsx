@@ -135,7 +135,8 @@ function MoreItems({ code, pinned = false, below }: About) {
   const you = useYou();
   if (!post) return null;
   const { by } = post;
-  const isYours = you?.person !== undefined && you.person !== null && you.person.id === by.id;
+  // Also once they hold no god any more.
+  const isYours = Boolean(you?.id) && you?.id === by.id;
   const name = shortNameOf(by);
   return (
     <>
@@ -144,18 +145,20 @@ function MoreItems({ code, pinned = false, below }: About) {
       </Item>
       {isYours ? (
         <>
-          <Item
-            icon={pinned ? PinOff : Pin}
-            onClick={() =>
-              void attempt(pin(code, !pinned)).then(
-                (done) =>
-                  done &&
-                  say(pinned ? "It is not pinned any more." : "It is at the top of your page."),
-              )
-            }
-          >
-            {pinned ? "Take it off the top" : "Pin it to your page"}
-          </Item>
+          {you?.person && (
+            <Item
+              icon={pinned ? PinOff : Pin}
+              onClick={() =>
+                void attempt(pin(code, !pinned)).then(
+                  (done) =>
+                    done &&
+                    say(pinned ? "It is not pinned any more." : "It is at the top of your page."),
+                )
+              }
+            >
+              {pinned ? "Take it off the top" : "Pin it to your page"}
+            </Item>
+          )}
           <Item icon={Trash2} isGrave onClick={() => openSheet(<TakeBack code={code} />)}>
             Take it back
           </Item>

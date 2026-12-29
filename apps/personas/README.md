@@ -67,4 +67,4 @@ Nothing of this is there so far. Until the opening, personas.gaia.cc belongs to 
 
 To try it before it opens, serve it at an address that nobody knows, which goes into `PREVIEW_ORIGIN` of `gaia-api`, and leave `PERSONAS_GUESTS` empty or with nothing but `ours:` wallets in it. After that it takes `holders`, and in the end `everyone`. Before others come in, open Personas with each of our own wallets and look that it says "Masked for you".
 
-To close it, turn off posting and reading, or take everyone out of `PERSONAS_GUESTS`. Both work at once.
+To close it, take everyone out of `PERSONAS_GUESTS`: from then on only the operators can come in. The two switches do less. Without posting, everyone can still read, and without reading, those who hold a god still can.

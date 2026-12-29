@@ -2,7 +2,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { Store } from "@gaiaprotocol/social/store";
 import { type ReactNode, useEffect, useState } from "react";
 import { reasonOf } from "../lib/api.ts";
-import { app } from "../lib/personas.ts";
+import { onForget } from "../lib/forget.ts";
 
 interface Sheet {
   content: ReactNode;
@@ -10,39 +10,30 @@ interface Sheet {
   kind?: "writer";
 }
 
-const sheet = new Store<{ open?: Sheet | undefined }>({});
+/** `last` stays in sight while it goes away. */
+const sheet = new Store<{ open?: Sheet | undefined; last?: Sheet | undefined }>({});
 
 /** Shows something over the screen. There is only one at a time. */
-export const openSheet = (content: ReactNode, kind?: Sheet["kind"]) =>
-  sheet.set({ open: { content, ...(kind ? { kind } : {}) } });
+export function openSheet(content: ReactNode, kind?: Sheet["kind"]) {
+  const open = { content, ...(kind ? { kind } : {}) };
+  sheet.set({ open, last: open });
+}
 export const closeSheet = () => sheet.set({ open: undefined });
+// It may have something of others in it.
+onForget(() => sheet.set({ open: undefined, last: undefined }));
 
 export function SheetHost() {
-  const open = sheet.use((now) => now.open);
-  const isInside = app.use((now) => now.place === "inside");
-  /** Stays in sight while it goes away. */
-  const [last, setLast] = useState<Sheet>();
-  const shown = open ?? last;
-
-  useEffect(() => {
-    if (open) setLast(open);
-  }, [open]);
-  // It may have something of others in it, and it belongs to the screen under it.
-  const life = app.use((now) => now.life);
-  useEffect(() => {
-    closeSheet();
-    setLast(undefined);
-  }, [isInside, life]);
+  const { open, last } = sheet.use((now) => now);
+  // It belongs to the screen under it, and whoever goes back leaves that.
   useEffect(() => {
     addEventListener("popstate", closeSheet);
     return () => removeEventListener("popstate", closeSheet);
   }, []);
-
   return (
     <Dialog.Root open={open !== undefined} onOpenChange={(isOpen) => isOpen || closeSheet()}>
       <Dialog.Portal>
         <Dialog.Backdrop className="backdrop" />
-        <Dialog.Popup className={`sheet ${shown?.kind ?? ""}`}>{shown?.content}</Dialog.Popup>
+        <Dialog.Popup className={`sheet ${last?.kind ?? ""}`}>{last?.content}</Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
   );

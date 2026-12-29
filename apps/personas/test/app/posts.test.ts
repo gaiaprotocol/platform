@@ -1,7 +1,7 @@
 import type { Post } from "@gaiaprotocol/personas";
 import { beforeEach, describe, expect, it } from "vitest";
 import { forgetAll } from "../../src/lib/forget.ts";
-import { change, keep, marked, postAt, putMark } from "../../src/lib/posts.ts";
+import { change, keep, keepOnly, marked, postAt, putMark, takeOut } from "../../src/lib/posts.ts";
 
 const post = (more: Partial<Post> = {}): Post => ({
   code: "aaaaaaaaaa",
@@ -32,6 +32,18 @@ describe("a mark on a post", () => {
   });
 });
 
+describe("a post that was taken back", () => {
+  it("is gone from those that quote it, too", () => {
+    const quoted = post({ text: "Secret words" });
+    keep(quoted);
+    keep(post({ code: "bbbbbbbbbb", text: "Look at this", quote: quoted }));
+    takeOut("aaaaaaaaaa");
+    expect(postAt("aaaaaaaaaa")).toMatchObject({ gone: "taken back", answerable: false });
+    expect(postAt("bbbbbbbbbb")).toMatchObject({ text: "Look at this" });
+    expect(JSON.stringify([postAt("aaaaaaaaaa"), postAt("bbbbbbbbbb")])).not.toContain("Secret");
+  });
+});
+
 describe("the posts that the app has", () => {
   it("are the same in every list", () => {
     keep(post());
@@ -41,6 +53,13 @@ describe("the posts that the app has", () => {
     // The server knows better.
     keep(post({ encores: 9 }));
     expect(postAt("aaaaaaaaaa")).toMatchObject({ encores: 9, replies: 0 });
+  });
+
+  it("go once they are in no list any more", () => {
+    keep(post());
+    keep(post({ code: "bbbbbbbbbb" }));
+    keepOnly(new Set(["bbbbbbbbbb"]));
+    expect([postAt("aaaaaaaaaa"), postAt("bbbbbbbbbb")?.code]).toEqual([undefined, "bbbbbbbbbb"]);
   });
 
   it("are all gone once they are forgotten", () => {

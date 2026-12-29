@@ -44,6 +44,33 @@ export function change(code: string, by: Partial<Post>) {
   if (post) set({ ...post, ...by });
 }
 
+/** What is left of a post that was taken back: its place. */
+const bare = ({ code, by, at, replies, laurels, encores, audience, answers }: Post): Post => ({
+  code,
+  by,
+  at,
+  replies,
+  laurels,
+  encores,
+  audience,
+  ...(answers ? { answers } : {}),
+  answerable: false,
+  gone: "taken back",
+});
+
+/** A post is gone, and with it its words wherever someone quotes it. */
+export function takeOut(code: string) {
+  for (const post of posts.values()) {
+    if (post.code === code) set(bare(post));
+    else if (post.quote?.code === code) set({ ...post, quote: bare(post.quote) });
+  }
+}
+
+/** Lets go of posts that are in no list any more, and that nobody looks at. */
+export function keepOnly(codes: ReadonlySet<string>) {
+  for (const code of posts.keys()) if (!codes.has(code) && !listeners.has(code)) posts.delete(code);
+}
+
 const COUNTS = { laurel: "laurels", encore: "encores" } as const;
 
 /** What a post is like once someone has marked it, or taken the mark away. */

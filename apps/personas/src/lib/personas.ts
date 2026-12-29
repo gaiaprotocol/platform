@@ -3,10 +3,11 @@ import { markIn } from "@gaiaprotocol/social/mark";
 import { Store } from "@gaiaprotocol/social/store";
 import { accountApi } from "@gaiaprotocol/wallet/api";
 import { flushSync } from "react-dom";
-import { ask, onChanged, reasonOf, Refusal } from "./api.ts";
-import { forgetAll, onForget } from "./forget.ts";
+import { ask, onChanged, Outdated, reasonOf, Refusal } from "./api.ts";
+import { forgetAll, lifeNow, onForget } from "./forget.ts";
 import { Line } from "./line.ts";
 import { client } from "./queries.ts";
+import { keepScroll } from "./route.ts";
 
 /** Where someone is. Only those inside get anything that people wrote. */
 export type Place =
@@ -41,38 +42,47 @@ export interface App {
 }
 
 export const app = new Store<App>({ place: "opening", life: 0, fresh: NONE });
-onForget(() => app.set({ life: app.get().life + 1, fresh: NONE }));
+onForget(() => app.set({ life: lifeNow(), fresh: NONE, notice: undefined }));
 
 export const useYou = (): You | undefined => app.use(({ start }) => start?.you);
 /** Whether nothing that others write comes here, because of who is or was signed in. */
 export const useCovered = () => app.use(({ start }) => start?.mask === "covered");
 
 export const say = (text: string) => app.set({ notice: { text } });
+/** Says what went wrong. */
+export const sayWhy = (error: unknown) => {
+  if (!(error instanceof Outdated)) say(reasonOf(error));
+};
 
 /** Waits for something that can fail, and says so when it does. */
 export async function attempt<T>(work: Promise<T>): Promise<{ value: T } | undefined> {
   try {
     return { value: await work };
   } catch (error) {
-    say(reasonOf(error));
+    sayWhy(error);
     return undefined;
   }
 }
 
-/** Which sign-in this browser had when we last heard who is here. */
-let seat: string | undefined;
-const seatNow = () => markIn(document.cookie);
-/** What someone gets is the same for as long as this is. */
-let whose: string | undefined;
+/*
+ * The mask is in a cookie that no page can read. So whichever tab moves it leaves a new value here,
+ * and the others notice, also those that slept meanwhile.
+ */
+const MOVED = "personas:moved";
+const movedAt = () => localStorage.getItem(MOVED) ?? "";
+const tellTabs = () => localStorage.setItem(MOVED, crypto.randomUUID());
 
-/** Other tabs with Personas in them. They do not notice by themselves when the mask moves. */
-const tabs = "BroadcastChannel" in globalThis ? new BroadcastChannel("personas") : undefined;
-const tellTabs = () => tabs?.postMessage("look again");
+/** What someone gets here stays the same for as long as this does. */
+const seatNow = () => `${markIn(document.cookie) ?? ""} ${movedAt()}`;
+/** What it was when we last heard who is here. */
+let seat: string | undefined;
+/** Whose everything on this page is. */
+let whose: string | undefined;
 
 const isInside = ({ open, mask, reading }: Start) => open && reading && mask !== "on";
 
 function settle(start: Start) {
-  const now = `${seatNow()} ${start.mask}`;
+  const now = `${markIn(document.cookie)} ${start.mask}`;
   // Whatever is here was for someone else.
   if (whose !== undefined && now !== whose) forgetAll();
   whose = now;
@@ -87,25 +97,41 @@ function settle(start: Start) {
   keepListening();
 }
 
-let looking: Promise<void> | undefined;
+let looking: { seat: string; done: Promise<void> } | undefined;
+let looks = 0;
 let lookedAt = 0;
 
-/** Asks who is here, and what they may have. */
-export const look = (): Promise<void> =>
-  (looking ??= lookNow().finally(() => {
-    looking = undefined;
-  }));
+/** Asks who is here, and what they may have. `anew`: an answer that is on its way does not count. */
+export function look({ anew = false } = {}): Promise<void> {
+  if (looking?.seat === seatNow() && !anew) return looking.done;
+  const mine = ++looks;
+  const isLast = () => mine === looks;
+  const done = lookNow(isLast).finally(() => {
+    if (isLast()) looking = undefined;
+  });
+  looking = { seat: seatNow(), done };
+  return done;
+}
 
-async function lookNow() {
+async function lookNow(isLast: () => boolean) {
   try {
-    settle(await ask<Start>("/personas/start"));
+    const start = await ask<Start>("/personas/start", { isAboutWho: true });
+    if (!isLast()) return;
+    settle(start);
     lookedAt = Date.now();
   } catch (error) {
     // Whoever is reading can go on. The next thing they ask for says what is wrong.
-    if (app.get().place === "inside") return;
+    if (!isLast() || app.get().place === "inside") return;
     app.set({ place: error instanceof Refusal && error.status === 503 ? "front" : "away" });
     setTimeout(() => void look(), 15_000);
   }
+}
+
+/** Takes everything off the screen until we know who is here. */
+function lookAgain() {
+  forgetAll();
+  if (app.get().place === "inside") app.set({ place: "opening" });
+  return look({ anew: true });
 }
 
 const LONG = 10 * 60_000;
@@ -119,21 +145,28 @@ function stirred() {
   }
   if (leftAt && Date.now() - leftAt > LONG) app.set({ fresh: { ...app.get().fresh, isOld: true } });
   leftAt = 0;
-  if (seatNow() !== seat) {
-    // Until we know who this is, nothing shows.
-    forgetAll();
-    app.set({ place: "opening" });
-    return void look();
-  }
+  if (seatNow() !== seat) return void lookAgain();
   if (Date.now() - lookedAt > LONG) return void look();
   keepListening();
 }
 
 export function begin() {
   onChanged(() => void look());
-  tabs?.addEventListener("message", () => void look());
-  for (const event of ["visibilitychange", "pageshow", "focus", "online"])
+  for (const event of ["visibilitychange", "focus", "online"])
     addEventListener(event, stirred, true);
+  addEventListener("storage", ({ key }) => {
+    if (key === MOVED) stirred();
+  });
+  // Browsers keep a page the way it was when someone goes on to another one, and show it again when
+  // they come back. By then it may not be for them any more.
+  addEventListener("pagehide", ({ persisted }) => {
+    if (!persisted || app.get().place !== "inside") return;
+    keepScroll();
+    flushSync(() => app.set({ place: "opening" }));
+  });
+  addEventListener("pageshow", ({ persisted }) => {
+    if (persisted) void look({ anew: true });
+  });
   void look();
 }
 
@@ -141,33 +174,31 @@ export function begin() {
 
 /** The server has to know before anything comes. */
 export async function liftMask() {
-  await ask("/personas/mask", { as: "PUT", body: { to: "lifted" } });
-  await look();
+  await ask("/personas/mask", { as: "PUT", body: { to: "lifted" }, isAboutWho: true });
   tellTabs();
+  await look({ anew: true });
 }
 
 export async function putMaskOn(how: "on" | "left") {
-  // It goes before the server has heard of it.
+  // What is here goes before the server has heard of it.
   forgetAll();
   app.set({ place: "opening" });
-  await attempt(ask("/personas/mask", { as: "PUT", body: { to: how } }));
-  await look();
+  await attempt(ask("/personas/mask", { as: "PUT", body: { to: how }, isAboutWho: true }));
   tellTabs();
+  await look({ anew: true });
 }
 
 // Signing in and out
 
 export async function signedIn() {
-  await look();
   tellTabs();
+  await lookAgain();
 }
 
 export async function signOut() {
   await accountApi.signOut().catch(() => undefined);
-  forgetAll();
-  app.set({ place: "opening" });
-  await look();
   tellTabs();
+  await lookAgain();
 }
 
 /** What the server remembers about them has changed by what they did. */
@@ -206,9 +237,7 @@ const line = new Line((news: Live) => {
     }
     default:
       // What this browser gets has changed.
-      forgetAll();
-      app.set({ place: "opening" });
-      void look();
+      void lookAgain();
   }
 });
 

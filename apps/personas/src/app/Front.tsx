@@ -4,9 +4,8 @@ import type { God, Start } from "@gaiaprotocol/personas";
 import { type PointerEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import logo from "../assets/logo.svg";
 import { askToComeIn } from "../lib/acts.ts";
-import { reasonOf } from "../lib/api.ts";
 import { type Aim, useAlive } from "../lib/living.ts";
-import { app, liftMask, putMaskOn, say, signOut } from "../lib/personas.ts";
+import { app, liftMask, putMaskOn, sayWhy, signOut } from "../lib/personas.ts";
 import { STAGE_GODS } from "../lib/stage.ts";
 import { nameOf } from "../lib/words.ts";
 import { Face } from "./Gods.tsx";
@@ -58,6 +57,7 @@ export function Front() {
     face.current?.lift(amount * amount * (3 - 2 * amount));
     words.current?.style.setProperty("opacity", String(1 - amount * 0.55));
   }, []);
+  const [tries, setTries] = useState(0);
   const lift = async () => {
     setOpen(true);
     try {
@@ -65,7 +65,9 @@ export function Front() {
     } catch (error) {
       setOpen(false);
       held(0);
-      say(reasonOf(error));
+      // With a new button, they can hold it once more.
+      setTries((times) => times + 1);
+      sayWhy(error);
     }
   };
 
@@ -100,7 +102,13 @@ export function Front() {
             <h1 className="max-w-[8em] font-display text-[min(4rem,(100vw-2.5rem)/7.8)] leading-[0.98] font-semibold tracking-[-0.035em] min-[861px]:text-[min(5.5rem,(44vw-3rem)/7.8,12dvh)]">
               Speak through your god
             </h1>
-            <Asking start={start} canLift={canLift} held={held} lift={() => void lift()} />
+            <Asking
+              key={tries}
+              start={start}
+              canLift={canLift}
+              held={held}
+              lift={() => void lift()}
+            />
           </section>
           <Legal className="mt-4 text-[#c9b9da]! min-[861px]:absolute min-[861px]:right-0 min-[861px]:bottom-9.5 min-[861px]:mt-0" />
         </div>

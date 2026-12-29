@@ -123,6 +123,15 @@ function show(key: string, route: Route) {
   flushSync(() => place.set({ here: key, screens: [...others, { ...known, route }] }));
 }
 
+/** Remembers how far down someone is, for when the screen goes away and comes back. */
+export function keepScroll() {
+  const { here, screens } = place.get();
+  const scroll = scrollY;
+  place.set({
+    screens: screens.map((screen) => (screen.key === here ? { ...screen, scroll } : screen)),
+  });
+}
+
 /** What someone who is on a screen already gets when they ask for it once more. */
 let again = (_route: Route) => {};
 export const onAgain = (work: (route: Route) => void) => void (again = work);

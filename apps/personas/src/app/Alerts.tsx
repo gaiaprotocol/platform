@@ -1,3 +1,4 @@
+import type { Person } from "@gaiaprotocol/personas";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Repeat2, UserRound } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
@@ -6,7 +7,7 @@ import { usePost } from "../lib/posts.ts";
 import { alertsQuery, type Note } from "../lib/queries.ts";
 import { shortNameOf, whenOf } from "../lib/words.ts";
 import { Columns, PhoneTop, Tabs, Title } from "./Frame.tsx";
-import { FaceLink } from "./Gods.tsx";
+import { FaceLink, PersonLink } from "./Gods.tsx";
 import { useTitle } from "./hooks.ts";
 import { Laurel } from "./icons.tsx";
 import { Empty, Further, Trouble, Waiting } from "./Lines.tsx";
@@ -125,7 +126,12 @@ function Done({
   const { people, count, fresh, at, post } = note;
   const [first, second] = people;
   const others = count - Math.min(2, people.length);
-  const names = [first, second].filter((one) => one !== undefined).map(shortNameOf);
+  const nameOf = (person: Person | undefined) =>
+    person && (
+      <PersonLink person={person} className="font-bold hover:underline">
+        {shortNameOf(person)}
+      </PersonLink>
+    );
   return (
     <div className="relative grid grid-cols-[44px_minmax(0,1fr)] gap-3 border-b border-line px-4 pt-3.5 pb-3.25 hover:bg-white/2">
       <Mark fresh={fresh} />
@@ -139,23 +145,14 @@ function Done({
           ))}
         </div>
         <p className="mt-2.25 text-base">
-          <b>{names[0]}</b>
+          {nameOf(first)}
           {others > 0 ? (
             <>
-              {names[1] && (
-                <>
-                  , <b>{names[1]}</b>
-                </>
-              )}{" "}
-              and {others.toLocaleString("en")} {others === 1 ? "other" : "others"}
+              {second && <>, {nameOf(second)}</>} and {others.toLocaleString("en")}{" "}
+              {others === 1 ? "other" : "others"}
             </>
           ) : (
-            names[1] && (
-              <>
-                {" "}
-                and <b>{names[1]}</b>
-              </>
-            )
+            second && <> and {nameOf(second)}</>
           )}{" "}
           {did(count > 1)} <span className="text-muted">· {whenOf(at)}</span>
         </p>

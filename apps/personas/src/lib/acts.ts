@@ -1,9 +1,9 @@
 import type { Draft, Mark, Person, Post, Profile, ReportReason } from "@gaiaprotocol/personas";
 import { Store } from "@gaiaprotocol/social/store";
-import { ask, reasonOf } from "./api.ts";
+import { ask, Outdated, reasonOf } from "./api.ts";
 import { onForget } from "./forget.ts";
 import { app, changeYou, say } from "./personas.ts";
-import { change, keep, postAt, putMark } from "./posts.ts";
+import { change, keep, postAt, putMark, takeOut } from "./posts.ts";
 import { client, profileQuery, putFirst, talkQuery, timelineQuery } from "./queries.ts";
 
 /** Whoever only reads so far is asked for a wallet, or told what is missing. */
@@ -29,6 +29,8 @@ async function optimistic(work: Promise<unknown>, undo: () => void) {
     await work;
     return true;
   } catch (error) {
+    // Someone else sits here by now, and it is not theirs to undo.
+    if (error instanceof Outdated) return false;
     undo();
     say(reasonOf(error));
     return false;
@@ -111,8 +113,8 @@ export async function write(draft: Draft): Promise<Post> {
   written.add(code);
   const you = app.get().start?.you;
   // Someone who wrote for the first time has a number here now.
-  if (you?.person && you.person.id !== post.by.id)
-    changeYou({ person: { ...you.person, id: post.by.id } });
+  if (you?.person && you.id !== post.by.id)
+    changeYou({ id: post.by.id, person: { ...you.person, id: post.by.id } });
   if (draft.quotes) {
     const quoted = postAt(draft.quotes);
     if (quoted) change(draft.quotes, { encores: quoted.encores + 1 });
@@ -128,10 +130,7 @@ export async function write(draft: Draft): Promise<Post> {
 
 export async function takeBack(code: string) {
   await ask(`/personas/posts/${code}`, { as: "DELETE" });
-  const post = postAt(code);
-  if (!post) return;
-  const { text: _, photo: __, god: ___, quote: ____, proclaimed: _____, ...rest } = post;
-  keep({ ...rest, answerable: false, gone: "taken back" });
+  takeOut(code);
 }
 
 export async function pin(code: string, on: boolean) {

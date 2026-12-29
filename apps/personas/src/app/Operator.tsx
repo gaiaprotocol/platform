@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, EyeOff } from "lucide-react";
 import { useState } from "react";
 import { ask } from "../lib/api.ts";
-import { app, attempt, say } from "../lib/personas.ts";
+import { attempt, say } from "../lib/personas.ts";
 import { client, numbersQuery } from "../lib/queries.ts";
 import { sizeOf } from "../lib/words.ts";
 import { closeSheet, openSheet, Question } from "./Sheet.tsx";
@@ -72,24 +72,25 @@ export function Toggle({
 }
 
 async function flip(which: "reading" | "writing", on: boolean) {
-  const { start } = app.get();
-  if (!start) return;
-  app.set({ start: { ...start, [which]: on } });
+  const { queryKey } = numbersQuery;
+  const before = client.getQueryData(queryKey);
+  if (!before) return;
+  client.setQueryData(queryKey, { ...before, switches: { ...before.switches, [which]: on } });
   const done = await attempt(ask(`/personas/switches/${which}`, { as: on ? "PUT" : "DELETE" }));
-  if (!done) app.set({ start });
+  if (!done) client.setQueryData(queryKey, before);
 }
 
 /** What those who run Gaia can turn off, without having read anything. */
 export function Switches() {
-  const reading = app.use(({ start }) => start?.reading ?? true);
-  const writing = app.use(({ start }) => start?.writing ?? true);
+  const { data } = useQuery(numbersQuery);
+  const { reading, writing } = data?.switches ?? { reading: true, writing: true };
   return (
     <section className="box pb-1.5">
       <h2 className="px-4 pt-3.25 pb-2 text-[1.1875rem] leading-6 tracking-[-0.02em]">
         Your switches
       </h2>
       <Toggle title="Reading" on={reading} onChange={(on) => void flip("reading", on)}>
-        Everyone who may come can read
+        People without a god can read
       </Toggle>
       <Toggle title="Posting" on={writing} onChange={(on) => void flip("writing", on)}>
         People can write new posts

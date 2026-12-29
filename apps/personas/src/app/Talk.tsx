@@ -38,7 +38,7 @@ export function Talk({ code }: { code: string }) {
     if (hasAbove && scrollY < 40) open.current?.scrollIntoView();
   }, [hasAbove]);
 
-  const isYours = Boolean(post && you?.person && post.by.id === you.person.id);
+  const isYours = Boolean(you?.id) && post?.by.id === you?.id;
   return (
     <Columns side={<Side />}>
       <div className="bar">

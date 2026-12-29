@@ -19,7 +19,7 @@ import {
 } from "@tanstack/react-query";
 import { ask, Refusal } from "./api.ts";
 import { onForget } from "./forget.ts";
-import { keep, postAt } from "./posts.ts";
+import { keep, keepOnly, postAt } from "./posts.ts";
 
 const MINUTE = 60_000;
 
@@ -38,6 +38,26 @@ export const client = new QueryClient({
 });
 
 onForget(() => client.clear());
+
+const CODE = /^[a-z\d]{10}$/;
+/** Everything in some data that looks like the code of a post. */
+function codesIn(data: unknown, found: Set<string>) {
+  if (typeof data === "string") {
+    if (CODE.test(data)) found.add(data);
+  } else if (typeof data === "object" && data !== null)
+    for (const part of Object.values(data)) codesIn(part, found);
+}
+/** Lists that nobody has looked at for a while are gone, and then their posts can go as well. */
+let tidying: ReturnType<typeof setTimeout> | undefined;
+client.getQueryCache().subscribe(({ type }) => {
+  if (type !== "removed" || tidying) return;
+  tidying = setTimeout(() => {
+    tidying = undefined;
+    const codes = new Set<string>();
+    for (const { state } of client.getQueryCache().getAll()) codesIn(state.data, codes);
+    keepOnly(codes);
+  }, 1_000);
+});
 
 /** A line of a timeline, with the codes of its posts. */
 export interface Row extends Omit<Entry, "post" | "answer"> {
