@@ -59,17 +59,39 @@ export interface Going<Page> {
   refetch: () => unknown;
 }
 
+/**
+ * A page can come with nothing in it, although there is more: those whom someone follows may have
+ * been quiet for long, or what was there is gone. After so many in a row it does not go on by
+ * itself, because each of them costs one of the requests that all of Gaia has for a day.
+ */
+const PATIENCE = 2;
+
 /** Asks for more once the end of a list comes near. */
-export function Further<Page>({ going, isEnd }: { going: Going<Page>; isEnd?: ReactNode }) {
-  const { error, hasNextPage, isFetching, fetchNextPage } = going;
+export function Further<Page extends { items: readonly unknown[] }>({
+  going,
+  isEnd,
+}: {
+  going: Going<Page>;
+  isEnd?: ReactNode;
+}) {
+  const { data, error, hasNextPage, isFetching, fetchNextPage } = going;
+  const last = data?.pages.slice(-PATIENCE) ?? [];
+  const isTired = last.length === PATIENCE && last.every(({ items }) => !items.length);
   const box = useNear(() => {
-    if (hasNextPage && !isFetching && !error) fetchNextPage();
+    if (hasNextPage && !isFetching && !error && !isTired) fetchNextPage();
   });
   return (
     // Each page moves it, so it has to look again.
-    <div ref={box} key={going.data?.pages.length ?? 0}>
+    <div ref={box} key={data?.pages.length ?? 0}>
       {error ? (
         <Trouble error={error} again={() => fetchNextPage()} />
+      ) : hasNextPage && isTired && !isFetching ? (
+        <div className="grid justify-items-center gap-4 px-6 py-14 text-center">
+          <p className="text-muted">It has been quiet here for a while.</p>
+          <button type="button" className="pill pill-line" onClick={() => fetchNextPage()}>
+            Look further back
+          </button>
+        </div>
       ) : hasNextPage ? (
         <Waiting count={2} />
       ) : (
