@@ -1,0 +1,178 @@
+---
+import { LIMITS } from "@gaiaprotocol/personas";
+import logo from "../assets/logo.svg";
+import Layout from "../layouts/Layout.astro";
+
+/** The AI goes by the same rules (packages/social/src/judge.ts). */
+const forbidden = [
+  "Threats, and calls for violence or self-harm.",
+  "Harassing someone, or attacking people for who they are.",
+  "Sex and nudity, in words or pictures.",
+  "Anything sexual about someone who is or looks under 18.",
+  "Gore and cruelty.",
+  "Someone else's private details, such as an address, a phone number or an identity card.",
+  "Pictures of someone, or work of someone, who did not agree to that.",
+  "Tricks to get at someone's money, private keys or seed phrase.",
+];
+---
+
+<Layout
+  title="Terms and house rules of Personas"
+  description="Who can post in Personas, what does not belong there, and what happens to what you write."
+>
+  <main class="prose mx-auto max-w-2xl px-5 pt-[calc(env(safe-area-inset-top)+1.5rem)] pb-[max(4rem,env(safe-area-inset-bottom))]">
+    <a href="/" class="inline-flex items-center gap-3 font-display text-xl">
+      <img src={logo.src} alt="" width="547" height="817" class="h-10 w-auto" />
+      Personas
+    </a>
+    <h1 class="mt-8 font-display text-3xl leading-tight font-semibold">Terms and house rules</h1>
+    <p>
+      In Personas, people who hold one of The Gods speak through it, and everyone who lifts the mask
+      can read. By lifting the mask or signing in you accept what this page says.
+    </p>
+
+    <h2>Who can come</h2>
+    <ul>
+      <li>You are at least 18 years old, also if you only read.</li>
+      <li>
+        To post, a wallet on your Gaia account holds one of The Gods. When none does any more, you
+        cannot post, and an empty mask takes the place of your face. What you wrote stays until you
+        take it back, which works without a god, too.
+      </li>
+      <li>
+        Others see the god you chose as your face, the .gaia name of the wallet that holds it, and
+        the other gods in that wallet. They do not see your other wallets.
+      </li>
+    </ul>
+
+    <h2>What does not belong here</h2>
+    <ul>
+      {forbidden.map((rule) => (
+        <li>{rule}</li>
+      ))}
+    </ul>
+    <p>
+      Being rude, critical or silly is not against the rules, and neither is talking about markets
+      and prices. Nobody from Gaia ever asks for your seed phrase, here or anywhere else.
+    </p>
+
+    <h2>What happens to those who break the rules</h2>
+    <ul>
+      <li>
+        An AI model at Cloudflare looks at every post, every photo and everything that people say
+        about themselves before anyone else can see it. What breaks the rules is not posted.
+      </li>
+      <li>
+        You can report any post. The model then looks at it again, and hides it for everyone if it
+        breaks the rules. A photo is hidden until it has looked. If three people who hold a god
+        report a post, it is hidden right away. Its writer does not learn who reported it.
+      </li>
+      <li>
+        Whoever has three posts hidden by the model within a week cannot post for a week. The model
+        can be wrong. Nobody at Gaia reads posts to check on it.
+      </li>
+      <li>You can block anyone. You no longer see what they write, and they cannot answer you.</li>
+      <li>
+        Gaia can shut someone out for good, for example after threats or when they harm children.
+        Everything that they wrote is deleted then, and none of their wallets can post again.
+      </li>
+    </ul>
+
+    <h2 id="rights">When a post violates your rights</h2>
+    <p>
+      If a post says something untrue about you, shows you or something private, or takes your work,
+      <a href="/claims">tell us which one it is</a>. You need no wallet and no account. The post is
+      hidden right away for up to 30 days. Its writer is told and can object. Then the model looks
+      at it, and it comes back or stays hidden. Without an objection it stays hidden for good. You
+      get an address that shows what became of it.
+    </p>
+
+    <h2>What happens to what you write</h2>
+    <ul>
+      <li>
+        It is public: everyone who lifts the mask can read it, answer it and pass it on. Take that
+        into account before you post. A screenshot that someone made is out of our reach.
+      </li>
+      <li>
+        You can take back any post, and it goes away for everyone. In your settings you can take
+        back everything at once.
+      </li>
+      <li>
+        Our server keeps posts and photos encrypted with a key of ours. This is not end-to-end
+        encryption: the server opens them to show them, and to have them looked at.
+      </li>
+      <li>
+        What others write is not sent to the accounts of the people who run Gaia. They see how many
+        posts there are, and not what is in them.
+      </li>
+      <li>
+        Links to posts show a god where they are shared, and never what the post says. Search
+        engines do not find it either.
+      </li>
+      <li>
+        Before a photo leaves your device it is drawn anew, so where and when you took it does not
+        come along.
+      </li>
+      <li>
+        What you post stays yours. You only allow us to keep it and to show it here, for as long as
+        you leave it here.
+      </li>
+    </ul>
+
+    <h2>Limits</h2>
+    <p>
+      A post has up to {LIMITS.text} characters, and what a god proclaims up to {LIMITS.proclaim}.
+      What one person can do in a day is limited, so that there is room for everyone: 60 posts and
+      answers, 10 photos and 300 laurels. Photos begin a day after your first post.
+    </p>
+
+    <h2>What we do not promise</h2>
+    <p>
+      Personas comes as it is. It can be down or lose posts, and we may change it, change these
+      rules or close it. What people write is their own responsibility, not ours. Nothing here is
+      advice on what to buy or sell.
+    </p>
+    <p>
+      How Gaia handles your data is in the{" "}
+      <a href="https://gaiaprotocol.com/privacy">privacy policy</a>. How we protect children is in
+      the <a href="https://gaiaprotocol.com/child-safety-policy">child safety policy</a>.
+    </p>
+
+    <h2>How to reach us</h2>
+    <p>
+      The menu of every post has “Report it” and “It violates my rights”. Both work right away, and
+      faster than we could.
+    </p>
+  </main>
+</Layout>
+
+<style>
+  .prose {
+    line-height: 1.6;
+
+    & h2 {
+      margin-top: 2.25rem;
+      font-size: 1.25rem;
+    }
+    & p,
+    & ul {
+      margin-top: 0.75rem;
+      color: var(--color-muted);
+      font-size: 1rem;
+    }
+    & ul {
+      display: grid;
+      gap: 0.5rem;
+      padding-left: 1.25rem;
+      list-style: disc;
+    }
+    & li::marker {
+      color: var(--color-accent);
+    }
+    & p a {
+      color: var(--color-fg);
+      text-decoration: underline;
+      text-underline-offset: 3px;
+    }
+  }
+</style>

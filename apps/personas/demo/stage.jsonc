@@ -1,0 +1,11 @@
+// The timeline as the demo runs it (see start.ts). Never deployed.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "gaia-personas",
+  "main": "stage.ts",
+  "compatibility_date": "2026-12-01",
+  "durable_objects": { "bindings": [{ "name": "TIMELINE", "class_name": "Timeline" }] },
+  "exports": { "Timeline": { "type": "durable-object", "storage": "sqlite" } },
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "personas-photos" }],
+  "vars": { "PHOTOS_URL": "http://localhost:8788/demo/photos" },
+}

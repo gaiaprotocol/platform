@@ -1,0 +1,29 @@
+// apps/api as the demo runs it (see start.ts). Never deployed.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "gaia-api",
+  "main": "../../api/src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "gaia",
+      "database_id": "demo",
+      "migrations_dir": "../../api/migrations",
+    },
+  ],
+  "r2_buckets": [{ "binding": "GOD_IMAGES", "bucket_name": "god-images" }],
+  "images": { "binding": "IMAGES" },
+  "services": [{ "binding": "PERSONAS", "service": "gaia-personas", "entrypoint": "Stage" }],
+  "vars": {
+    "APP_ORIGINS": "http://localhost:4322",
+    // Made up, like every wallet in the demo.
+    "OPERATOR_WALLETS": "0x0000000000000000000000000000000000000001",
+    "PERSONAS_GUESTS": "everyone",
+  },
+  "ratelimits": [
+    { "name": "AUTH_LIMIT", "namespace_id": "1", "simple": { "limit": 30, "period": 60 } },
+    { "name": "SAVE_LIMIT", "namespace_id": "2", "simple": { "limit": 10, "period": 60 } },
+    { "name": "REPORT_LIMIT", "namespace_id": "3", "simple": { "limit": 100, "period": 60 } },
+  ],
+}

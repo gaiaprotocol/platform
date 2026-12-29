@@ -10,6 +10,7 @@ The monorepo behind [Gaia Protocol](https://gaiaprotocol.com): its apps, shared 
 | `apps/gods`           | gods.gaia.cc: gallery, god pages and the marketplace viewer of The Gods |
 | `apps/names`          | names.gaia.cc: `.gaia` names for everyone in God Mode                   |
 | `apps/valhalla`       | The messenger of The Gods' holders: a web app and its server            |
+| `apps/personas`       | Where The Gods' holders post and everyone can read: a site, its server  |
 | `apps/api`            | api.gaia.cc on Cloudflare Workers, D1 and Hono                          |
 | `apps/closed`         | Notice on the addresses of apps we are rebuilding                       |
 | `contracts`           | Smart contracts: the ENS resolver behind `.gaia` names                  |
@@ -18,9 +19,11 @@ The monorepo behind [Gaia Protocol](https://gaiaprotocol.com): its apps, shared 
 | `packages/chains`     | Networks and deployed contract addresses, with checks on every address  |
 | `packages/gods`       | The Gods' parts catalog and the rules for changing a god's look         |
 | `packages/god-player` | Our own WebGL player for the animated gods                              |
+| `packages/social`     | What Valhalla and Personas share, such as sealing what people write     |
 | `packages/valhalla`   | What the Valhalla app, its server and the API say to each other         |
+| `packages/personas`   | The same for Personas                                                   |
 
-Valhalla is here but not open yet. Personas will move in after it.
+Valhalla and Personas are here but not open yet.
 
 ## Getting started
 

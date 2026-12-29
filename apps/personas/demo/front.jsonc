@@ -1,0 +1,13 @@
+// The way into the demo (see start.ts). Never deployed.
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "demo-front",
+  "main": "front.ts",
+  "compatibility_date": "2026-12-01",
+  "services": [
+    { "binding": "API", "service": "gaia-api" },
+    { "binding": "CLOCK", "service": "gaia-personas", "entrypoint": "Clock" },
+  ],
+  "d1_databases": [{ "binding": "DB", "database_name": "gaia", "database_id": "demo" }],
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "personas-photos" }],
+}

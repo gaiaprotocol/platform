@@ -1,0 +1,9 @@
+# App stores and old pages link to the policies here.
+/privacy https://gaiaprotocol.com/privacy 301
+/child-safety-policy https://gaiaprotocol.com/child-safety-policy 301
+# Where the app was before, and what is gone from it.
+/feed / 301
+/chat / 301
+/chat/* / 301
+/profile / 301
+/profile/* / 301

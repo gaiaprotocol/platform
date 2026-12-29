@@ -1,0 +1,19 @@
+---
+import { App } from "../app/App.tsx";
+import { Threshold } from "../app/Threshold.tsx";
+import Layout from "../layouts/Layout.astro";
+---
+
+<Layout
+  title="Personas"
+  description="Speak through your god. Personas is where people who hold one of The Gods, Gaia Protocol's 3,333 NFTs on Ethereum, post as them."
+>
+  <App client:only="react">
+    <Threshold slot="fallback" />
+  </App>
+  <noscript>
+    <p class="fixed inset-x-0 bottom-0 p-8 text-center text-muted">
+      Personas is an app, and it needs JavaScript to run.
+    </p>
+  </noscript>
+</Layout>
