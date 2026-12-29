@@ -1,0 +1,25 @@
+// Personas: the app as static files, and the server with everything that people post.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "gaia-personas",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": false,
+  // Until the opening nothing leads here, because personas.gaia.cc belongs to apps/closed. From then on:
+  // "routes": [{ "pattern": "personas.gaia.cc", "custom_domain": true }],
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // Links to these show a god wherever someone shares them. All else needs no Worker.
+    "run_worker_first": ["/p/*", "/god/*"],
+  },
+  // Where anyone can download the photos of the bucket below. They are locked, see worker/photos.ts.
+  "vars": { "PHOTOS_URL": "https://personas-photos.gaia.cc" },
+  "durable_objects": { "bindings": [{ "name": "TIMELINE", "class_name": "Timeline" }] },
+  "exports": { "Timeline": { "type": "durable-object", "storage": "sqlite" } },
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "personas-photos" }],
+  "ai": { "binding": "AI" },
+  // No log of who came when. What the code itself logs never has anyone's words in it.
+  "observability": { "enabled": true, "logs": { "invocation_logs": false } },
+}

@@ -411,6 +411,91 @@ importers:
         specifier: 'catalog:'
         version: 4.176.0(@types/node@26.6.12)(vitest@5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)))
 
+  apps/personas:
+    dependencies:
+      '@astrojs/react':
+        specifier: ^7.1.10
+        version: 7.1.10(@types/react-dom@19.3.0(@types/react@19.3.4))(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+      '@fontsource-variable/inter':
+        specifier: ^5.3.0
+        version: 5.3.2
+      '@fontsource/cinzel':
+        specifier: ^5.3.0
+        version: 5.3.1
+      '@gaiaprotocol/god-player':
+        specifier: workspace:*
+        version: link:../../packages/god-player
+      '@gaiaprotocol/gods':
+        specifier: workspace:*
+        version: link:../../packages/gods
+      '@gaiaprotocol/personas':
+        specifier: workspace:*
+        version: link:../../packages/personas
+      '@gaiaprotocol/social':
+        specifier: workspace:*
+        version: link:../../packages/social
+      '@gaiaprotocol/ui':
+        specifier: workspace:*
+        version: link:../../packages/ui
+      '@gaiaprotocol/wallet':
+        specifier: workspace:*
+        version: link:../../packages/wallet
+      '@tailwindcss/vite':
+        specifier: ^4.3.0
+        version: 4.3.5(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+      '@tanstack/react-query':
+        specifier: ^5.108.9
+        version: 5.108.9(@types/react@19.3.4)(react@19.3.1)
+      astro:
+        specifier: ^7.5.0
+        version: 7.5.2(@types/node@24.19.5)(esbuild@0.28.2)(idb-keyval@6.2.1)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
+      lucide-react:
+        specifier: ^1.0.0
+        version: 1.94.0(@types/react@19.3.4)(react@19.3.1)
+      react:
+        specifier: ^19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.3.1
+        version: 19.3.1(react@19.3.1)
+      tailwindcss:
+        specifier: ^4.3.0
+        version: 4.3.5
+      viem:
+        specifier: 'catalog:'
+        version: 2.58.14(typescript@6.0.3)(zod@4.6.7)
+      wagmi:
+        specifier: ^3.7.12
+        version: 3.7.12(@base-org/account@2.6.0(@types/react@19.3.4)(debug@4.4.3(supports-color@10.2.2))(react@19.3.1)(supports-color@10.2.2)(typescript@6.0.3)(use-sync-external-store@1.4.0(react@19.3.1))(zod@4.6.7))(@safe-global/safe-apps-provider@0.18.6(typescript@6.0.3)(zod@4.6.7))(@safe-global/safe-apps-sdk@9.1.0(typescript@6.0.3)(zod@4.6.7))(@tanstack/query-core@5.108.9)(@tanstack/react-query@5.108.9(@types/react@19.3.4)(react@19.3.1))(@types/react@19.3.4)(@walletconnect/ethereum-provider@2.26.2(@types/react@19.3.4)(debug@4.4.3(supports-color@10.2.2))(react@19.3.1)(supports-color@10.2.2)(typescript@6.0.3)(use-sync-external-store@1.4.0(react@19.3.1))(zod@4.6.7))(react@19.3.1)(typescript@6.0.3)(viem@2.58.14(typescript@6.0.3)(zod@4.6.7))
+    devDependencies:
+      '@astrojs/check':
+        specifier: ^0.9.12
+        version: 0.9.12(prettier@3.10.3)(typescript@6.0.3)
+      '@cloudflare/vitest-plugin':
+        specifier: ^1.13.0
+        version: 1.13.0(@types/node@24.19.5)(vitest@5.1.2(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)))
+      '@cloudflare/workers-types':
+        specifier: ^5.20261201.0
+        version: 5.20261216.1
+      '@types/node':
+        specifier: ^24.0.0
+        version: 24.19.5
+      '@types/react':
+        specifier: ^19.2.0
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.2.0
+        version: 19.3.0(@types/react@19.3.4)
+      typescript:
+        specifier: catalog:astro
+        version: 6.0.3
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+      wrangler:
+        specifier: 'catalog:'
+        version: 4.176.0(@types/node@24.19.5)(vitest@5.1.2(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)))
+
   apps/site:
     dependencies:
       '@fontsource-variable/inter':
@@ -584,6 +669,19 @@ importers:
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
 
   packages/gods:
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vitest:
+        specifier: 'catalog:'
+        version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
+
+  packages/personas:
+    dependencies:
+      '@gaiaprotocol/gods':
+        specifier: workspace:*
+        version: link:../gods
     devDependencies:
       typescript:
         specifier: 'catalog:'

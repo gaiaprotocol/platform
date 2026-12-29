@@ -1,0 +1,24 @@
+{
+  "name": "@gaiaprotocol/personas",
+  "version": "0.0.0",
+  "private": true,
+  "description": "What the Personas app, its server and gaia-api say to each other",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/protocol.ts",
+    "./backstage": "./src/backstage.ts",
+    "./words": "./src/words.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@gaiaprotocol/gods": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}
