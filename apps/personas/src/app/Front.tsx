@@ -264,6 +264,24 @@ const HOLD_FOR = 1_100;
 const TAP = 450;
 
 /**
+ * The finger that lifted the mask is still down when the timeline comes up under it. What is there
+ * by then is not what they pressed, so nothing is until they press again.
+ */
+function endThisPress() {
+  const stop = (event: MouseEvent) => {
+    // One without a pointer comes from the keyboard.
+    if (event.detail === 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  addEventListener("click", stop, true);
+  addEventListener("pointerdown", () => removeEventListener("click", stop, true), {
+    capture: true,
+    once: true,
+  });
+}
+
+/**
  * The mask comes off for as long as someone holds the button, and goes back on when they let go.
  * So nobody lifts it by accident. Not everyone can hold a button: whoever uses a keyboard, or taps
  * twice, as screen readers do, is asked instead.
@@ -283,6 +301,7 @@ function Hold({ held, lift }: { held: (amount: number) => void; lift: () => void
       hold.frame = 0;
       if (hold.amount >= 1) {
         hold.isDone = true;
+        endThisPress();
         return lift();
       }
       if (hold.since || hold.amount) hold.frame = requestAnimationFrame(step);
