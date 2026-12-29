@@ -101,6 +101,12 @@ let looking: { seat: string; done: Promise<void> } | undefined;
 let looks = 0;
 let lookedAt = 0;
 
+/** After an answer did not come, it is asked for again, less and less often. */
+let misses = 0;
+let retrying: ReturnType<typeof setTimeout> | undefined;
+const FIRST_RETRY = 15_000;
+const LAST_RETRY = 15 * 60_000;
+
 /** Asks who is here, and what they may have. `anew`: an answer that is on its way does not count. */
 export function look({ anew = false } = {}): Promise<void> {
   if (looking?.seat === seatNow() && !anew) return looking.done;
@@ -119,11 +125,16 @@ async function lookNow(isLast: () => boolean) {
     if (!isLast()) return;
     settle(start);
     lookedAt = Date.now();
+    misses = 0;
+    clearTimeout(retrying);
   } catch (error) {
     // Whoever is reading can go on. The next thing they ask for says what is wrong.
     if (!isLast() || app.get().place === "inside") return;
     app.set({ place: error instanceof Refusal && error.status === 503 ? "front" : "away" });
-    setTimeout(() => void look(), 15_000);
+    clearTimeout(retrying);
+    // Nobody waits for it on a page that is hidden. It is asked for when they come back.
+    const wait = Math.min(LAST_RETRY, FIRST_RETRY * 2 ** misses++);
+    retrying = setTimeout(() => void (document.hidden || look()), wait);
   }
 }
 
@@ -145,8 +156,8 @@ function stirred() {
   }
   if (leftAt && Date.now() - leftAt > LONG) app.set({ fresh: { ...app.get().fresh, isOld: true } });
   leftAt = 0;
-  if (seatNow() !== seat) return void lookAgain();
-  if (Date.now() - lookedAt > LONG) return void look();
+  if (seat !== undefined && seatNow() !== seat) return void lookAgain();
+  if (misses || Date.now() - lookedAt > LONG) return void look();
   keepListening();
 }
 
