@@ -1,4 +1,5 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
+import { problem } from "@gaiaprotocol/social/upload";
 import {
   type Caller,
   callerOf,
@@ -6,7 +7,7 @@ import {
   type Roster,
 } from "@gaiaprotocol/valhalla/visitor";
 import type { Env } from "./env.ts";
-import { Photos, problem } from "./photos.ts";
+import { Photos } from "./photos.ts";
 
 export { Hall } from "./hall.ts";
 export { default } from "./page.ts";

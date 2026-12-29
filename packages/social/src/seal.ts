@@ -12,9 +12,10 @@ const TAG = 16;
 export class Seal {
   private readonly key: Buffer;
 
-  constructor(base64: string | undefined) {
+  /** `name` is what the secret is called, for whoever forgot to set it. */
+  constructor(base64: string | undefined, name: string) {
     this.key = Buffer.from(base64 ?? "", "base64");
-    if (this.key.length !== 32) throw new Error("MESSAGE_KEY has to be 32 bytes in base64");
+    if (this.key.length !== 32) throw new Error(`${name} has to be 32 bytes in base64`);
   }
 
   close(content: string | Uint8Array, place: string): Uint8Array {

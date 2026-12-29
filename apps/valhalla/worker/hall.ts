@@ -1,4 +1,9 @@
 import { DurableObject } from "cloudflare:workers";
+import { measureJpeg } from "@gaiaprotocol/social/jpeg";
+import { Pace } from "@gaiaprotocol/social/pace";
+import { Seal } from "@gaiaprotocol/social/seal";
+import { problem, readUpTo } from "@gaiaprotocol/social/upload";
+import { Refused } from "@gaiaprotocol/social/words";
 import {
   type Answer,
   type Answers,
@@ -35,12 +40,9 @@ import {
 import { Budget, today } from "./budget.ts";
 import type { Env } from "./env.ts";
 import { judgeWith } from "./judge.ts";
-import { Pace } from "./pace.ts";
 import { numberOf, parseCommand } from "./parse.ts";
-import { Photos, problem, readUpTo } from "./photos.ts";
-import { measureJpeg } from "./picture.ts";
+import { Photos } from "./photos.ts";
 import { isDevice, type Notice, Push } from "./push.ts";
-import { Seal } from "./seal.ts";
 import {
   bothIn,
   type CaseRow,
@@ -53,7 +55,7 @@ import {
   type RoomRow,
   Store,
 } from "./store.ts";
-import { cleanText, cleanTitle, linesOf, Refused } from "./words.ts";
+import { cleanText, cleanTitle, linesOf } from "./words.ts";
 
 const SECOND = 1_000;
 const MINUTE = 60 * SECOND;
@@ -219,7 +221,7 @@ export class Hall extends DurableObject<Env> implements Doorkeeper {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     // Without its keys there is no hall: everything that people write has to be sealed.
-    this.seal = new Seal(env.MESSAGE_KEY);
+    this.seal = new Seal(env.MESSAGE_KEY, "MESSAGE_KEY");
     this.photos = new Photos(env);
     this.push = new Push(env.PUSH_KEY, env.APP_URL);
     this.store = new Store(ctx.storage);

@@ -1,10 +1,11 @@
 import { env } from "cloudflare:workers";
 import { reset, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test";
+import { measureJpeg } from "@gaiaprotocol/social/jpeg";
+import { readUpTo } from "@gaiaprotocol/social/upload";
 import { HALL, LIMITS, type Photo } from "@gaiaprotocol/valhalla";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { measureJpeg } from "../../worker/picture.ts";
 import type { Hall } from "../../worker/hall.ts";
-import { Photos, readUpTo } from "../../worker/photos.ts";
+import { Photos } from "../../worker/photos.ts";
 import { compare, hall, Phone, phones, request, setJudge } from "./phone.ts";
 import { jpeg, sendPhoto, upload } from "./photo.ts";
 
