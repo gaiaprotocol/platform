@@ -2,6 +2,7 @@
 // missing here, where everyone could read it. See "Trying it first" in the README.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
+  "main": "worker/preview.ts",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,
   "preview_urls": false,
