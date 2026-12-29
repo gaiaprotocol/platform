@@ -92,8 +92,8 @@ const PHOTOS_AT_ONCE = 4;
 const PHOTOS_AT_ONCE_EACH = 2;
 /** How long a photo may take to get here. */
 const UPLOAD_PATIENCE = 90 * SECOND;
-/** R2 stores 10 GB for free. The pictures of the gods take 4.5 of them, and every new look adds one. */
-const MOST_PHOTO_BYTES = 4_000_000_000;
+/** R2 stores 10 GB for free. The pictures of the gods take 4.5 of them, and Personas has 3. */
+const MOST_PHOTO_BYTES = 2_000_000_000;
 const MOST_PHOTO_BYTES_EACH = 300_000_000;
 
 /** So many people hide a message, whatever the AI says. */

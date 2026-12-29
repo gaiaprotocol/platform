@@ -48,7 +48,7 @@ Everything is in one Durable Object that sleeps between messages (WebSocket hibe
 
 Nobody can use up the day of everyone else. One person has a twentieth of it (`worker/budget.ts`), which is about a thousand messages, and can begin 30 chats a day and send 100 photos. Once that is used up they can only read until the next day, and after twice as much they cannot come in.
 
-All photos together stop at 4 GB, and those of one person at 300 MB. R2 stores 10 GB for free, and the pictures of the gods take 4.5 of them. Photos go from R2 to people without passing through the hall, which has 128 MB of memory. When a limit of Cloudflare is reached, Valhalla stops until the next day, and nothing is charged.
+All photos together stop at 2 GB, and those of one person at 300 MB. R2 stores 10 GB for free. The pictures of the gods take 4.5 of them, and every new look adds one, and the photos in Personas stop at 3. Photos go from R2 to people without passing through the hall, which has 128 MB of memory. When a limit of Cloudflare is reached, Valhalla stops until the next day, and nothing is charged.
 
 ## Working on it
 
