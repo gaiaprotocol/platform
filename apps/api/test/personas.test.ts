@@ -122,7 +122,9 @@ function wholeStage(items: BareEntry[] = []) {
     follow: vi.fn(async (_actor: Actor, _account: string, _on: boolean) => yes(null)),
     takeBack: vi.fn(async () => yes(null)),
     unblock: vi.fn(async (_viewer: Viewer, _id: number) => yes(null)),
-    report: vi.fn(async () => yes(null)),
+    report: vi.fn(async (_viewer: Viewer, _code: string, _why: string, _voice: number | null) =>
+      yes(null),
+    ),
     claim: vi.fn(async (_code: string, _why: string, _place: string) => yes("bbbbbbbbbb")),
     setSwitch: vi.fn(async () => {}),
     shutOut: vi.fn(async () => yes(null)),
@@ -343,10 +345,59 @@ describe("those who run Gaia", () => {
         real({ ...viewer, covered: true }, ...rest)) as never);
     }
     expect(await ask()).not.toContain("worded-name");
-    // And their browser is covered from the next time that they open the app.
-    expect(browser.cookies.has("__Host-gaia_covered")).toBe(false);
     expect(await start()).toMatchObject({ mask: "covered", liftable: false });
-    expect(browser.cookies.has("__Host-gaia_covered")).toBe(true);
+    // It could be the account of a friend, who should not cover whoever comes next to their phone.
+    expect(browser.cookies.has("__Host-gaia_covered")).toBe(false);
+  });
+
+  it("can still come in when nobody else can any more", async () => {
+    const gaia = await signedIn(operator, rich(), "");
+    // The server knows that others were here before.
+    gaia.stage.standing.mockImplementation(async (viewer) =>
+      yes({ reading: true, writing: true, covered: true }, { ...viewer, rehearsal: false }),
+    );
+    expect(await gaia.start()).toMatchObject({ mask: "covered", liftable: false });
+    expect((await gaia.get("/personas/posts")).status).toBe(200);
+    expect(gaia.stage.timeline.mock.lastCall?.[0]).toMatchObject({ covered: true });
+  });
+
+  it("get the names of nobody else before it opens, though our database has them all", async () => {
+    const [stranger, second] = [newWallet(), newWallet()];
+    await give(stranger, 5_141);
+    await nameIt(stranger, "early-stranger");
+    await give(second, 5_142);
+    await nameIt(second, "early-second");
+    const guests = `ours:${second.address}`;
+    // One of them has signed in before, and the other one is only in our copy of the holders.
+    const known = newWallet();
+    await give(known, 5_143);
+    await nameIt(known, "early-known");
+    for (const wallet of [known, second]) await signedIn(wallet, rich(), guests);
+    const gaia = await signedIn(operator, rich(), guests);
+    await gaia.mask("lifted");
+    const all = [];
+    for (const path of ["find=early", "find=5141", "find=5142", "find=5143"])
+      all.push((await gaia.get(`/personas/people?${path}`)).body);
+    for (const god of [5_141, 5_142, 5_143])
+      all.push((await gaia.get(`/personas/people/${god}`)).body);
+    expect(JSON.stringify(all)).toContain("early-second");
+    expect(JSON.stringify(all)).not.toMatch(/early-(stranger|known)/);
+  });
+
+  it("are not let in, and nobody else is, while there is a mistake in a list of wallets", async () => {
+    const [one, two] = [newWallet().address, newWallet().address];
+    const { browser, get } = open();
+    const isOpen = async (name: "OUR_WALLETS" | "PERSONAS_GUESTS", list: string) => {
+      browser.env[name] = list;
+      return (await get("/personas/start")).status === 200;
+    };
+    for (const list of ["", one, ` ${one} , ${two},`, two.toLowerCase()])
+      expect(await isOpen("OUR_WALLETS", list), list).toBe(true);
+    for (const list of [`${one} ${two}`, `${one};${two}`, `${one}\n${two}`, one.slice(0, -1), "me"])
+      expect(await isOpen("OUR_WALLETS", list), list).toBe(false);
+    browser.env.OUR_WALLETS = one;
+    expect(await isOpen("PERSONAS_GUESTS", `everyone, ours:${two}`)).toBe(true);
+    expect(await isOpen("PERSONAS_GUESTS", `everyone, ours:${two.slice(0, -1)}`)).toBe(false);
   });
 
   it("are told of to the server, and the server is told when someone leaves", async () => {
@@ -578,6 +629,16 @@ describe("whoever does something", () => {
 });
 
 describe("a page of posts", () => {
+  it("is not made again for whoever asks for the same in other words", async () => {
+    const { mask, get, stage } = open();
+    await mask("lifted");
+    for (const more of ["", "&x=1", "&x=2&feed=else", "&feed=for-you"])
+      expect((await get(`/personas/posts?after=88.8${more}`)).status).toBe(200);
+    expect(stage.timeline).toHaveBeenCalledTimes(1);
+    await get("/personas/posts?after=89.9");
+    expect(stage.timeline).toHaveBeenCalledTimes(2);
+  });
+
   it("has the face and the name of everyone in it, and no account", async () => {
     const [one, two, sold] = [newWallet(), newWallet(), newWallet()];
     await give(one, 5_041, 5_042);
@@ -658,6 +719,43 @@ describe("a page of posts", () => {
 });
 
 describe("the page of a god", () => {
+  it("does not tell who has another wallet", async () => {
+    const [shown, other] = [newWallet(), newWallet()];
+    await give(shown, 5_151, 5_152);
+    await nameIt(shown, "wallet-shown");
+    await give(other, 5_153);
+    await nameIt(other, "wallet-hidden");
+    const someone = await signedIn(shown);
+    await someone.browser.linkWallet(other);
+    await someone.browser.fetch("PUT", "/me/face", { god: 5_151 });
+    const { mask, get, stage } = open();
+    await mask("lifted");
+    const profileOf = async (god: number) => (await get(`/personas/people/${god}`)).body;
+    for (const god of [5_151, 5_152])
+      expect(await profileOf(god)).toMatchObject({ person: { god: { id: 5_151 } }, posts: 1 });
+    stage.dossier.mockClear();
+    expect(await profileOf(5_153)).toMatchObject({
+      person: { id: 0, god: { id: 5_153 }, name: "wallet-hidden" },
+      gods: [],
+      posts: 0,
+    });
+    expect(stage.dossier).not.toHaveBeenCalled();
+    expect((await get("/personas/people/5153/posts")).body).toEqual({ items: [], next: null });
+    const find = async (typed: string) => (await get(`/personas/people?find=${typed}`)).body;
+    expect(await find("wallet-shown")).toMatchObject([{ god: { id: 5_151 } }]);
+    expect(await find("wallet-hidden")).toEqual([]);
+  });
+
+  it("is not the one of a guest unless Gaia holds the god that they borrow", async () => {
+    const [stranger, guest] = [newWallet(), newWallet()];
+    await give(stranger, 5_161);
+    await signedIn(guest, fakeChain());
+    const { mask, get, stage } = open(rich(), `everyone, ${guest.address}=5161`);
+    await mask("lifted");
+    expect((await get("/personas/people/5161")).body).toMatchObject({ posts: 0 });
+    expect(stage.dossier).not.toHaveBeenCalled();
+  });
+
   it("is that of whoever holds it, and of nobody when nobody has come with it", async () => {
     const [wallet, stranger] = [newWallet(), newWallet()];
     await give(wallet, 5_051, 5_052);
@@ -707,6 +805,19 @@ describe("the socket and photos", () => {
 });
 
 describe("reports and claims", () => {
+  it("say which god speaks, because a wallet can go from one account to the next", async () => {
+    const wallet = newWallet();
+    const reported = async ({ browser, stage }: ReturnType<typeof open>) => {
+      await browser.fetch("PUT", "/personas/mask", { to: "lifted" });
+      await browser.fetch("POST", "/personas/posts/aaaaaaaaaa/report", { why: "hate" });
+      return stage.report.mock.lastCall?.[3];
+    };
+    expect(await reported(open())).toBeNull();
+    expect(await reported(await signedIn())).toBeNull();
+    await give(wallet, 5_172, 5_171);
+    expect(await reported(await signedIn(wallet))).toBe(5_171);
+  });
+
   it("take a whole street for one place, however its address is written", () => {
     expect(placeOf("203.0.113.7")).toBe("203.0.113.7");
     expect(placeOf("2001:db8:1:2:a:b:c:d")).toBe("2001:db8:1:2");
@@ -740,6 +851,15 @@ describe("reports and claims", () => {
 });
 
 describe("what goes wrong", () => {
+  it("is not what someone wants to have in our logs", async () => {
+    const said = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { browser } = await actorWith(5_181);
+    for (const path of ["/personas/posts", "/me/persona", "/me/persona/alerts"])
+      await browser.fetch("POST", `${path}?as=${encodeURIComponent("words that hurt")}`);
+    expect(JSON.stringify(said.mock.calls)).not.toContain("hurt");
+    said.mockRestore();
+  });
+
   it("is logged by its name alone", async () => {
     const said: unknown[] = [];
     vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => void said.push(args));

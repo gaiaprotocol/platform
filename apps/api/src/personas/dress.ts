@@ -1,14 +1,7 @@
 import type { Alert, Entry, PageOf, Person, Post } from "@gaiaprotocol/personas";
 import type { BareAlert, BareEntry, BarePost, Ref } from "@gaiaprotocol/personas/backstage";
 import type { Env } from "../env.ts";
-import { type Face, facesOf, godsCalled, personFrom } from "./faces.ts";
-
-/** Whoever gets what is dressed here. */
-export interface Reader {
-  account: string | null;
-  /** Names are words of others too, so covered readers do not get them. */
-  covered: boolean;
-}
+import { type Face, facesOf, godsCalled, personFrom, type Reader } from "./faces.ts";
 
 const refsIn = (post: BarePost): Ref[] => [
   post.by,
@@ -44,12 +37,7 @@ export class Wardrobe {
     return new Wardrobe(faces, gods, reader);
   }
 
-  person = (ref: Ref): Person =>
-    personFrom(
-      ref,
-      this.faces,
-      (account) => this.reader.covered && account !== this.reader.account,
-    );
+  person = (ref: Ref): Person => personFrom(ref, this.faces, this.reader);
 
   post = ({ by, god, quote, answers, ...post }: BarePost): Post => {
     const shown = god === undefined ? undefined : this.gods.get(god);

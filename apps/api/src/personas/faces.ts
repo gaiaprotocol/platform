@@ -3,11 +3,27 @@ import type { Ref } from "@gaiaprotocol/personas/backstage";
 import type { Address } from "viem";
 import type { Env } from "../env.ts";
 import { thumbnailUrl } from "../gods/images.ts";
-import { operatorWallets } from "../ours.ts";
+import { operatorWallets, ourWallets } from "../ours.ts";
 import { borrowersOf } from "./guests.ts";
 
 /** Who someone is for others: a god, and the name of the wallet that holds it. */
-export type Face = Pick<Person, "god" | "name" | "official">;
+export interface Face extends Pick<Person, "god" | "name" | "official"> {
+  /** The wallet with that god. It never leaves this API. */
+  wallet: string | null;
+  /** They run Gaia, whether or not everyone may know. Nor does this. */
+  ours: boolean;
+}
+
+/** Whoever gets what is dressed here. */
+export interface Reader {
+  account: string | null;
+  /**
+   * Whose names they get. A name is something that someone wrote, too, so whoever is covered gets
+   * only their own. Before Personas opens, the people who run Gaia get each other's as well, but
+   * not those of everyone else: these are in our database already.
+   */
+  names: "all" | "ours" | "own";
+}
 
 interface GodRow {
   token_id: number;
@@ -32,7 +48,7 @@ const godOf = ({ token_id, type, gender, parts, image }: GodRow): God => ({
  */
 const FACES = `
 WITH mine AS (
-  SELECT users.id, wallets.created_at, names.name,
+  SELECT users.id, wallets.created_at, wallets.address AS wallet, names.name,
     (SELECT token_id FROM gods WHERE token_id = users.face AND owner = wallets.address) AS chosen,
     (SELECT min(token_id) FROM gods WHERE owner = wallets.address) AS first
   FROM json_each(?1) AS asked
@@ -40,17 +56,27 @@ WITH mine AS (
   JOIN wallets ON wallets.user_id = users.id
   LEFT JOIN names ON names.address = wallets.address
 ), best AS (
-  SELECT id, name, coalesce(chosen, first) AS god, row_number() OVER (
+  SELECT id, wallet, name, coalesce(chosen, first) AS god, row_number() OVER (
     PARTITION BY id ORDER BY chosen IS NULL, first IS NULL, name IS NULL, created_at
   ) AS place FROM mine
 )
-SELECT best.id AS account, best.name, gods.token_id, gods.type, gods.gender, gods.parts, gods.image,
+SELECT best.id AS account, best.wallet, best.name,
+  gods.token_id, gods.type, gods.gender, gods.parts, gods.image,
   EXISTS (
     SELECT 1 FROM wallets WHERE user_id = best.id AND address IN (SELECT value FROM json_each(?2))
-  ) AS official
+  ) AS official,
+  EXISTS (
+    SELECT 1 FROM wallets WHERE user_id = best.id AND address IN (SELECT value FROM json_each(?3))
+  ) AS ours
 FROM best LEFT JOIN gods ON gods.token_id = best.god WHERE place = 1`;
 
-type FaceRow = Partial<GodRow> & { account: string; name: string | null; official: number };
+type FaceRow = Partial<GodRow> & {
+  account: string;
+  wallet: string;
+  name: string | null;
+  official: number;
+  ours: number;
+};
 
 /** Faces rarely change, and every timeline needs many of them. */
 const FRESH = 60_000;
@@ -61,11 +87,15 @@ const known = new Map<string, { at: number; face: Face }>();
 export const forgetFace = (account: string) => void known.delete(account);
 
 /** The gods that guests borrow, by the accounts of the guests. Only an operator can lend one. */
-async function loansTo(env: Env, accounts: readonly string[]): Promise<Map<string, God>> {
+async function loansTo(
+  env: Env,
+  accounts: readonly string[],
+): Promise<Map<string, { god: God; wallet: string }>> {
   const loans = borrowersOf(env);
   if (!loans.length || !accounts.length) return new Map();
   const { results } = await env.DB.prepare(
-    `SELECT wallets.user_id AS account, gods.token_id, gods.type, gods.gender, gods.parts, gods.image
+    `SELECT wallets.user_id AS account, wallets.address AS wallet,
+       gods.token_id, gods.type, gods.gender, gods.parts, gods.image
      FROM json_each(?1) AS loan
      JOIN wallets ON wallets.address = loan.value ->> 'wallet'
      JOIN gods ON gods.token_id = loan.value ->> 'god'
@@ -77,8 +107,10 @@ async function loansTo(env: Env, accounts: readonly string[]): Promise<Map<strin
       JSON.stringify(accounts),
       JSON.stringify([...(operatorWallets(env) ?? [])]),
     )
-    .all<GodRow & { account: string }>();
-  return new Map(results.map((row) => [row.account, godOf(row)]));
+    .all<GodRow & { account: string; wallet: string }>();
+  return new Map(
+    results.map((row) => [row.account, { god: godOf(row), wallet: row.wallet }] as const),
+  );
 }
 
 /** How others see these accounts. */
@@ -93,18 +125,27 @@ export async function facesOf(env: Env, accounts: Iterable<string>): Promise<Map
   }
   if (!missing.size) return faces;
   const { results } = await env.DB.prepare(FACES)
-    .bind(JSON.stringify([...missing]), JSON.stringify([...(operatorWallets(env) ?? [])]))
+    .bind(
+      JSON.stringify([...missing]),
+      JSON.stringify([...(operatorWallets(env) ?? [])]),
+      JSON.stringify(ourWallets(env)),
+    )
     .all<FaceRow>();
   const without = results.filter(({ token_id }) => token_id == null).map(({ account }) => account);
   const loans = await loansTo(env, without);
   if (known.size > MOST_KNOWN) known.clear();
-  for (const { account, name, official, ...god } of results) {
+  for (const { account, wallet, name, official, ours, ...god } of results) {
     const own = god.token_id == null ? undefined : godOf(god as GodRow);
+    const { god: shown = null, wallet: holds = null } = own
+      ? { god: own, wallet }
+      : (loans.get(account) ?? {});
     const face: Face = {
-      god: own ?? loans.get(account) ?? null,
+      god: shown,
+      wallet: holds,
       // A name tells who holds the god, so without one it says nothing.
       name: own ? name : null,
       official: Boolean(official),
+      ours: Boolean(ours),
     };
     faces.set(account, face);
     known.set(account, { at: now, face });
@@ -129,19 +170,23 @@ export async function godsCalled(env: Env, ids: Iterable<number>): Promise<Map<n
 export const personFrom = (
   { id, account }: Ref,
   faces: ReadonlyMap<string, Face>,
-  hidesName: (account: string) => boolean,
+  reader: Reader,
 ): Person => {
   const face = account === null ? undefined : faces.get(account);
+  const getsName =
+    reader.names === "all" ||
+    account === reader.account ||
+    (reader.names === "ours" && face?.ours === true);
   return {
     id,
     god: face?.god ?? null,
-    name: face && account !== null && !hidesName(account) ? face.name : null,
+    name: (getsName && face?.name) || null,
     official: face?.official ?? false,
   };
 };
 
 export interface Holder {
-  /** Undefined when their wallet has never signed in. */
+  /** Undefined when the wallet has never signed in, or when whoever did shows another one. */
   account: string | undefined;
   wallet: Address | null;
   god: God;
@@ -162,21 +207,34 @@ export async function holderOf(env: Env, id: number): Promise<Holder | undefined
     .bind(id)
     .first<GodRow & { wallet: Address | null; account: string | null; name: string | null }>();
   if (!row) return;
+  const { wallet, name } = row;
   const god = godOf(row);
-  const guest = borrowersOf(env).find((loan) => loan.god === id)?.wallet;
+  const isOperators = wallet !== null && operatorWallets(env)?.has(wallet);
+  const guest = isOperators ? borrowersOf(env).find((loan) => loan.god === id) : undefined;
   const borrower =
     guest &&
     (await env.DB.prepare("SELECT user_id AS account FROM wallets WHERE address = ?")
-      .bind(guest)
+      .bind(guest.wallet)
       .first<{ account: string }>());
-  if (borrower) return { account: borrower.account, wallet: guest, god, name: null };
-  return { account: row.account ?? undefined, wallet: row.wallet, god, name: row.name };
+  if (borrower) return { account: borrower.account, wallet: guest.wallet, god, name: null };
+  // That someone has more wallets is nobody's business. Only the one that they show leads to them.
+  const { account } = row;
+  const isShown = account !== null && (await showsWallet(env, account, wallet));
+  return { account: isShown ? account : undefined, wallet, god, name };
+}
+
+async function showsWallet(env: Env, account: string, wallet: string | null): Promise<boolean> {
+  const isShown = async () => (await facesOf(env, [account])).get(account)?.wallet === wallet;
+  if (await isShown()) return true;
+  // They may have chosen another face a moment ago.
+  forgetFace(account);
+  return isShown();
 }
 
 /** How many of someone's other gods their page shows. */
 const SHOWN = 12;
 
-/** Other gods in the wallet that holds one. That someone has more wallets is nobody's business. */
+/** Other gods in the wallet that holds one. */
 export async function godsWith(env: Env, id: number): Promise<{ gods: God[]; held: number }> {
   const inWallet = "owner = (SELECT owner FROM gods WHERE token_id = ?1)";
   const [some, all] = await env.DB.batch<GodRow & { n: number }>([

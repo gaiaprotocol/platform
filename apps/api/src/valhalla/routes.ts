@@ -7,7 +7,7 @@ import type { ChainReader } from "../chain.ts";
 import type { Env } from "../env.ts";
 import { type AppContext, db, forOurApps, isFromOurApps, signInFirst } from "../http.ts";
 import { walletsOf } from "../names/store.ts";
-import { isCoveredBrowser, isOperator, isOurs, operatorWallets } from "../ours.ts";
+import { isCoveredBrowser, isOperator, isOurs, knowsOurs } from "../ours.ts";
 import { borrowedFace, faceOf, namesFor } from "./door.ts";
 import { isInvited, isRehearsal } from "./guests.ts";
 
@@ -37,8 +37,8 @@ async function passOn(c: AppContext, caller: Caller | Visitor): Promise<Response
 const logFailure = (error: unknown) =>
   console.error(`Valhalla: ${error instanceof Error ? error.name : "failed"}`);
 
-/** Without the list of operators, their own accounts would get what others write. */
-const isOpen = (env: Env) => Boolean(env.VALHALLA && operatorWallets(env));
+/** Without the lists of our wallets, our own accounts would get what others write. */
+const isOpen = (env: Env) => Boolean(env.VALHALLA && knowsOurs(env));
 
 const closed = (c: AppContext) => c.json({ error: "Valhalla is closed at the moment" }, 503);
 

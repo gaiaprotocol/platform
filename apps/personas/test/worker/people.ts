@@ -1,6 +1,6 @@
 import { env, exports } from "cloudflare:workers";
 import { evictDurableObject, runInDurableObject } from "cloudflare:test";
-import type { Draft } from "@gaiaprotocol/personas";
+import type { Draft, ReportReason } from "@gaiaprotocol/personas";
 import type { Actor, Answer, BarePost, Viewer } from "@gaiaprotocol/personas/backstage";
 import type { Judge } from "@gaiaprotocol/social/judge";
 import type { Env as WorkerEnv } from "../../worker/env.ts";
@@ -80,6 +80,10 @@ export function say(who: Actor, what: Said, more: Partial<Draft> = {}): Promise<
   const { names = [], ...draft } = typeof what === "string" ? { text: what } : what;
   return get(stage().write(who, { id: crypto.randomUUID(), text: "", ...draft, ...more }, names));
 }
+
+/** Someone reports a post. Each god counts once, and those who only look have none. */
+export const report = (who: Viewer | Actor, code: string, why: ReportReason = "other") =>
+  get(stage().report(who, code, why, "god" in who ? who.god.id : null));
 
 /** The posts in a timeline, by what they say. */
 export const read = async (who: Viewer, feed: "for-you" | "following" = "for-you") =>

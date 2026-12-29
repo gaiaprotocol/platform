@@ -37,16 +37,21 @@ interface Guest {
 export class Guests {
   /** By their wallets in lowercase, or by a word such as "everyone". */
   private readonly all: Map<string, Guest>;
+  /** Something is said to be a wallet of ours, and is no wallet. */
+  readonly hasMistake: boolean;
 
   constructor(list: string | undefined) {
+    let hasMistake = false;
     this.all = new Map(
       (list ?? "").split(",").map((guest): [string, Guest] => {
         const [who = "", god] = guest.split("=").map((part) => part.trim().toLowerCase());
         const wallet = who.replace(/^ours:\s*/, "");
         const ours = wallet !== who && isAddress(wallet);
+        hasMistake ||= guest.toLowerCase().includes("ours:") && !ours;
         return [wallet, { god: god ? Number(god) : undefined, ours }];
       }),
     );
+    this.hasMistake = hasMistake;
   }
 
   has = (word: string) => this.all.has(word);
@@ -84,6 +89,14 @@ export const ourWallets = (env: Env): Address[] => [
   ...new Guests(env.VALHALLA_GUESTS).ours,
   ...new Guests(env.PERSONAS_GUESTS).ours,
 ];
+
+/**
+ * Whether we know all of these wallets. With a mistake in one of the lists, someone who runs Gaia
+ * would be like anyone else, and nobody would notice. So our apps let nobody in then.
+ */
+export const knowsOurs = (env: Env): boolean =>
+  operatorWallets(env) !== undefined &&
+  listIn(env.OUR_WALLETS).every((wallet) => wallet === "" || isAddress(wallet));
 
 /** Whether our apps cover what others write for an account with these wallets. */
 export const isOurs = (env: Env, wallets: readonly string[]) => {

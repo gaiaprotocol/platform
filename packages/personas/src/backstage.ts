@@ -174,7 +174,13 @@ export interface Backstage {
   unblock(viewer: Viewer, person: number): Promise<Answer<null>>;
   takeBack(viewer: Viewer, code: string): Promise<Answer<null>>;
   sawAlerts(viewer: Viewer): Promise<Answer<null>>;
-  report(viewer: Viewer, code: string, why: ReportReason): Promise<Answer<null>>;
+  /** `voice` is a god that they hold: each of them counts once, whoever has it at the moment. */
+  report(
+    viewer: Viewer,
+    code: string,
+    why: ReportReason,
+    voice: number | null,
+  ): Promise<Answer<null>>;
   /** The writer of a post that a claim hides says that it is fine. */
   object(viewer: Viewer, code: string): Promise<Answer<null>>;
   /** Takes back everything that an account wrote. */

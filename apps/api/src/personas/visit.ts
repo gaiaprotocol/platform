@@ -7,7 +7,7 @@ import { type Session, sessionOf } from "../auth/session.ts";
 import type { ChainReader } from "../chain.ts";
 import { gods, wallets } from "../db/schema.ts";
 import { type AppContext, db } from "../http.ts";
-import { isCoveredBrowser, isOperator, isOurs, operatorWallets } from "../ours.ts";
+import { Guests, isCoveredBrowser, isOperator, isOurs, knowsOurs } from "../ours.ts";
 import { namesFor } from "../valhalla/door.ts";
 import { facesOf } from "./faces.ts";
 import { borrowersOf, isInvited, isRehearsal } from "./guests.ts";
@@ -41,21 +41,26 @@ export interface Visit {
   /** All of their wallets, in lowercase. */
   wallets: string[];
   viewer: Viewer;
+  /** The first of the gods that they hold or borrow. When people report a post, each god counts once. */
+  voice: number | null;
   /** Whether they can come in at all. */
   open: boolean;
   mask: Start["mask"];
   liftable: boolean;
 }
 
-/** Whether Personas can open for anyone: without the list of operators, they would not be covered. */
-export const isReady = (c: AppContext) => Boolean(c.env.PERSONAS && operatorWallets(c.env));
+/** Whether Personas can open for anyone: without the lists of our wallets, they would not be covered. */
+export const isReady = ({ env }: AppContext) =>
+  Boolean(env.PERSONAS && knowsOurs(env)) &&
+  ![env.VALHALLA_GUESTS, env.PERSONAS_GUESTS].some((list) => new Guests(list).hasMistake);
 
 /** Finds out who asks, with one query for the sign-in and one for what they hold. */
 export async function visitOf(c: AppContext, known?: Session): Promise<Visit> {
   const session = known ?? (await sessionOf(c, db(c)));
-  const theirs = session ? await holdingsOf(c, session.userId) : { wallets: [], holdsGod: false };
-  const inside =
-    theirs.holdsGod || borrowersOf(c.env).some(({ wallet }) => theirs.wallets.includes(wallet));
+  const theirs = session ? await holdingsOf(c, session.userId) : { wallets: [], god: null };
+  const loan = borrowersOf(c.env).find(({ wallet }) => theirs.wallets.includes(wallet));
+  const voice = theirs.god ?? loan?.god ?? null;
+  const inside = voice !== null;
   const rehearsal = isRehearsal(c.env);
   const covered = isCoveredBrowser(c) || isOurs(c.env, theirs.wallets);
   const cookie = getCookie(c, MASK, "host");
@@ -65,24 +70,28 @@ export async function visitOf(c: AppContext, known?: Session): Promise<Visit> {
     session,
     wallets: theirs.wallets,
     viewer: { account: session?.userId ?? null, covered, rehearsal, inside },
+    voice,
     open: isInvited(c.env, theirs.wallets, inside),
     mask: isCovered ? "covered" : isLifted ? "lifted" : "on",
     liftable: !isCovered && cookie !== LEFT_ON,
   };
 }
 
-/** Their wallets, and whether our copy of the holders has a god in one of them. */
+/** Their wallets, and the first god that our copy of the holders has in one of them. */
 async function holdingsOf(c: AppContext, userId: string) {
   const rows = await db(c)
     .select({
       address: wallets.address,
-      holds: sql<number>`EXISTS (SELECT 1 FROM ${gods} WHERE ${gods.owner} = ${wallets.address})`,
+      god: sql<
+        number | null
+      >`(SELECT min(${gods.tokenId}) FROM ${gods} WHERE ${gods.owner} = ${wallets.address})`,
     })
     .from(wallets)
     .where(eq(wallets.userId, userId));
+  const held = rows.flatMap(({ god }) => god ?? []);
   return {
     wallets: rows.map(({ address }) => address.toLowerCase()),
-    holdsGod: rows.some(({ holds }) => holds),
+    god: held.length ? Math.min(...held) : null,
   };
 }
 

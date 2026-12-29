@@ -1,7 +1,7 @@
 import { reset } from "cloudflare:test";
 import type { Actor, Viewer } from "@gaiaprotocol/personas/backstage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { fallAsleep, get, inside, person, say, setUp, stage, visitor } from "./people.ts";
+import { fallAsleep, get, inside, person, report, say, setUp, stage, visitor } from "./people.ts";
 import { listen, send } from "./photo.ts";
 
 beforeEach(() => setUp());
@@ -131,7 +131,7 @@ describe("a covered account", () => {
     const { code } = await say(ana, WORDS.post);
     for (const mark of ["laurel", "encore", "bookmark"] as const)
       await expect(get(stage().mark(gaia, code, mark, true))).rejects.toThrow("not there");
-    await expect(get(stage().report(gaia, code, "hate"))).rejects.toThrow("not there");
+    await expect(report(gaia, code, "hate")).rejects.toThrow("not there");
     await expect(say(gaia, "About that", { quotes: code })).rejects.toThrow("cannot do this");
     await expect(say(gaia, "About that", { answers: code })).rejects.toThrow("cannot do this");
   });
@@ -144,7 +144,7 @@ describe("a covered account", () => {
     const { post } = await get(stage().conversation(ana, own.code, null));
     expect(post.answerable).toBe(false);
     await expect(say(ana, "Hi", { answers: own.code })).rejects.toThrow("do not take answers");
-    await expect(say(ana, "Look", { quotes: own.code })).rejects.toThrow("cannot be quoted");
+    await expect(say(ana, "Look", { quotes: own.code })).rejects.toThrow("cannot do this");
     await get(stage().mark(ana, own.code, "laurel", true));
     await say(gaia, "More news", { answers: own.code });
   });

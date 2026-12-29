@@ -79,6 +79,13 @@ describe("a post", () => {
     await expect(say(ben, "About that", { answers: post.code })).rejects.toThrow("not there");
   });
 
+  it("has something in it that one can see", async () => {
+    const ana = person();
+    for (const text of ["", "  \n ", "\u200b", "\u3164\u3164", "\u2800", "\ufe0f"])
+      await expect(say(ana, text), JSON.stringify(text)).rejects.toThrow("nothing in this post");
+    for (const text of ["❤️", "ㅎ", "é", ".", "1️⃣", "𓀀"]) await say(ana, text);
+  });
+
   it("does not come from someone who has used up their day", async () => {
     const ana = person();
     for (let i = 0; i < 6; i++) await say(ana, `Post ${i}`);

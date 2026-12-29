@@ -46,6 +46,7 @@ import {
   type Allowance,
   type CaseRow,
   DAY,
+  HOUR,
   type LineRow,
   MINUTE,
   type PersonRow,
@@ -94,6 +95,8 @@ const REPORTS_TO_HIDE = 3;
 const STRIKES_TO_MUTE = 3;
 const CASES_AT_ONCE = 5;
 const CASE_TRIES = 6;
+/** So much of our share of the AI is there for reports by just anyone. The rest is for posts. */
+const FOR_ANYONE = 0.5;
 
 /** Claims a day from one place, and from everywhere. Past that the AI looks at the post first. */
 const CLAIMS_EACH = 3;
@@ -103,7 +106,6 @@ const CLAIMS_IN_ALL = 20;
 const BOARD_AGE = 90 * SECOND;
 /** Out of so many of the newest posts. */
 const BOARD_SIZE = 150;
-const TRENDS_AGE = 10 * MINUTE;
 /** A tag trends once so many people have used it. */
 const TREND_PEOPLE = 3;
 const TREND_TIME = 3 * DAY;
@@ -116,9 +118,9 @@ const TRENDS = 10;
 const FEW = 20;
 const SCAN_STEP = 100;
 const MOST_SCANNED = 800;
-/** Who has the most followers changes slowly, and finding out reads everyone. */
-const POPULAR_AGE = 30 * MINUTE;
 const MOST_POPULAR = 60;
+/** How many posts of someone who left are deleted at once, and as many of the marks they gave. */
+const CLEARED_AT_ONCE = 100;
 /** So many posts above a post are shown with it. */
 const ABOVE = 12;
 /** How many of each kind one page of alerts is made of. */
@@ -148,6 +150,7 @@ const RESTING = "Personas has used up what it has for one day. It opens again at
 const NOT_THERE = "This post is not there any more.";
 const seatOf = (socket: WebSocket) => socket.deserializeAttachment() as Seat;
 const tagOf = (person: number) => `person:${person}`;
+const accountTag = (account: string) => `account:${account}`;
 const midnight = () => Date.parse(today()) + DAY;
 /** The id that a page goes on from. */
 const idIn = (after: string | null) => {
@@ -303,8 +306,7 @@ export class Timeline extends DurableObject<Env> implements Backstage {
 
   /** Their sockets do not know who they are here. The app opens new ones by itself. */
   private reseat(account: string) {
-    for (const socket of this.ctx.getWebSockets())
-      if (seatOf(socket).account === account) socket.close(1000);
+    for (const socket of this.ctx.getWebSockets(accountTag(account))) socket.close(1000);
   }
 
   /**
@@ -523,17 +525,32 @@ export class Timeline extends DurableObject<Env> implements Backstage {
     });
   }
 
+  /**
+   * Something that is the same for everyone, and kept for longer the more rows it took to find out:
+   * all day long, each of these reads about one row a second, however much there is.
+   */
+  private kept<T>(key: string, make: () => T): T {
+    const now = Date.now();
+    const before = this.store.recall(key);
+    if (before !== undefined) {
+      const { until, value } = JSON.parse(String(before)) as { until: number; value: T };
+      if (now < until) return value;
+    }
+    const { read } = this.store.used;
+    const value = make();
+    const took = (this.store.used.read - read) * SECOND;
+    const until = now + Math.min(Math.max(took, MINUTE), 2 * HOUR);
+    if (!this.meter.isUp("written")) this.store.keep(key, JSON.stringify({ until, value }));
+    return value;
+  }
+
   trends(viewer: Viewer) {
     return this.answer(viewer, (): Trend[] => {
       if (this.viewing(viewer).reader.covered) return [];
-      const now = Date.now();
-      const kept = this.store.recall("trends");
-      let trends = kept === undefined ? undefined : (JSON.parse(String(kept)) as Trending);
-      if (!trends || now - trends.at > TRENDS_AGE) {
-        trends = { at: now, tags: this.store.usedTags(now - TREND_TIME, TREND_PEOPLE, TRENDS) };
-        if (!this.meter.isUp("written")) this.store.keep("trends", JSON.stringify(trends));
-      }
-      return trends.tags.flatMap(({ tag, posts }) => {
+      const tags = this.kept("trends", () =>
+        this.store.usedTags(Date.now() - TREND_TIME, TREND_PEOPLE, TRENDS),
+      );
+      return tags.flatMap(({ tag, posts }) => {
         const name = this.store.tagName(tag);
         return name ? [{ tag: this.secrets.openText(name, `tag:${tag}`), posts }] : [];
       });
@@ -641,7 +658,7 @@ export class Timeline extends DurableObject<Env> implements Backstage {
       const viewing = this.viewing(viewer);
       const { person, blocked } = viewing.reader;
       const known = new Set(person ? [person.id, ...this.store.followedBy(person.id)] : []);
-      const some = this.popular()
+      const some = this.kept("popular", () => this.store.popular(MOST_POPULAR))
         .filter((id) => !known.has(id) && !blocked.has(id))
         .slice(0, 6);
       viewing.meet(some);
@@ -651,18 +668,6 @@ export class Timeline extends DurableObject<Env> implements Backstage {
         .filter(({ account }) => account !== null)
         .slice(0, 3);
     });
-  }
-
-  private popular(): number[] {
-    const now = Date.now();
-    const kept = this.store.recall("popular");
-    const last = kept === undefined ? undefined : (JSON.parse(String(kept)) as Popular);
-    // At first there are few, and each new one matters.
-    if (last && now - last.at < (last.ids.length < MOST_POPULAR ? MINUTE : POPULAR_AGE))
-      return last.ids;
-    const ids = this.store.popular(MOST_POPULAR);
-    if (!this.meter.isUp("written")) this.store.keep("popular", JSON.stringify({ at: now, ids }));
-    return ids;
   }
 
   blocked(viewer: Viewer) {
@@ -711,7 +716,8 @@ export class Timeline extends DurableObject<Env> implements Backstage {
         // Together what belongs to one post, and those who began to follow on one day.
         const groups = new Map<string, typeof rows>();
         for (const row of rows) {
-          if (blocked.has(row.person)) continue;
+          // Whoever left takes back what they did here, but that may take a moment.
+          if (blocked.has(row.person) || viewing.ref(row.person).account === null) continue;
           if (row.post !== undefined && !viewing.shows(row.post)) continue;
           const isFresh = row.at > seen;
           const key = `${row.post ?? today(row.at)}:${isFresh}`;
@@ -848,8 +854,9 @@ export class Timeline extends DurableObject<Env> implements Backstage {
     if (parent && !viewing.mayAnswer(parent))
       throw new Problem("They do not take answers to this post from you.", 403);
     const quote = draft.quotes === undefined ? undefined : find(draft.quotes);
+    // The same words as for someone who blocked them: that we cover someone is nobody's business.
     if (quote && quote.person !== me?.id && !viewing.takesAnswers(quote.person))
-      throw new Problem("This account cannot be quoted.", 403);
+      throw new Problem("You cannot do this with their posts.", 403);
     return { ...(parent ? { parent } : {}), ...(quote ? { quote } : {}) };
   }
 
@@ -1095,20 +1102,19 @@ export class Timeline extends DurableObject<Env> implements Backstage {
     }
   }
 
-  /** What the bucket does not delete now, it is asked for again at night. */
+  /** They are written down until they are gone. What the bucket does not delete now goes at night. */
   private deletePhotos(ids: string[]) {
     if (!ids.length) return;
-    const gone = this.photos.delete(ids).catch((error: unknown) => {
-      logFailure("Deleting photos", error);
-      for (const id of ids) this.store.keep(`undeleted:${id}`, Date.now());
-    });
-    this.ctx.waitUntil(gone);
+    const key = `undeleted:${crypto.randomUUID()}`;
+    this.store.keep(key, ids.join(" "));
+    const gone = this.photos.delete(ids).then(() => this.store.forget(key));
+    this.ctx.waitUntil(gone.catch((error: unknown) => logFailure("Deleting photos", error)));
   }
   private async deleteLeftovers() {
-    const ids = this.store.undeleted();
-    if (!ids.length) return;
-    await this.photos.delete(ids);
-    for (const id of ids) this.store.forget(`undeleted:${id}`);
+    for (const { key, ids } of this.store.undeleted()) {
+      await this.photos.delete(ids);
+      this.store.forget(key);
+    }
   }
 
   private listen(caller: Viewer & { session: string }): Response {
@@ -1121,12 +1127,11 @@ export class Timeline extends DurableObject<Env> implements Backstage {
       return new Response(null, { status: 101, webSocket: theirs });
     }
     const id = person?.id ?? 0;
-    const tags = id ? [tagOf(id)] : [];
-    if (id)
-      for (const socket of this.ctx.getWebSockets(tagOf(id)).slice(0, 1 - MOST_SOCKETS))
-        socket.close(1000);
-    this.ctx.acceptWebSocket(ours, tags);
     const { account, session } = caller;
+    // Nobody needs more than a few, and one who opens many would leave none for the others.
+    const theirsBefore = this.ctx.getWebSockets(accountTag(account));
+    for (const socket of theirsBefore.slice(0, 1 - MOST_SOCKETS)) socket.close(1000);
+    this.ctx.acceptWebSocket(ours, [accountTag(account), ...(id ? [tagOf(id)] : [])]);
     const covered = this.isCovered(caller, person);
     const since = Date.now();
     ours.serializeAttachment({ account, session, person: id, covered, since } satisfies Seat);
@@ -1171,7 +1176,7 @@ export class Timeline extends DurableObject<Env> implements Backstage {
 
   // Reports
 
-  report(viewer: Viewer, code: string, why: ReportReason) {
+  report(viewer: Viewer, code: string, why: ReportReason, voice: number | null) {
     return this.answer(viewer, () => {
       const viewing = this.viewing(viewer);
       const { person } = viewing.reader;
@@ -1182,20 +1187,19 @@ export class Timeline extends DurableObject<Env> implements Backstage {
       if (account !== null && !this.reporting.allows(account))
         throw new Problem("You reported a lot in a short time. Try again later.", 429);
       const now = Date.now();
-      // Only those who hold a god count. Anyone could be many without one.
-      const count =
-        account !== null && viewer.inside
-          ? this.store.report(row.id, this.secrets.reporter(account), why)
-          : 0;
+      // Only those who hold a god count, and each god once. Anyone could be many without one.
+      const counts = account !== null && voice !== null && !this.store.isShutOut(account);
+      const count = counts ? this.store.report(row.id, this.secrets.reporter(voice), why) : 0;
       if (count >= REPORTS_TO_HIDE) {
         this.hidePost(row, now, false);
         return null;
       }
       const isCleared = this.store.recall(`cleared:${row.id}`) !== undefined;
       if (isCleared) return null;
-      this.store.openCase(row.id, why, now);
+      const isLater = !counts && this.meter.used("ai") > FOR_ANYONE;
+      this.store.openCase(row.id, why, isLater ? midnight() : now);
       // A photo can do more harm than words, so it waits out of sight.
-      if (row.photo) {
+      if (row.photo && !isLater) {
         this.store.setState(row, "held");
         this.forgetBoard();
       }
@@ -1242,16 +1246,15 @@ export class Timeline extends DurableObject<Env> implements Backstage {
     if (!row || row.state === "gone" || row.state === "hidden") return this.store.closeCase(post);
     if (verdict === "bad") return this.hidePost(row, now, why !== "claim");
     this.store.closeCase(post);
-    // Its writer may have objected while the AI looked at it for another reason.
-    const held = this.store.claimsOn(post).filter(({ state }) => state === "held");
-    if (why === "claim" || held.some(({ objected }) => objected)) {
-      this.store.settleClaims(post, "kept");
-      if (row.state === "held") this.showPost(row);
-      return;
-    }
     // Whoever reports it now again gets nowhere, unless it is several.
     this.store.keep(`cleared:${post}`, now);
-    if (row.state === "held" && !held.length) this.showPost(row);
+    // A claim that holds the post does so until its writer objects, maybe while the AI looked at it
+    // for another reason. Those that only waited for the AI have their answer.
+    const held = this.store.claimsOn(post).filter(({ state }) => state === "held");
+    if (held.length && !held.some(({ objected }) => objected))
+      return this.store.settleWaiting(post);
+    this.store.settleClaims(post, "kept");
+    if (row.state === "held") this.showPost(row);
   }
 
   private async verdictOn(row: PostRow) {
@@ -1284,9 +1287,12 @@ export class Timeline extends DurableObject<Env> implements Backstage {
       if (Number(this.store.recall(here) ?? 0) >= CLAIMS_EACH)
         throw new Problem("That was a lot for one day. Try again tomorrow.", 429);
       const before = this.store.claimsOn(row.id);
-      const isMany = Number(this.store.recall(all) ?? 0) >= CLAIMS_IN_ALL;
-      // The AI already found that it is fine, after its writer objected.
-      const isSettled = before.some(({ state, objected }) => state === "kept" && objected);
+      const isHeld = before.some(({ state }) => state === "held");
+      const isMany = !isHeld && Number(this.store.recall(all) ?? 0) >= CLAIMS_IN_ALL;
+      // The AI already found that it is fine, after its writer objected or because so many came.
+      const isSettled =
+        before.some(({ state, objected }) => state === "kept" && objected) ||
+        (isMany && this.store.recall(`cleared:${row.id}`) !== undefined);
       const state = isSettled ? "kept" : isMany ? "waiting" : "held";
       const claim = this.secrets.codeFor("claim", row.id, now, crypto.randomUUID());
       const until = state === "held" ? now + MONTH : null;
@@ -1294,7 +1300,8 @@ export class Timeline extends DurableObject<Env> implements Backstage {
         this.store.add(here, 1);
         this.store.add(all, 1);
         this.store.addClaim({ code: claim, post: row.id, why, at: now, until, state });
-        if (state === "waiting") this.store.openCase(row.id, "claim", now);
+        const isLater = this.meter.used("ai") > FOR_ANYONE;
+        if (state === "waiting") this.store.openCase(row.id, "claim", isLater ? midnight() : now);
         if (state !== "held" || row.state !== "") return;
         this.store.setState(row, "held");
         this.store.call(row.person, this.store.nextId(), row.id, "held");
@@ -1360,9 +1367,7 @@ export class Timeline extends DurableObject<Env> implements Backstage {
       if (on && row.state !== "hidden") this.hidePost(row, now, false);
       if (on || row.state === "") return null;
       this.store.together(() => {
-        this.store.settleClaims(row.id, "kept");
-        this.store.closeCase(row.id);
-        this.store.unstrike(row.id);
+        this.store.absolve(row.id);
         if (this.store.strikesAgainst(row.person, now - WEEK) < STRIKES_TO_MUTE)
           this.store.mute(row.person, 0);
         this.showPost(row);
@@ -1396,11 +1401,8 @@ export class Timeline extends DurableObject<Env> implements Backstage {
   }
 
   async signOut(account: string, session?: string) {
-    for (const socket of this.ctx.getWebSockets()) {
-      const seat = seatOf(socket);
-      if (seat.account === account && (session === undefined || seat.session === session))
-        this.sendAgain(socket);
-    }
+    for (const socket of this.ctx.getWebSockets(accountTag(account)))
+      if (session === undefined || seatOf(socket).session === session) this.sendAgain(socket);
   }
 
   async compare({ madeAt, ours, sessions, rehearsal }: Census) {
@@ -1436,12 +1438,15 @@ export class Timeline extends DurableObject<Env> implements Backstage {
     this.wake();
   }
 
-  /** Deletes some of what those who left had written. The rest comes with the next alarm. */
-  private clearAfter(count: number) {
+  /** Deletes some of what those who left had written and done. The rest comes with the next alarm. */
+  private clearAfter() {
+    // Nobody can see any of it any more, so it can wait until there is a new share.
+    if (this.meter.isUp("written")) return;
     for (const person of this.store.leaving()) {
-      const posts = this.store.postsBy(person, count);
+      const posts = this.store.postsBy(person, CLEARED_AT_ONCE);
       for (const row of posts) this.removePost(row);
-      if (posts.length === count) return;
+      const isAll = this.store.together(() => this.store.clearDeeds(person, CLEARED_AT_ONCE));
+      if (posts.length === CLEARED_AT_ONCE || !isAll) return;
       this.deletePhotos(this.store.dropPhotos("person = ?", person));
       this.store.forget(`leaving:${person}`);
     }
@@ -1450,7 +1455,7 @@ export class Timeline extends DurableObject<Env> implements Backstage {
   /** When there is something to do that nobody asks for. */
   private nextDue = () =>
     Math.min(
-      this.store.leaving().length ? Date.now() : FAR_FUTURE,
+      this.store.leaving().length && !this.meter.isUp("written") ? Date.now() : FAR_FUTURE,
       this.store.nextCase() ?? FAR_FUTURE,
       this.store.nextClaim() ?? FAR_FUTURE,
       midnight(),
@@ -1471,10 +1476,12 @@ export class Timeline extends DurableObject<Env> implements Backstage {
     const now = Date.now();
     this.isWatched = false;
     try {
+      // Without a share of the AI, they wait for the next one.
+      if (this.meter.isUp("ai")) this.store.postponeAll(now, midnight());
       const cases = this.store.casesDue(now, CASES_AT_ONCE);
       await Promise.all(cases.map((one) => this.settle(one, now)));
       this.endClaims(now);
-      this.clearAfter(100);
+      this.clearAfter();
       if (this.store.recall("day") !== today(now)) {
         this.startDay(now);
         await this.deleteLeftovers();
@@ -1516,15 +1523,6 @@ export class Timeline extends DurableObject<Env> implements Backstage {
     this.countRows();
     return person && person.erased_at === null ? person.god : null;
   }
-}
-
-interface Trending {
-  at: number;
-  tags: { tag: string; posts: number }[];
-}
-interface Popular {
-  at: number;
-  ids: number[];
 }
 
 /** For reading a post without anyone looking at it. */

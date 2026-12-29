@@ -66,6 +66,7 @@ describe("laurels, encores and bookmarks", () => {
     await get(stage().hide(two.code, false));
     expect(await total()).toBe(3);
     await stage().erase(ben.account);
+    await runDurableObjectAlarm(timeline());
     expect(await total()).toBe(1);
     await get(stage().takeBack(ana, two.code));
     expect(await total()).toBe(0);
@@ -372,6 +373,16 @@ describe("someone's app that is open", () => {
     await say(ben, "Welcome", { answers: code });
     expect(await next.rest()).toEqual([{ t: "alert" }]);
     next.close();
+  });
+
+  it("is not taken from others by one who opens many", async () => {
+    const [ana, ben] = [person(), person()];
+    const bens = await listen(ben);
+    const all: Awaited<ReturnType<typeof listen>>[] = [];
+    for (let i = 0; i < 12; i++) all.push(await listen(ana, `session ${i}`));
+    await vi.waitFor(() => expect(all.filter((line) => line.isOpen())).toHaveLength(8));
+    expect(bens.isOpen()).toBe(true);
+    expect(await inside((_, state) => state.getWebSockets().length)).toBeLessThanOrEqual(9);
   });
 
   it("is hung up on once the sign-in has ended", async () => {

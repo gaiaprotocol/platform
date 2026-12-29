@@ -143,7 +143,8 @@ CREATE TABLE photos (
 ) WITHOUT ROWID;
 CREATE INDEX photos_person ON photos (person, post, bytes);
 
--- Whoever reports may never have done anything else here. They are a fingerprint of their account.
+-- Whoever reports may never have done anything else here. They are a fingerprint of a god that they
+-- hold, because a wallet can go from one account to the next.
 CREATE TABLE reports (
   post INTEGER NOT NULL,
   reporter TEXT NOT NULL,
@@ -446,9 +447,13 @@ export class Store {
       person,
     );
     this.run("UPDATE strikes SET person = ? WHERE person = ?", person, earlier);
+    // What one of them did today, the other did too.
+    const most = ALLOWANCES.map(
+      (one) => `${one} = max(excluded.${one}, iif(day = excluded.day, ${one}, 0))`,
+    );
     this.run(
-      `INSERT OR IGNORE INTO spending SELECT ?, day, posts, photos, laurels, encores, follows
-       FROM spending WHERE person = ?`,
+      `INSERT INTO spending SELECT ?, day, ${ALLOWANCES.join(", ")} FROM spending WHERE person = ?
+       ON CONFLICT DO UPDATE SET ${most.join(", ")}, day = excluded.day WHERE excluded.day >= day`,
       person,
       earlier,
     );
@@ -582,7 +587,14 @@ export class Store {
       this.countOn(row, -1);
       this.countLaurels(row, -row.laurels);
     }
-    this.run("DELETE FROM tags WHERE post = ?", row.id);
+    const tags = this.all<{ tag: string }>("DELETE FROM tags WHERE post = ? RETURNING tag", row.id);
+    // A tag is what people wrote, so nothing of it stays once nobody uses it.
+    for (const { tag } of tags)
+      this.run(
+        "DELETE FROM tag_names WHERE tag = ? AND NOT EXISTS (SELECT 1 FROM tags WHERE tag = ?)",
+        tag,
+        tag,
+      );
     return this.dropPhotos("id = ?", row.photo ?? "");
   }
 
@@ -971,13 +983,16 @@ export class Store {
     return this.count("SELECT sum(counts) AS n FROM reports WHERE post = ?", post);
   }
   /** Gaia found that a post was hidden wrongly: from here on it is as if it never was. */
-  unstrike(post: number) {
+  absolve(post: number) {
+    this.closeCase(post);
     this.run("DELETE FROM strikes WHERE post = ?", post);
     this.run("UPDATE reports SET counts = 0 WHERE post = ?", post);
+    this.run("UPDATE claims SET state = 'kept', until = NULL WHERE post = ?", post);
   }
   openCase = (post: number, why: string, due: number) =>
     this.run(
-      "INSERT OR IGNORE INTO cases (post, why, tries, due) VALUES (?, ?, 0, ?)",
+      `INSERT INTO cases (post, why, tries, due) VALUES (?, ?, 0, ?)
+       ON CONFLICT DO UPDATE SET due = min(due, excluded.due)`,
       post,
       why,
       due,
@@ -985,6 +1000,8 @@ export class Store {
   closeCase = (post: number) => this.run("DELETE FROM cases WHERE post = ?", post);
   postponeCase = (post: number, due: number) =>
     this.run("UPDATE cases SET tries = tries + 1, due = ? WHERE post = ?", due, post);
+  postponeAll = (now: number, due: number) =>
+    this.run("UPDATE cases SET due = ? WHERE due <= ?", due, now);
   casesDue = (now: number, count: number) =>
     this.all<CaseRow>(
       "SELECT post, why, tries FROM cases WHERE due <= ? ORDER BY due LIMIT ?",
@@ -1028,13 +1045,15 @@ export class Store {
   claim = (code: string) => this.one<ClaimRow>("SELECT * FROM claims WHERE code = ?", code);
   claimsOn = (post: number) =>
     this.all<ClaimRow>("SELECT * FROM claims WHERE post = ? ORDER BY at", post);
-  settleClaims = (post: number, state: Claim["state"], until: number | null = null) =>
+  settleClaims = (post: number, state: "kept" | "gone") =>
     this.run(
-      "UPDATE claims SET state = ?, until = ? WHERE post = ? AND state IN ('waiting', 'held')",
+      "UPDATE claims SET state = ?, until = NULL WHERE post = ? AND state IN ('waiting', 'held')",
       state,
-      until,
       post,
     );
+  /** Those that only wait for the AI, and hold nothing. */
+  settleWaiting = (post: number) =>
+    this.run("UPDATE claims SET state = 'kept' WHERE post = ? AND state = 'waiting'", post);
   objectTo = (post: number) =>
     this.run("UPDATE claims SET objected = 1 WHERE post = ? AND state = 'held'", post);
   /** Where a writer objected, the AI decides, however long it takes. */
@@ -1051,26 +1070,11 @@ export class Store {
   // Leaving, and time
 
   /**
-   * Forgets who someone was and what they did, once their posts are gone. What stays is that they
-   * were here, so that the places of their posts still belong to somebody, and what was decided
-   * about them: otherwise leaving and coming back would undo it.
+   * Forgets who someone was. What stays is that they were here, so that the places of their posts
+   * still belong to somebody, and what was decided about them: otherwise leaving and coming back
+   * would undo it. Their posts and what they did with others' go after this, some at a time.
    */
   erase(person: number) {
-    this.run(
-      `UPDATE people SET laurels = max(0, laurels - lost.n) FROM (
-         SELECT owner, count(*) AS n FROM laurels JOIN posts ON posts.id = laurels.post
-         WHERE laurels.person = ? AND posts.state = '' GROUP BY owner
-       ) AS lost WHERE people.id = lost.owner`,
-      person,
-    );
-    this.run(
-      "UPDATE posts SET laurels = laurels - 1 WHERE id IN (SELECT post FROM laurels WHERE person = ?)",
-      person,
-    );
-    this.run(
-      "UPDATE posts SET encores = encores - 1 WHERE id IN (SELECT post FROM encores WHERE person = ?)",
-      person,
-    );
     this.run(
       "UPDATE people SET followers = followers - 1 WHERE id IN (SELECT followed FROM follows WHERE person = ?)",
       person,
@@ -1080,7 +1084,7 @@ export class Store {
       person,
     );
     this.run("DELETE FROM follows WHERE followed = ?", person);
-    for (const table of ["laurels", "encores", "bookmarks", "follows", "blocks", "calls"])
+    for (const table of ["follows", "blocks", "calls"])
       this.run(`DELETE FROM ${table} WHERE person = ?`, person);
     this.run(
       `UPDATE people SET erased_at = ?, god = 0, official = 0, about = NULL, about_length = 0,
@@ -1090,6 +1094,31 @@ export class Store {
       Date.now(),
       person,
     );
+  }
+
+  /** Takes back some of what someone did with posts. Says whether that was all of it. */
+  clearDeeds(person: number, count: number): boolean {
+    let isAll = true;
+    for (const what of ["laurels", "encores", "bookmarks"] as const) {
+      const posts = this.all<{ post: number }>(
+        `SELECT post FROM ${what} WHERE person = ? LIMIT ?`,
+        person,
+        count,
+      ).map(({ post }) => post);
+      if (!posts.length) continue;
+      if (posts.length === count) isAll = false;
+      if (what === "laurels")
+        this.run(
+          `UPDATE people SET laurels = max(0, laurels - lost.n) FROM (
+             SELECT person, count(*) AS n FROM posts
+             WHERE id ${among(posts)} AND state = '' GROUP BY person
+           ) AS lost WHERE people.id = lost.person`,
+        );
+      if (what !== "bookmarks")
+        this.run(`UPDATE posts SET ${what} = ${what} - 1 WHERE id ${among(posts)}`);
+      this.run(`DELETE FROM ${what} WHERE person = ? AND post ${among(posts)}`, person);
+    }
+    return isAll;
   }
 
   /**
@@ -1130,11 +1159,11 @@ export class Store {
          AND NOT EXISTS (SELECT 1 FROM posts WHERE id = strikes.post AND state = 'hidden')`,
       before,
     );
-  /** Files that the bucket did not delete when it was told to. */
+  /** Files that the bucket has not deleted so far, as they were written down. */
   undeleted = () =>
-    this.all<{ key: string }>("SELECT key FROM kept WHERE key GLOB 'undeleted:*'").map(({ key }) =>
-      key.slice("undeleted:".length),
-    );
+    this.all<{ key: string; value: string }>(
+      "SELECT key, value FROM kept WHERE key GLOB 'undeleted:*'",
+    ).map(({ key, value }) => ({ key, ids: value.split(" ") }));
   /** Photos that never made it into a post. */
   dropUnusedPhotos = (before: number) => this.dropPhotos("post IS NULL AND at < ?", before);
   /** Posts that have been hidden since before a moment. Nothing brings them back any more. */

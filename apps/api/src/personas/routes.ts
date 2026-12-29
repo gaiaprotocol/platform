@@ -3,6 +3,7 @@ import {
   type Audience,
   CLAIMS,
   type Draft,
+  type Feed,
   LIMITS,
   MARKS,
   type Page,
@@ -23,16 +24,18 @@ import type { ChainReader } from "../chain.ts";
 import type { Env } from "../env.ts";
 import { type AppContext, db, forOurApps, isFromOurApps, isRecord, signInFirst } from "../http.ts";
 import { parseName } from "../names/rules.ts";
-import { coverBrowser, coverOperators, isOperator } from "../ours.ts";
-import { dressAlerts, dressAll, dressPage, dressPeople, type Reader } from "./dress.ts";
+import { coverOperators, isOperator } from "../ours.ts";
+import { dressAlerts, dressAll, dressPage, dressPeople } from "./dress.ts";
 import {
   accountsLike,
   accountsNamed,
   facesOf,
+  godsCalled,
   godsWith,
   type Holder,
   holderOf,
   personFrom,
+  type Reader,
 } from "./faces.ts";
 import { actorFrom, isReady, moveMask, renewMask, type Visit, visitOf } from "./visit.ts";
 
@@ -74,9 +77,10 @@ const yes = <T>(answer: Answer<T>): T => {
   throw new No(answer);
 };
 /** The same, with who gets it, for putting names on it. */
-const yesFor = <T>({ account }: Viewer, answer: Answer<T>): [Reader, T] => {
+const yesFor = <T>({ account, covered }: Viewer, answer: Answer<T>): [Reader, T] => {
   const value = yes(answer);
-  return [{ account, covered: answer.ok && answer.covered }, value];
+  const isCovered = answer.ok && answer.covered;
+  return [{ account, names: isCovered ? "own" : covered ? "ours" : "all" }, value];
 };
 
 /** A draft of a post, or undefined when it makes no sense. */
@@ -140,9 +144,11 @@ export function personasRoutes(chain: ChainReader) {
   };
 
   /** Why someone does not come past the first page, if so. */
-  const keptOut = (c: AppContext, { open, mask }: Visit) => {
+  const keptOut = (c: AppContext, { open, mask, viewer }: Visit) => {
     if (!open) return say(c, "Personas is not open for you so far", 403);
-    return mask === "on" ? say(c, "Lift the mask first", 403, { masked: true }) : undefined;
+    // For the people who run Gaia it is not the mask that keeps words away. The server does.
+    if (mask !== "on" || viewer.covered) return;
+    return say(c, "Lift the mask first", 403, { masked: true });
   };
 
   /** For what people wrote. Whoever has the mask on gets none of it. */
@@ -155,7 +161,10 @@ export function personasRoutes(chain: ChainReader) {
         if (no) return no;
         const make = async () => (await work(visit, stage, c)) as object;
         const isAnyone = visit.viewer.account === null && !visit.viewer.covered;
-        return shared && isAnyone ? sharedJson(c, make) : make();
+        if (!shared || !isAnyone) return make();
+        // Anything else in the address would make it a page of its own, and take as long to make.
+        const which = new URLSearchParams({ feed: feedIn(c), after: after(c) ?? "" });
+        return sharedJson(c, `${c.req.path}?${which}`, make);
       });
 
   /** For what only someone with a god can do. Much of it answers with the words of others. */
@@ -191,6 +200,8 @@ export function personasRoutes(chain: ChainReader) {
     const value = c.req.query("after");
     return value && value.length < 40 ? value : null;
   };
+  const feedIn = (c: AppContext): Feed =>
+    c.req.query("feed") === "following" ? "following" : "for-you";
 
   /** The one whose page this is, by the number of a god that they hold. */
   const holder = async (c: AppContext): Promise<Holder> => {
@@ -214,10 +225,10 @@ export function personasRoutes(chain: ChainReader) {
     const found = await holder(c);
     const { account, god } = found;
     if (account === undefined) {
-      const [{ covered }] = yesFor(viewer, await stage.standing(viewer));
+      const [{ names }] = yesFor(viewer, await stage.standing(viewer));
       const { gods, held } = await godsWith(c.env, god.id);
       return {
-        person: { id: 0, god, name: covered ? null : found.name, official: false },
+        person: { id: 0, god, name: names === "all" ? found.name : null, official: false },
         about: null,
         since: null,
         following: 0,
@@ -230,10 +241,8 @@ export function personasRoutes(chain: ChainReader) {
         isYou: false,
       };
     }
-    const [{ covered }, { ref, ...dossier }] = yesFor(viewer, await stage.dossier(viewer, account));
-    const faces = await facesOf(c.env, [account]);
-    const hidesName = () => covered && account !== viewer.account;
-    const person = personFrom({ ...ref, account }, faces, hidesName);
+    const [reader, { ref, ...dossier }] = yesFor(viewer, await stage.dossier(viewer, account));
+    const person = personFrom({ ...ref, account }, await facesOf(c.env, [account]), reader);
     const shown = person.god ?? god;
     return { ...dossier, ...(await godsWith(c.env, shown.id)), person: { ...person, god: shown } };
   };
@@ -276,11 +285,11 @@ export function personasRoutes(chain: ChainReader) {
       coverOperators(c, visit.wallets);
       const { open, mask, liftable, viewer } = visit;
       const { reading: canRead, writing, covered, you } = yes(await stage.standing(viewer));
-      if (covered) coverBrowser(c);
       renewMask(c);
       const answer: Start = {
         open,
-        // The server remembers accounts that were covered once.
+        // The server remembers accounts that were covered once. It could be the one of a friend
+        // who signed in at our place, so that does not cover their browser, and whoever comes next.
         mask: covered ? "covered" : mask,
         liftable: liftable && !covered,
         reading: canRead || viewer.inside,
@@ -289,7 +298,8 @@ export function personasRoutes(chain: ChainReader) {
       if (!session || !you) return answer;
       const { godMode } = await getAccount(db(c), chain, session.userId);
       const faces = await facesOf(c.env, [session.userId]);
-      const person = personFrom({ id: you.id, account: session.userId }, faces, () => false);
+      const reader = { account: session.userId, names: "own" } as const;
+      const person = personFrom({ id: you.id, account: session.userId }, faces, reader);
       return {
         ...answer,
         you: {
@@ -309,17 +319,20 @@ export function personasRoutes(chain: ChainReader) {
     if (/^\d{1,4}$/.test(typed)) {
       const held = await holderOf(c.env, Number(typed));
       if (held) {
-        const name = reader.covered ? null : held.name;
+        const name = reader.names === "all" ? held.name : null;
         found.push({ id: 0, god: held.god, name, official: false });
       }
     }
     // Whoever is covered does not get names, and so cannot look for them.
     const parsed = parseName(typed);
-    if (reader.covered || !parsed.ok) return found;
+    if (reader.names === "own" || !parsed.ok) return found;
     const accounts = await accountsLike(c.env, parsed.name, 8);
     const refs = accounts.map((account) => ({ id: 0, account }));
     const people = await dressPeople(c.env, reader, refs);
-    return [...found, ...people.filter(({ god }) => god?.id !== found[0]?.god?.id)];
+    // Someone may have the name in a wallet that they do not show, and then it is not theirs here.
+    const isFound = ({ god, name }: Person) =>
+      name?.startsWith(parsed.name) && god?.id !== found[0]?.god?.id;
+    return [...found, ...people.filter(isFound)];
   };
 
   const passOn = (c: AppContext, stage: Backstage, caller: object) => {
@@ -370,8 +383,8 @@ export function personasRoutes(chain: ChainReader) {
     .get(
       "/personas/posts",
       reading(async ({ viewer }, stage, c): Promise<Page> => {
-        const feed = c.req.query("feed") === "following" ? "following" : "for-you";
-        return dressPage(c.env, ...yesFor(viewer, await stage.timeline(viewer, feed, after(c))));
+        const answer = await stage.timeline(viewer, feedIn(c), after(c));
+        return dressPage(c.env, ...yesFor(viewer, answer));
       }, true),
     )
     .post(
@@ -379,6 +392,8 @@ export function personasRoutes(chain: ChainReader) {
       acting(async (actor, stage, c) => {
         const draft = draftOf(await body(c));
         if (!draft) return say(c, "This is not a post", 400);
+        if (draft.god !== undefined && !(await godsCalled(c.env, [draft.god])).size)
+          return say(c, "There is no such god", 400);
         const names = await accountsNamed(c.env, namesCalled(draft.text));
         const [reader, post] = yesFor(actor, await stage.write(actor, draft, names));
         return (await dressAll(c.env, reader, [post]))[0];
@@ -409,7 +424,7 @@ export function personasRoutes(chain: ChainReader) {
         const no = keptOut(c, visit);
         if (no) return no;
         if (!(await mayAsk(c))) return tooMuch(c);
-        return yes(await stage.report(visit.viewer, code(c), why));
+        return yes(await stage.report(visit.viewer, code(c), why, visit.voice));
       }),
     )
     .post(
@@ -510,10 +525,10 @@ export function personasRoutes(chain: ChainReader) {
       "/me/persona/blocks",
       reading(async ({ viewer }, stage, c) => {
         if (viewer.account === null) return signInFirst(c);
-        const [{ covered }, refs] = yesFor(viewer, await stage.blocked(viewer));
+        const [reader, refs] = yesFor(viewer, await stage.blocked(viewer));
         const accounts = refs.flatMap(({ account }) => account ?? []);
         const faces = await facesOf(c.env, accounts);
-        return refs.map((ref) => personFrom(ref, faces, () => covered));
+        return refs.map((ref) => personFrom(ref, faces, reader));
       }),
     )
     // By their number here: someone who holds no god any more has no other.
@@ -556,7 +571,10 @@ export function personasRoutes(chain: ChainReader) {
    * the app sends a POST that says what it stands for, before which no browser asks. Where it comes
    * from is checked all the same.
    */
-  const standIn = methodOverride({ app: routes, query: "as" });
+  const override = methodOverride({ app: routes, query: "as" });
+  // Whatever else it says would end up in the message of an error, and that in our logs.
+  const standIn: typeof override = (c, next) =>
+    ["PUT", "DELETE"].includes(c.req.query("as") ?? "") ? override(c, next) : next();
   return new Hono<{ Bindings: Env }>()
     .use("/personas/*", standIn)
     .use("/me/persona", standIn)
@@ -568,9 +586,12 @@ export function personasRoutes(chain: ChainReader) {
  * The same answer for everyone who is not signed in and has lifted the mask, for a short while. Who
  * asks was decided before this: nobody else ever gets what is kept here.
  */
-async function sharedJson(c: AppContext, make: () => Promise<object>): Promise<Response> {
-  const { pathname, search } = new URL(c.req.url);
-  const key = new Request(`https://cache.api.gaia.cc/anyone${pathname}${search}`);
+async function sharedJson(
+  c: AppContext,
+  what: string,
+  make: () => Promise<object>,
+): Promise<Response> {
+  const key = new Request(`https://cache.api.gaia.cc/anyone${what}`);
   const hit = await caches.default.match(key);
   if (hit) return new Response(hit.body, { headers: { "content-type": "application/json" } });
   const made = await make();

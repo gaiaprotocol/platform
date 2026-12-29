@@ -1,5 +1,5 @@
 import { LIMITS } from "@gaiaprotocol/personas";
-import { cleanLine, cleanLines, lengthOf } from "@gaiaprotocol/social/words";
+import { cleanLine, cleanLines, isBlank, lengthOf } from "@gaiaprotocol/social/words";
 
 /** Something does not work, and the person can hear why. Never has anything in it that people wrote. */
 export class Problem extends Error {
@@ -16,6 +16,7 @@ export class Problem extends Error {
 /** The text of a post as we keep it. */
 export function cleanPost(text: string, proclaimed: boolean): string {
   const clean = proclaimed ? cleanLine(text) : cleanLines(text);
+  if (isBlank(clean)) return "";
   const most = proclaimed ? LIMITS.proclaim : LIMITS.text;
   if (lengthOf(clean) > most)
     throw new Problem(
@@ -28,6 +29,7 @@ export function cleanPost(text: string, proclaimed: boolean): string {
 
 export function cleanAbout(text: string): string {
   const clean = cleanLine(text);
+  if (isBlank(clean)) return "";
   if (lengthOf(clean) > LIMITS.about)
     throw new Problem(`There is room for ${LIMITS.about} characters about you.`);
   return clean;

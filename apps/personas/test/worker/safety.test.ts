@@ -8,6 +8,7 @@ import {
   inside,
   person,
   read,
+  report,
   say,
   setUp,
   stage,
@@ -170,9 +171,7 @@ describe("photos", () => {
       photos.delete = () => Promise.reject(new Error("down"));
     });
     await get(stage().takeBack(ana, code));
-    await vi.waitFor(async () =>
-      expect(await inside((it) => it["store"].undeleted())).toEqual([photo]),
-    );
+    expect(await inside((it) => it["store"].undeleted())).toMatchObject([{ ids: [photo] }]);
     expect(await env.PHOTOS.get(photo)).not.toBeNull();
     await fallAsleep();
     vi.setSystemTime(Date.now() + DAY);
@@ -199,7 +198,7 @@ describe("a report", () => {
     const { code } = await say(ana, "Something cruel");
     await say(ben, "Hi");
     await setUp({ text: async () => "bad" });
-    await get(stage().report(ben, code, "hate"));
+    await report(ben, code, "hate");
     expect(await stateOf(code, visitor())).toBeUndefined();
     await ring();
     expect(await stateOf(code, visitor())).toBe("hidden");
@@ -217,10 +216,10 @@ describe("a report", () => {
     for (const who of [ben, cy]) await say(who, "Hi");
     const text = vi.fn(async () => "ok" as const);
     await setUp({ text });
-    await get(stage().report(ben, code, "other"));
+    await report(ben, code, "other");
     await ring();
-    await get(stage().report(visitor(), code, "other"));
-    await get(stage().report(cy, code, "other"));
+    await report(visitor(), code, "other");
+    await report(cy, code, "other");
     await ring();
     expect(text).toHaveBeenCalledTimes(1);
     expect(await stateOf(code, visitor())).toBeUndefined();
@@ -231,11 +230,11 @@ describe("a report", () => {
     const { code } = await say(ana, "Unpopular");
     const others = [person(), person(), person()];
     for (const who of others) await say(who, "Hi");
-    for (const who of others.slice(0, 2)) await get(stage().report(who, code, "other"));
+    for (const who of others.slice(0, 2)) await report(who, code, "other");
     // Those without a god can be anyone, any number of times.
-    for (let i = 0; i < 5; i++) await get(stage().report(visitor(), code, "other"));
+    for (let i = 0; i < 5; i++) await report(visitor(), code, "other");
     expect(await stateOf(code, visitor())).toBeUndefined();
-    await get(stage().report(others[2] as Actor, code, "other"));
+    await report(others[2] as Actor, code, "other");
     expect(await stateOf(code, visitor())).toBe("hidden");
     await say(ana, "I can still post");
   });
@@ -244,25 +243,77 @@ describe("a report", () => {
     const { code } = await say(person(), "Unpopular");
     const readers = [person(), person(), person()];
     for (const who of readers.slice(0, 2)) {
-      await get(stage().report(who, code, "other"));
-      await get(stage().report(who, code, "hate"));
+      await report(who, code, "other");
+      await report(who, code, "hate");
     }
     expect(await stateOf(code, visitor())).toBeUndefined();
-    await get(stage().report(readers[2] as Actor, code, "other"));
+    await report(readers[2] as Actor, code, "other");
     expect(await stateOf(code, visitor())).toBe("hidden");
     // Who they were is not written down.
     const kept = await inside((it) => JSON.stringify(it["store"]["all"]("SELECT * FROM reports")));
     for (const { account } of readers) expect(kept).not.toContain(account);
   });
 
+  it("counts once for each god, whoever has it, and not for those whom Gaia shut out", async () => {
+    const { code } = await say(person(), "Unpopular");
+    const god = person().god;
+    for (let i = 0; i < 4; i++) await report(person({ god }), code);
+    expect(await stateOf(code, visitor())).toBeUndefined();
+    const out = [person(), person(), person()];
+    for (const who of out) {
+      await say(who, "Hi");
+      await get(stage().shutOut((await get(stage().dossier(who, who.account))).ref.id, true));
+      await report(who, code);
+    }
+    expect(await stateOf(code, visitor())).toBeUndefined();
+    await report(person(), code);
+    await report(person(), code);
+    expect(await stateOf(code, visitor())).toBe("hidden");
+  });
+
+  it("waits for the next day once the share of the AI is used up", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const { code } = await say(person(), "Something cruel");
+    const text = vi.fn(async () => "bad" as const);
+    await setUp({ text });
+    await inside((it) => it.meter["count"]("ai", 5_000));
+    await report(person(), code, "hate");
+    await ring();
+    expect(text).not.toHaveBeenCalled();
+    vi.setSystemTime(Date.now() + DAY);
+    await ring();
+    expect(await stateOf(code, visitor())).toBe("hidden");
+  });
+
+  it("by just anyone takes no more than half of the AI from those who write", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const ana = await regular();
+    const { code } = await say(ana, "Look", { photo: await send(ana) });
+    const { code: other } = await say(ana, "Fine");
+    await inside((it) => it.meter["count"]("ai", 2_600));
+    const text = vi.fn(async () => "ok" as const);
+    await setUp({ text });
+    // It does not hide a photo for a whole day either.
+    await report(visitor(), code, "sexual");
+    expect(await stateOf(code, visitor())).toBeUndefined();
+    await ring();
+    expect(text).not.toHaveBeenCalled();
+    await report(person(), other);
+    await ring();
+    expect(text).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.now() + DAY);
+    await ring();
+    expect(text).toHaveBeenCalledTimes(2);
+  });
+
   it("puts a photo out of sight until the AI has looked at it", async () => {
     const ana = await regular();
     const { code } = await say(ana, "Look", { photo: await send(ana) });
-    await get(stage().report(visitor(), code, "sexual"));
+    await report(visitor(), code, "sexual");
     expect(await stateOf(code, visitor())).toBe("hidden");
     await ring();
     expect(await stateOf(code, visitor())).toBeUndefined();
-    await get(stage().report(visitor(), code, "sexual"));
+    await report(visitor(), code, "sexual");
     expect(await stateOf(code, visitor())).toBeUndefined();
   });
 
@@ -272,7 +323,7 @@ describe("a report", () => {
     const { code } = await say(ana, "Look", { photo: await send(ana) });
     const photo = vi.fn(() => Promise.reject(new Error("down")));
     await setUp({ photo });
-    await get(stage().report(visitor(), code, "sexual"));
+    await report(visitor(), code, "sexual");
     for (let i = 0; i < 6; i++) {
       await ring();
       vi.setSystemTime(Date.now() + 2 * DAY);
@@ -290,7 +341,7 @@ describe("a report", () => {
     for (let i = 0; i < 3; i++) codes.push((await say(ana, `Cruel ${i}`)).code);
     await setUp({ text: async (text) => (text.includes("Cruel") ? "bad" : "ok") });
     for (const code of codes) {
-      await get(stage().report(ben, code, "hate"));
+      await report(ben, code, "hate");
       await ring();
     }
     await expect(say(ana, "Sorry")).rejects.toThrow("cannot post for now");
@@ -345,10 +396,45 @@ describe("a claim", () => {
     const [ana, ben] = [person(), person()];
     const { code } = await say(ana, "Fair criticism");
     await say(ben, "Hi");
-    await get(stage().report(ben, code, "other"));
+    await report(ben, code, "other");
     const ticket = await get(claim(code));
     await get(stage().object(ana, code));
     await ring();
+    expect(await get(stage().claimed(ticket))).toMatchObject({ state: "kept" });
+    expect(await stateOf(code, visitor())).toBeUndefined();
+  });
+
+  it("that waits for the AI has its answer once that looked, for whatever reason", async () => {
+    const people = Array.from({ length: 21 }, () => person());
+    const codes = [];
+    for (const [i, who] of people.entries()) codes.push((await say(who, `Post ${i}`)).code);
+    for (const [i, code] of codes.slice(0, 20).entries()) await get(claim(code, `place ${i}`));
+    const last = codes[20] ?? "";
+    const text = vi.fn(async () => "ok" as const);
+    await setUp({ text });
+    await report(person(), last);
+    const ticket = await get(claim(last, "somewhere"));
+    expect(await get(stage().claimed(ticket))).toMatchObject({ state: "waiting" });
+    await ring();
+    expect(await get(stage().claimed(ticket))).toMatchObject({ state: "kept" });
+    // And the AI does not look at the same post for everyone who says so.
+    for (const place of ["here", "there"]) {
+      const again = await get(claim(last, place));
+      expect(await get(stage().claimed(again))).toMatchObject({ state: "kept" });
+    }
+    await ring();
+    expect(text).toHaveBeenCalledTimes(1);
+    // One that is hidden for someone already is so for the next one too.
+    const joined = await get(claim(codes[0] ?? "", "somewhere else"));
+    expect(await get(stage().claimed(joined))).toMatchObject({ state: "held" });
+  });
+
+  it("is answered anew when Gaia shows the post again", async () => {
+    const { code } = await say(person(), "Fair criticism");
+    const ticket = await get(claim(code));
+    await get(stage().hide(code, true));
+    expect(await get(stage().claimed(ticket))).toMatchObject({ state: "gone" });
+    await get(stage().hide(code, false));
     expect(await get(stage().claimed(ticket))).toMatchObject({ state: "kept" });
     expect(await stateOf(code, visitor())).toBeUndefined();
   });
@@ -450,6 +536,58 @@ describe("leaving", () => {
     });
   });
 
+  it("leaves no #tag that nobody else uses", async () => {
+    const [ana, ben] = [person(), person()];
+    const { code } = await say(ana, "#mine and #ours");
+    await say(ben, "#ours");
+    const names = () => inside((it) => it["store"]["count"]("SELECT count(*) AS n FROM tag_names"));
+    expect(await names()).toBe(2);
+    await get(stage().takeBack(ana, code));
+    expect(await names()).toBe(1);
+    await stage().erase(ben.account);
+    await ring();
+    expect(await names()).toBe(0);
+  });
+
+  it("takes back what they did a little at a time, and hides them at once", async () => {
+    const [ana, ben] = [person(), person()];
+    const { code } = await say(ana, "Hello");
+    await say(ben, "Hi");
+    await get(stage().mark(ben, code, "laurel", true));
+    await inside((it) => {
+      const { store } = it as unknown as { store: { run: (query: string) => void } };
+      store.run(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 250)
+        INSERT INTO posts (id, code, person, length, proclaimed, audience, laurels)
+        SELECT i, 'code-' || i, 1, 0, 0, 'all', 1 FROM n`);
+      store.run("INSERT INTO laurels SELECT 2, id, id, 1 FROM posts WHERE id <= 250");
+      store.run("UPDATE people SET laurels = 251 WHERE id = 1");
+    });
+    await stage().erase(ben.account);
+    expect((await get(stage().alerts(ana, null))).items).toEqual([]);
+    const total = async () => (await get(stage().dossier(visitor(), ana.account))).laurels;
+    for (const left of [151, 51, 0]) {
+      await expect(say(ben, "Me again")).rejects.toThrow("still being deleted");
+      await ring();
+      expect(await total()).toBe(left);
+    }
+    await say(ben, "Me again");
+  });
+
+  it("does not use up what others need for the day", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const ana = person();
+    await say(ana, "Mine");
+    await inside((it) => it.meter["count"]("written", 40_000));
+    await stage().erase(ana.account);
+    await ring();
+    const left = "SELECT count(*) AS n FROM posts WHERE body IS NOT NULL";
+    expect(await inside((it) => it["store"]["count"](left))).toBe(1);
+    expect(await read(visitor())).toEqual([]);
+    vi.setSystemTime(Date.now() + DAY);
+    await ring();
+    expect(await inside((it) => it["store"]["count"](left))).toBe(0);
+  });
+
   it("goes on when Cloudflare has given up on the alarm", async () => {
     const ana = person();
     await say(ana, "Mine");
@@ -514,7 +652,7 @@ describe("Gaia", () => {
     const posts = [await say(ana, "One"), await say(ana, "Two"), await say(ana, "Three")];
     await say(ben, "Hi");
     await setUp({ text: async () => "bad" });
-    for (const { code } of posts) await get(stage().report(ben, code, "hate"));
+    for (const { code } of posts) await report(ben, code, "hate");
     await ring();
     await setUp();
     await expect(say(ana, "But")).rejects.toMatchObject({ status: 403 });
@@ -526,15 +664,15 @@ describe("Gaia", () => {
   it("is not overruled by those who had a post hidden before", async () => {
     const { code } = await say(person(), "Unpopular");
     const others = [person(), person(), person()];
-    const report = async (who: Actor) => {
-      await get(stage().report(who, code, "other"));
+    const after = async (who: Actor) => {
+      await report(who, code);
       return stateOf(code, visitor());
     };
-    for (const who of others) await report(who);
+    for (const who of others) await after(who);
     expect(await stateOf(code, visitor())).toBe("hidden");
     await get(stage().hide(code, false));
-    for (const who of [...others, person(), person()]) expect(await report(who)).toBeUndefined();
-    expect(await report(person())).toBe("hidden");
+    for (const who of [...others, person(), person()]) expect(await after(who)).toBeUndefined();
+    expect(await after(person())).toBe("hidden");
   });
 
   it("hides a post once, however often it is told to", async () => {
@@ -611,7 +749,7 @@ describe("a day", () => {
     expect((await get(stage().standing(ana))).writing).toBe(false);
     // People can still read, take back what they wrote, report and block.
     expect(await read(visitor())).toHaveLength(2);
-    await get(stage().report(ben, code, "hate"));
+    await report(ben, code, "hate");
     await get(stage().block(ben, ana.account, true));
     await get(stage().takeBack(ana, code));
     vi.useFakeTimers({ toFake: ["Date"] });
