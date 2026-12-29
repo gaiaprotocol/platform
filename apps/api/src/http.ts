@@ -16,11 +16,13 @@ export const isRecord = (value: unknown): value is Record<string, unknown> =>
 /** For public data: any site may read it, without cookies. */
 export const readableAnywhere = cors({ origin: "*", allowMethods: ["GET"] });
 
-/** Where our own apps are, and the one that is being tried before it opens. */
+const originsIn = (list: string) => list.split(",").map((origin) => origin.trim());
+
+/** Where our own apps are, and those that are being tried before they open. */
 export const appOrigins = ({ APP_ORIGINS, PREVIEW_ORIGIN = "" }: Env) => [
-  ...APP_ORIGINS.split(",").map((origin) => origin.trim()),
+  ...originsIn(APP_ORIGINS),
   // Anything else than an address here must not let anyone in.
-  ...(/^https:\/\/[\w.-]+$/.test(PREVIEW_ORIGIN) ? [PREVIEW_ORIGIN] : []),
+  ...originsIn(PREVIEW_ORIGIN).filter((origin) => /^https:\/\/[\w.-]+$/.test(origin)),
 ];
 
 /** Whether a page of one of our own apps sent this. Browsers do not let a page lie about it. */

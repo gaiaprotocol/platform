@@ -6,7 +6,7 @@ import type { LocalAccount } from "viem";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { gods, names } from "../src/db/schema.ts";
 import { keepSeats } from "../src/valhalla/door.ts";
-import { Browser, fakeChain, fakeHall, newWallet, operator } from "./browser.ts";
+import { Browser, fakeChain, fakeHall, fakeStage, newWallet, operator } from "./browser.ts";
 
 afterEach(() => vi.useRealTimers());
 
@@ -665,7 +665,12 @@ describe("the roster", () => {
     );
     const { binding } = fakeHall();
     const holders = async (guests: string) => {
-      await keepSeats({ ...env, VALHALLA_GUESTS: guests, VALHALLA: binding as never });
+      await keepSeats({
+        ...env,
+        VALHALLA_GUESTS: guests,
+        VALHALLA: binding as never,
+        PERSONAS: fakeStage() as never,
+      });
       return binding.compare.mock.lastCall?.[0].holders.filter((id) => ids.includes(id)).sort();
     };
     expect(await holders(`${guest.address}=1, ${both.address}=2`)).toEqual([...ids].sort());
@@ -708,6 +713,7 @@ describe("the roster", () => {
       OPERATOR_WALLETS: operators,
       VALHALLA_GUESTS: guests,
       VALHALLA: binding as never,
+      PERSONAS: fakeStage() as never,
     });
     const [found] = binding.compare.mock.lastCall ?? [];
     if (!found) throw new Error("There was no roster");

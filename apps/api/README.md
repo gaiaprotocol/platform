@@ -1,6 +1,6 @@
 # Gaia API
 
-[api.gaia.cc](https://api.gaia.cc): accounts, The Gods data and `.gaia` names for every Gaia app, and the door of Valhalla. Hono on Cloudflare Workers with a D1 database.
+[api.gaia.cc](https://api.gaia.cc): accounts, The Gods data and `.gaia` names for every Gaia app, and the door of Valhalla and Personas. Hono on Cloudflare Workers with a D1 database.
 
 ## Signing in
 
@@ -28,7 +28,7 @@ Apps can read a second cookie, `gaia_seat`. It says which sign-in the browser ha
 
 `godMode` is true when the account's wallets hold at least one of The Gods. It is at most five minutes old, and `null` when the chain could not be reached.
 
-Apps that may call these are listed in `APP_ORIGINS` in `wrangler.jsonc`. An app that is tried before it opens can be at an address that nobody knows: the secret `PREVIEW_ORIGIN` lets it in too. For local development put your origin in `.dev.vars`, for example `APP_ORIGINS=http://localhost:5173`.
+Apps that may call these are listed in `APP_ORIGINS` in `wrangler.jsonc`. Apps that are tried before they open can be at addresses that nobody knows: the secret `PREVIEW_ORIGIN` lets them in too, separated by commas. For local development put your origin in `.dev.vars`, for example `APP_ORIGINS=http://localhost:5173`.
 
 ## The Gods data
 
@@ -98,6 +98,14 @@ Answers from Ethereum that are more than three minutes old do not count (`src/ch
 
 The key that signs is the secret `NAMES_SIGNER_KEY`. Without it the API gives no vouchers, and everything else works. For local development put any key in `.dev.vars`. What to do when it gets out is in the [contracts README](../../contracts/README.md#when-the-apis-key-gets-out).
 
+## Who gets nothing that others write
+
+The people who run Gaia do not read what others write in our apps, not even with a god of their own (see [AGENTS.md](../../AGENTS.md)). Valhalla and Personas never send it to them, and this API tells them who that is (`src/ours.ts`):
+
+- **Operators.** The secret `OPERATOR_WALLETS` has the wallets of the people who run Gaia, separated by commas. Others see these accounts as Gaia's own. While the secret is missing or not a list of addresses, both apps stay closed for everyone.
+- **Other wallets of theirs.** The secret `OUR_WALLETS` lists them. They look like anyone else's, and are covered like the operators'.
+- **Browsers.** Whichever browser such an account was ever signed in on stays covered, whoever signs in there later.
+
 ## Valhalla
 
 The messenger itself is in [apps/valhalla](../valhalla/README.md), and this API is the only way into it. It finds out who someone is and whether they hold a god, and passes their request on to the Worker `gaia-valhalla`, without their cookie.
@@ -111,11 +119,46 @@ The messenger itself is in [apps/valhalla](../valhalla/README.md), and this API 
 | `PUT /me/face`              | Which of their gods others see: `{ "god": 46 }`. Until then it is the first one in a wallet of theirs |
 
 - **What others see.** One god, and the name and up to twelve other gods of the wallet that holds it. Nobody learns there which other wallets belong to the same account.
-- **Operators.** `OPERATOR_WALLETS` is a secret with the wallets of the people who run Gaia, separated by commas. Valhalla never sends what others write to an account that has one of them, nor to a browser that such an account was ever signed in on. While the secret is missing or not a list of addresses, Valhalla stays closed for everyone.
 - **Guests.** Until Valhalla opens, only the operators come in, and the wallets in the secret `VALHALLA_GUESTS`. A wallet with `=1234` behind it comes in as god #1234, as long as an operator holds that god, so nobody has to buy or send one for the trial. `ours:` in front of it marks another wallet of someone who runs Gaia, which is covered like the operators' are. While there are no guests but those, this API tells the hall that it is a rehearsal, and then nothing is covered (see [Trying it first](../valhalla/README.md#trying-it-first)). The word `everyone` opens Valhalla for all who hold a god.
 - **Seats.** A job tells the hall every ten minutes which accounts hold a god, which sign-ins there are, and which accounts are Gaia's own. The hall closes the seats of the others. Signing out closes Valhalla on that browser at once, and so does signing in as someone else.
 
-This Worker cannot be deployed before `gaia-valhalla` is there.
+## Personas
+
+What people post there is in [apps/personas](../personas/README.md), and this API is the only way to it. It finds out who someone is and what they hold, and asks the Worker `gaia-personas` for them. That one knows people by the ids of their accounts and nothing else, so this API puts their gods and names on what it answers, and takes the ids off.
+
+| Request                                                   | What it does                                                                                                          |
+| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `GET /personas/start`                                     | What the app has to know first: whether they can come in, whether the mask is on, and who they are                    |
+| `PUT /personas/mask`                                      | `{ "to": "lifted" }`, `"on"`, or `"left"` to leave it on for good                                                     |
+| `GET /personas/posts`                                     | The timeline. `?feed=following` for those whom they follow, `?after=` for the next page, as everywhere                |
+| `GET /personas/posts/{code}`                              | A post, what it answers, and the answers to it                                                                        |
+| `POST /personas/posts`                                    | Writes a post (`Draft` in `packages/personas`). Sent twice with the same `id`, it is still one post                   |
+| `DELETE /personas/posts/{code}`                           | Takes a post back                                                                                                     |
+| `PUT`, `DELETE /personas/posts/{code}/{what}`             | `laurel`, `encore`, `bookmark`, `pin`, or `swept` to put away an answer to a post of theirs                           |
+| `POST /personas/posts/{code}/report`                      | `{ "why" }`. It needs no account                                                                                      |
+| `POST /personas/posts/{code}/objection`                   | The writer of a post that a claim hides says that it is fine                                                          |
+| `POST /personas/photos`                                   | Keeps a JPEG of up to 600 KB and 1280 pixels for a post: `{ id, width, height }`                                      |
+| `GET /personas/people/{god}`                              | Whoever holds a god                                                                                                   |
+| `GET /personas/people/{god}/{list}`                       | Their `posts`, `replies` or `photos`, or their `following` or `followers`                                             |
+| `PUT`, `DELETE /personas/people/{god}/{what}`             | `follow` or `block`                                                                                                   |
+| `GET /personas/people?find={text}`                        | Those whose names begin like this, or the one with the god of this number                                             |
+| `GET /personas/suggestions`, `/personas/tags`             | Whom to follow, and the tags that many use                                                                            |
+| `GET /personas/tags/{tag}`                                | The posts with a tag                                                                                                  |
+| `GET /personas/live`                                      | A WebSocket that says that there is something new, and never what                                                     |
+| `POST /personas/claims`, `GET /personas/claims/{code}`    | Someone's rights are hurt by a post, and what became of that. It needs no account                                     |
+| `PUT`, `DELETE /me/persona`                               | What they say about themselves and who can answer them; or taking back everything they ever wrote, also without a god |
+| `GET`, `PUT /me/persona/alerts`                           | What others did with their posts, and that they saw it                                                                |
+| `GET /me/persona/bookmarks`, `GET /me/persona/blocks`     | What they keep, and whom they blocked                                                                                 |
+| `GET /personas/numbers`                                   | For the operators: how much there is of everything, and how much of the day's share is used. Never what anyone wrote  |
+| `PUT`, `DELETE /personas/switches/{which}`                | For the operators: turns `reading` for those without a god, or `writing`, on or off                                   |
+| `PUT`, `DELETE /personas/hidden/{code}`, `/shut-out/{id}` | For the operators: hides a post, or shuts someone out, by its code or their number                                    |
+
+- **The mask.** Nobody comes across what others write by accident. Everything but the start answers 403 with `masked` until someone lifts the mask in this browser, and that is remembered for 30 days in a cookie that no page can read. Those who are covered cannot lift it: they get how long a post is, and no word of it, no photo, no tag and no name.
+- **Names and gods.** Faces are remembered for a minute. Someone shows the god that they chose, or else the first one of a wallet with a name.
+- **The same for everyone.** Those who are not signed in and have lifted the mask share answers that are up to half a minute old. Whether someone is one of them is decided before that.
+- **Opening.** The secret `PERSONAS_GUESTS` lists who can come in: wallets as in `VALHALLA_GUESTS`, the word `holders` for all who hold a god, or `everyone` for everyone, with or without a wallet. While it lists nobody but the people who run Gaia it is a rehearsal, and nothing is covered. Browsers where the mask was lifted then have it on again afterwards.
+
+This Worker cannot be deployed before `gaia-valhalla` and `gaia-personas` are there.
 
 ## Working on it
 

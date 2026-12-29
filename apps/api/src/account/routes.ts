@@ -21,8 +21,10 @@ import { godRecord } from "../gods/routes.ts";
 import { type AppContext, appOrigins, db, forOurApps, isRecord, signInFirst } from "../http.ts";
 import { myNameRoutes } from "../names/routes.ts";
 import { walletsOf } from "../names/store.ts";
-import { coverInValhalla, leaveValhalla } from "../valhalla/door.ts";
-import { coverOperators, isCoveredBrowser, isOurs, isRehearsal } from "../valhalla/operators.ts";
+import { coverOperators, isCoveredBrowser, isOurs } from "../ours.ts";
+import { forgetFace } from "../personas/faces.ts";
+import { coverInApps, leaveApps } from "../valhalla/door.ts";
+import { isRehearsal } from "../valhalla/guests.ts";
 import { addWallet, chooseFace, findOrCreateUser, getAccount, removeWallet } from "./accounts.ts";
 
 const limitAttempts = createMiddleware<{ Bindings: Env }>(async (c, next) => {
@@ -88,7 +90,7 @@ export function accountRoutes(chain: ChainReader, imagesFor: (env: Env) => Image
   const letGo = async (c: AppContext, { userId, name }: { userId: string; name?: string }) => {
     // They may have signed in before this browser got its mark, or before they ran Gaia.
     coverOperators(c, await walletsOf(db(c), userId));
-    await later(c, leaveValhalla(c.env, userId, name));
+    await later(c, leaveApps(c.env, userId, name));
   };
 
   return new Hono<{ Bindings: Env }>()
@@ -143,6 +145,7 @@ export function accountRoutes(chain: ChainReader, imagesFor: (env: Env) => Image
       if (typeof god !== "number") return c.json({ error: "Send the god as { god: number }" }, 400);
       if (!(await chooseFace(db(c), userId, god)))
         return c.json({ error: "This god is not in your wallets" }, 403);
+      forgetFace(userId);
       return c.json({ god });
     })
     .post("/me/wallets", limitAttempts, async (c) => {
@@ -156,7 +159,7 @@ export function accountRoutes(chain: ChainReader, imagesFor: (env: Env) => Image
         return c.json({ error: "This wallet already belongs to another account" }, 409);
       if (result === "too-many")
         return c.json({ error: "Your account has as many wallets as it can have" }, 409);
-      if (isOurs(c.env, [address])) await coverInValhalla(c.env, userId);
+      if (isOurs(c.env, [address])) await coverInApps(c.env, userId);
       return answerAccount(c, session);
     })
     .delete("/me/wallets/:address", async (c) => {

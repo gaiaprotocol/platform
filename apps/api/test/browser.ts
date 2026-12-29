@@ -1,4 +1,5 @@
 import { env } from "cloudflare:test";
+import type { Census } from "@gaiaprotocol/personas/backstage";
 import { type Caller, callerOf, type Roster, type Visitor } from "@gaiaprotocol/valhalla/visitor";
 import { type Address, type LocalAccount } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
@@ -72,6 +73,13 @@ export const fakeHall = () => {
   };
 };
 
+/** A stand-in for the server of Personas, as far as the rest of the API talks to it. */
+export const fakeStage = () => ({
+  signOut: vi.fn(async (_account: string, _session?: string) => {}),
+  cover: vi.fn(async (_account: string) => {}),
+  compare: vi.fn(async (_census: Census) => {}),
+});
+
 /** The wallet of someone who runs Gaia. */
 export const operator = newWallet();
 
@@ -91,6 +99,7 @@ export class Browser {
   readonly env: Env = {
     ...env,
     VALHALLA: this.hall.binding as never,
+    PERSONAS: fakeStage() as never,
     OPERATOR_WALLETS: operator.address,
     VALHALLA_GUESTS: "everyone",
   };

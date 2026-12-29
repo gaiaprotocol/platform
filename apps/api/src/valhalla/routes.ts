@@ -7,15 +7,9 @@ import type { ChainReader } from "../chain.ts";
 import type { Env } from "../env.ts";
 import { type AppContext, db, forOurApps, isFromOurApps, signInFirst } from "../http.ts";
 import { walletsOf } from "../names/store.ts";
+import { isCoveredBrowser, isOperator, isOurs, operatorWallets } from "../ours.ts";
 import { borrowedFace, faceOf, namesFor } from "./door.ts";
-import {
-  isCoveredBrowser,
-  isInvited,
-  isOperator,
-  isOurs,
-  isRehearsal,
-  operatorWallets,
-} from "./operators.ts";
+import { isInvited, isRehearsal } from "./guests.ts";
 
 /** Browsers do not tell an app why a socket was refused, but they do tell why one was closed. */
 function hangUp(why: keyof typeof CLOSED): Response {

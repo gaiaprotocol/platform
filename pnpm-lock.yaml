@@ -230,6 +230,9 @@ importers:
       '@gaiaprotocol/gods':
         specifier: workspace:*
         version: link:../../packages/gods
+      '@gaiaprotocol/personas':
+        specifier: workspace:*
+        version: link:../../packages/personas
       '@gaiaprotocol/valhalla':
         specifier: workspace:*
         version: link:../../packages/valhalla

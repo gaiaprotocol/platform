@@ -67,7 +67,11 @@ export interface Refusal {
   /** It only came too soon, by so many milliseconds. */
   wait?: number;
 }
-export type Answer<T> = { ok: true; value: T } | Refusal;
+/**
+ * With every answer comes whether whoever asked is covered. The server also remembers those whom
+ * gaia-api does not know as such any more, and gaia-api must not add the names of others for them.
+ */
+export type Answer<T> = { ok: true; value: T; covered: boolean } | Refusal;
 
 export interface BareConversation {
   above: BarePost[];

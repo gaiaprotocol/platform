@@ -5,7 +5,9 @@ import { hash, liveSessions } from "../auth/session.ts";
 import { gods, names, users, wallets } from "../db/schema.ts";
 import type { Env } from "../env.ts";
 import { thumbnailUrl } from "../gods/images.ts";
-import { borrowersOf, isRehearsal, operatorWallets, ourWallets } from "./operators.ts";
+import { operatorWallets, ourWallets } from "../ours.ts";
+import { isRehearsal as isPersonasRehearsal } from "../personas/guests.ts";
+import { borrowersOf, isRehearsal } from "./guests.ts";
 
 /** How many of someone's gods others get to see. */
 const SHOWN = 12;
@@ -77,29 +79,34 @@ export async function borrowedFace(
   return { god: id, element, image, name: null, gods: [{ id, image }], held: 1 };
 }
 
-/** Nothing else has to wait or fail when Valhalla does not hear of it: `keepSeats` tells it again. */
-async function tellValhalla(what: string, work: Promise<void> | undefined) {
-  try {
-    await work;
-  } catch (error) {
-    console.error(`${what}: ${error instanceof Error ? error.name : "failed"}`);
-  }
+/** Nothing else has to wait or fail when an app does not hear of it: `keepSeats` tells it again. */
+async function tell(what: string, ...work: (Promise<void> | undefined)[]) {
+  for (const result of await Promise.allSettled(work))
+    if (result.status === "rejected") {
+      const { reason } = result as { reason: unknown };
+      console.error(`${what}: ${reason instanceof Error ? reason.name : "failed"}`);
+    }
 }
 
-/** Closes Valhalla on one sign-in, or on all of the account. */
-export const leaveValhalla = (env: Env, account: string, session?: string) =>
-  tellValhalla("Leaving Valhalla", env.VALHALLA?.signOut(account, session));
+/** Closes Valhalla and Personas on one sign-in, or on all of the account. */
+export const leaveApps = (env: Env, account: string, session?: string) =>
+  tell(
+    "Signing out",
+    env.VALHALLA?.signOut(account, session),
+    env.PERSONAS?.signOut(account, session),
+  );
 
 /** An account that has become one of Gaia's gets nothing that others write any more. */
-export const coverInValhalla = (env: Env, account: string) =>
-  tellValhalla("Covering an account", env.VALHALLA?.cover(account));
+export const coverInApps = (env: Env, account: string) =>
+  tell("Covering an account", env.VALHALLA?.cover(account), env.PERSONAS?.cover(account));
 
 /**
- * Tells Valhalla who holds or borrows a god, which sign-ins there are, and which accounts are
- * Gaia's own. It lets go of everyone else, whether or not it heard of the change before.
+ * Tells Valhalla who holds or borrows a god, and Valhalla and Personas which sign-ins there are and
+ * which accounts are Gaia's own. They let go of everyone else, whether or not they heard of the
+ * change before.
  */
 export async function keepSeats(env: Env) {
-  if (!env.VALHALLA) return;
+  if (!env.VALHALLA && !env.PERSONAS) return;
   const madeAt = Date.now();
   const db = drizzle(env.DB);
   const accountsWith = (wallet: SQL) =>
@@ -115,13 +122,20 @@ export async function keepSeats(env: Env) {
     liveSessions(db),
     accountsWith(inArray(wallets.address, ourWallets(env))),
   ]);
-  await env.VALHALLA.compare({
-    madeAt,
-    holders: [...new Set([...holders, ...borrowers].map(({ id }) => id))],
-    sessions: sessions.map(({ name }) => name),
-    operators: operators.map(({ id }) => id),
-    rehearsal: isRehearsal(env),
-  });
+  const live = sessions.map(({ name }) => name);
+  const ours = operators.map(({ id }) => id);
+  const told = await Promise.allSettled([
+    env.VALHALLA?.compare({
+      madeAt,
+      holders: [...new Set([...holders, ...borrowers].map(({ id }) => id))],
+      sessions: live,
+      operators: ours,
+      rehearsal: isRehearsal(env),
+    }),
+    env.PERSONAS?.compare({ madeAt, ours, sessions: live, rehearsal: isPersonasRehearsal(env) }),
+  ]);
+  // One of them must hear of it also when the other does not answer. Then the job has failed.
+  for (const result of told) if (result.status === "rejected") throw result.reason;
 }
 
 /** What tells wallets apart, without their addresses. */

@@ -210,13 +210,14 @@ export class Timeline extends DurableObject<Env> implements Backstage {
 
   /** Runs what someone asks for, and answers with it or with why it does not work. */
   private async answer<T>(
-    viewer: Pick<Viewer, "rehearsal">,
+    viewer: Pick<Viewer, "rehearsal"> & Partial<Viewer>,
     work: () => T | Promise<T>,
   ): Promise<Answer<T>> {
     try {
       if (!viewer.rehearsal) this.endRehearsal();
       if (this.meter.isUp("read")) throw new Problem(RESTING, 503);
-      return { ok: true, value: await work() };
+      const value = await work();
+      return { ok: true, value, covered: this.isCovered(viewer, this.personOf(viewer)) };
     } catch (error) {
       if (!(error instanceof Problem)) throw error;
       const { message, status, wait } = error;
@@ -247,11 +248,14 @@ export class Timeline extends DurableObject<Env> implements Backstage {
     for (const socket of this.ctx.getWebSockets()) this.sendAgain(socket);
   }
 
-  private isCovered = (viewer: Pick<Viewer, "covered">, person?: PersonRow) =>
+  private personOf = ({ account }: Partial<Viewer>) =>
+    account ? this.store.personWith(account) : undefined;
+
+  private isCovered = (viewer: Partial<Viewer>, person?: PersonRow) =>
     !this.rehearsal && Boolean(viewer.covered || person?.covered);
 
   private readerFor(viewer: Viewer): Reader {
-    const person = viewer.account === null ? undefined : this.store.personWith(viewer.account);
+    const person = this.personOf(viewer);
     if (!viewer.inside && !this.isOn("reading")) throw new Problem("Personas is closed.", 503);
     return {
       person,
@@ -302,7 +306,7 @@ export class Timeline extends DurableObject<Env> implements Backstage {
 
   standing(viewer: Viewer) {
     return this.answer(viewer, (): Standing => {
-      const person = viewer.account === null ? undefined : this.store.personWith(viewer.account);
+      const person = this.personOf(viewer);
       const covered = this.isCovered(viewer, person);
       const standing = {
         reading: this.isOn("reading"),
@@ -672,7 +676,7 @@ export class Timeline extends DurableObject<Env> implements Backstage {
 
   sawAlerts(viewer: Viewer) {
     return this.answer(viewer, () => {
-      const person = viewer.account === null ? undefined : this.store.personWith(viewer.account);
+      const person = this.personOf(viewer);
       if (person && !this.meter.isUp("written")) this.store.setSeen(person.id, this.store.nextId());
       return null;
     });
@@ -821,7 +825,7 @@ export class Timeline extends DurableObject<Env> implements Backstage {
 
   takeBack(viewer: Viewer, code: string) {
     return this.answer(viewer, () => {
-      const person = viewer.account === null ? undefined : this.store.personWith(viewer.account);
+      const person = this.personOf(viewer);
       const row = this.store.postCalled(code);
       if (!row || row.person !== person?.id) throw new Problem(NOT_THERE, 404);
       if (row.state === "gone") return null;
@@ -1023,7 +1027,7 @@ export class Timeline extends DurableObject<Env> implements Backstage {
 
   private listen(caller: Viewer & { session: string }): Response {
     if (!caller.rehearsal) this.endRehearsal();
-    const person = caller.account === null ? undefined : this.store.personWith(caller.account);
+    const person = this.personOf(caller);
     const { 0: theirs, 1: ours } = new WebSocketPair();
     if (caller.account === null || this.ctx.getWebSockets().length >= MOST_SOCKETS_IN_ALL) {
       ours.accept();
@@ -1223,7 +1227,7 @@ export class Timeline extends DurableObject<Env> implements Backstage {
 
   object(viewer: Viewer, code: string) {
     return this.answer(viewer, () => {
-      const person = viewer.account === null ? undefined : this.store.personWith(viewer.account);
+      const person = this.personOf(viewer);
       const row = this.store.postCalled(code);
       if (!row || row.person !== person?.id || row.state !== "held")
         throw new Problem(NOT_THERE, 404);

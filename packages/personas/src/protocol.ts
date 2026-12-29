@@ -158,6 +158,8 @@ export type Shelf = (typeof SHELVES)[number];
 
 /** What the app has to know about whoever opens it. */
 export interface Start {
+  /** Whether they can come in at all. Before Personas opens for everyone, only some can. */
+  open: boolean;
   /**
    * on: nothing that people wrote is sent here until someone lifts the mask.
    * covered: it is never sent here, because of who is or was signed in.
@@ -187,6 +189,8 @@ export interface You {
   mutedUntil: number;
   /** From when on they can post photos, in milliseconds. Null before their first post. */
   photosFrom: number | null;
+  /** Gaia shut them out. They can read, and nothing else. */
+  shutOut: boolean;
 }
 
 export type AlertOf<Who, Shown> = { at: number; fresh: boolean } & (

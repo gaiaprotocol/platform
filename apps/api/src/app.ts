@@ -6,6 +6,7 @@ import type { Env } from "./env.ts";
 import type { ImageMaker } from "./gods/images.ts";
 import { godRoutes } from "./gods/routes.ts";
 import { nameRoutes } from "./names/routes.ts";
+import { personasRoutes } from "./personas/routes.ts";
 import { valhallaRoutes } from "./valhalla/routes.ts";
 
 /** imagesFor gives what stacks a god's layers, from the bindings of the request. */
@@ -25,12 +26,12 @@ export function createApp(chain: ChainReader, imagesFor: (env: Env) => ImageMake
     .route("/", nameRoutes(chain))
     .route("/", accountRoutes(chain, imagesFor))
     .route("/", valhallaRoutes(chain))
+    .route("/", personasRoutes(chain))
     .notFound((c) => c.json({ error: "Not found" }, 404))
     .onError((error, c) => {
-      // Log what failed and where, never the request body or headers.
-      console.error(
-        `${c.req.method} ${routePath(c)}: ${error instanceof Error ? error.message : "unknown error"}`,
-      );
+      // Log what failed and where, never the request body or headers. An error about JSON quotes it.
+      const isOurs = error instanceof Error && !(error instanceof SyntaxError);
+      console.error(`${c.req.method} ${routePath(c)}: ${isOurs ? error.message : "failed"}`);
       return c.json({ error: "Something went wrong" }, 500);
     });
 }
