@@ -50,6 +50,9 @@ const SMALL = 60;
 /** From here on a texel covers so many pixels that lines show steps. */
 const COARSE = 1.25;
 const FRAME = 1_000 / 60;
+/** Faces narrower than this wait a moment for their files, so that larger ones get theirs first. */
+const FIRST = 150;
+const LATER = 1_200;
 /** Canvases that are further away than this from the screen give their memory back. */
 const AROUND = "900px";
 /** A bone that has not moved, for still pictures. */
@@ -234,11 +237,17 @@ export class Face {
     this.hasAsked = true;
     const { kind, still } = this.sitter;
     const picture = still === undefined ? undefined : this.look(still);
-    const files = this.crowd.character(kind)?.then((character) => this.enter(character));
+    const files = this.files(kind)?.then((character) => character && this.enter(character));
     Promise.any([picture, files].filter((one) => one !== undefined)).catch(() => {
       // When it comes near again, it may work.
       this.hasAsked = false;
     });
+  }
+
+  private files(kind: Kind): Promise<Loaded | undefined> | undefined {
+    if (this.canvas.clientWidth >= FIRST || !this.crowd.options.load)
+      return this.crowd.character(kind);
+    return new Promise((done) => setTimeout(done, LATER)).then(() => this.crowd.character(kind));
   }
 
   private async look(address: string) {
