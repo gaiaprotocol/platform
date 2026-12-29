@@ -37,7 +37,7 @@ export const people: Character[] = [
   },
   { key: "half", name: "halfpaint", gods: [49], about: "Paints busts at night." },
   { key: "ember", name: "emberfall", gods: [127, 121, 123], about: "House of Embers." },
-  { key: "demo", name: "demo", gods: [47], about: "Eats first, posts later. #noodles" },
+  { key: "demo", name: "noodlegod", gods: [47], about: "Eats first, posts later. #noodles" },
   { key: "new", name: "newcomer", gods: [46], about: "Day two." },
   { key: "wreath", name: "oldwreath", gods: [0], about: "Older than the server." },
   { key: "far", gods: [720] },
