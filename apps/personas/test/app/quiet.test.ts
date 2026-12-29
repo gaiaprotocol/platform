@@ -61,6 +61,44 @@ describe("the line for news", () => {
     expect(calls.length).toBeLessThan(16);
   });
 
+  it("says since when it was down, by the clock of the server", () => {
+    const asked: string[] = [];
+    let speak = (_news: object | string) => {};
+    let hangUp = () => {};
+    class Socket extends EventTarget {
+      constructor(url: string) {
+        super();
+        asked.push(new URL(url).search);
+        speak = (news) =>
+          this.dispatchEvent(
+            Object.assign(new Event("message"), {
+              data: typeof news === "string" ? news : JSON.stringify(news),
+            }),
+          );
+        hangUp = () => this.dispatchEvent(new Event("close"));
+      }
+      send() {}
+      close() {}
+    }
+    vi.stubGlobal("WebSocket", Socket);
+    const heard = vi.fn();
+    const line = new Line(heard);
+    line.open();
+    speak({ t: "hello", at: 5_000_000, alerts: 0, posts: 0, followed: 0 });
+    vi.advanceTimersByTime(20 * SECOND);
+    speak("pong");
+    // The device sleeps, and notices much later that the line is dead.
+    vi.setSystemTime(Date.now() + HOUR);
+    hangUp();
+    vi.advanceTimersByTime(5 * SECOND);
+    expect(asked).toEqual(["", `?since=${5_000_000 + 20 * SECOND}`]);
+    // Whoever comes after someone else has missed nothing.
+    line.close();
+    line.open();
+    expect(asked.at(-1)).toBe("");
+    expect(heard).toHaveBeenCalledTimes(1);
+  });
+
   it("comes back soon when it was open for a while", () => {
     const calls = server(10 * MINUTE);
     new Line(() => {}).open();
