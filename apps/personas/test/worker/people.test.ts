@@ -1,6 +1,6 @@
 import { reset, runDurableObjectAlarm } from "cloudflare:test";
 import type { PageOf } from "@gaiaprotocol/personas";
-import type { Actor, BareAlert } from "@gaiaprotocol/personas/backstage";
+import type { Actor, BareAlert, BareEntry } from "@gaiaprotocol/personas/backstage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   fallAsleep,
@@ -52,6 +52,25 @@ describe("laurels, encores and bookmarks", () => {
     await get(stage().mark(ana, code, "encore", true));
   });
 
+  it("add up for whoever wrote the posts, as long as everyone sees them", async () => {
+    const [ana, ben, cy] = [person(), person(), person()];
+    const [one, two] = [await say(ana, "One"), await say(ana, "Two")];
+    for (const who of [ben, cy])
+      for (const { code } of [one, two]) await get(stage().mark(who, code, "laurel", true));
+    const total = async () => (await get(stage().dossier(visitor(), ana.account))).laurels;
+    expect(await total()).toBe(4);
+    await get(stage().mark(cy, one.code, "laurel", false));
+    expect(await total()).toBe(3);
+    await get(stage().hide(two.code, true));
+    expect(await total()).toBe(1);
+    await get(stage().hide(two.code, false));
+    expect(await total()).toBe(3);
+    await stage().erase(ben.account);
+    expect(await total()).toBe(1);
+    await get(stage().takeBack(ana, two.code));
+    expect(await total()).toBe(0);
+  });
+
   it("keep posts to find again, the last one first", async () => {
     const [ana, ben] = [person(), person()];
     const codes = [];
@@ -99,30 +118,52 @@ describe("following", () => {
     expect(await read(visitor(), "following")).toEqual([]);
   });
 
-  it("goes on for as long as there is something", async () => {
+  /** A lot by someone else, straight into the table. */
+  const drown = (loud: Actor, count: number) =>
+    inside((it) => {
+      const { id } = it["store"].arrive(loud, Date.now());
+      const first = it["store"].nextId();
+      it["store"]["run"](
+        `WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+         INSERT INTO posts (id, code, person, length, proclaimed, audience)
+         SELECT ? + i, 'code-' || i, ?, 0, 0, 'all' FROM n`,
+        count,
+        first,
+        id,
+      );
+    });
+
+  it("finds the few whom someone follows at once, however much others write", async () => {
     const [ana, quiet] = [person(), person()];
-    const loud = [person(), person(), person(), person(), person(), person()];
     await say(quiet, "Far down");
     await say(ana, "Hi");
     await get(stage().follow(ana, quiet.account, true));
-    await inside((it) => {
-      // A lot that this person does not follow, straight into the table.
-      const store = it["store"];
-      const { id } = store.arrive(loud[0] as Actor, Date.now());
-      for (let i = 0; i < 1_000; i++)
-        store["run"](
-          `INSERT INTO posts (id, code, person, length, proclaimed, audience) VALUES (?, ?, ?, 0, 0, 'all')`,
-          store.nextId(),
-          `code-${i}`,
-          id,
-        );
-    });
-    const first = await get(stage().timeline(ana, "following", null));
-    expect(first.items).toEqual([]);
-    expect(first.next).not.toBeNull();
-    const more = await get(stage().timeline(ana, "following", first.next));
-    expect(more.items.map(({ post }) => post.text)).toEqual(["Hi", "Far down"]);
-    expect(more.next).toBeNull();
+    await drown(person(), 1_000);
+    const { items, next } = await get(stage().timeline(ana, "following", null));
+    expect(items.map(({ post }) => post.text)).toEqual(["Hi", "Far down"]);
+    expect(next).toBeNull();
+  });
+
+  it("goes on for as long as there is something, when they are many", async () => {
+    const ana = person();
+    await say(ana, "Hi");
+    for (let i = 0; i < 25; i++) {
+      const quiet = person();
+      await say(quiet, `Far down ${i}`);
+      await get(stage().follow(ana, quiet.account, true));
+    }
+    await drown(person(), 1_000);
+    const seen: (string | undefined)[] = [];
+    let pages = 0;
+    for (let after: string | null = null; pages === 0 || after; pages++) {
+      const page: PageOf<BareEntry> = await get(stage().timeline(ana, "following", after));
+      // The first ones are all by someone else, and it says so instead of looking on and on.
+      if (!pages) expect(page).toEqual({ items: [], next: expect.any(String) });
+      seen.push(...page.items.map(({ post }) => post.text));
+      after = page.next;
+    }
+    expect(new Set(seen).size).toBe(26);
+    expect(seen).toHaveLength(26);
   });
 
   it("is counted, and ends when one blocks the other", async () => {
@@ -193,6 +234,9 @@ describe("following", () => {
       (await get(stage().suggestions(who))).map(({ account }) => account);
     expect((await names(ana))[0]).toBe(ben.account);
     expect(await names(cy)).toEqual([ana.account]);
+    // The list is a little old, but nobody is on it who has left.
+    await stage().erase(ben.account);
+    expect(await names(ana)).toEqual([cy.account]);
   });
 });
 
@@ -299,14 +343,18 @@ describe("alerts", () => {
 
 describe("someone's app that is open", () => {
   it("hears that there is something, and never what", async () => {
-    const [ana, ben, cy] = [person(), person(), person()];
-    for (const who of [ana, ben, cy]) await say(who, "Hi");
+    const [ana, ben, cy, dee] = [person(), person(), person(), person()];
+    for (const who of [ana, ben, cy, dee]) await say(who, "Hi");
     await get(stage().follow(ben, ana.account, true));
+    await get(stage().block(dee, ana.account, true));
     const [anas, bens, cys] = [await listen(ana), await listen(ben), await listen(cy)];
+    const dees = await listen(dee);
     const { code } = await say(ana, "Secret words");
     expect(await anas.rest()).toEqual([]);
     expect(await bens.rest()).toEqual([{ t: "post", god: ana.god, followed: true }]);
     expect(await cys.rest()).toEqual([{ t: "post", god: ana.god, followed: false }]);
+    // Not that there is something by someone whom they do not want to see.
+    expect(await dees.rest()).toEqual([]);
     await say(ben, "An answer", { answers: code });
     await get(stage().mark(cy, code, "laurel", true));
     expect(await anas.rest()).toEqual([{ t: "alert" }, { t: "alert" }]);

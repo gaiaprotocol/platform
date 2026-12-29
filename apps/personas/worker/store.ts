@@ -23,6 +23,7 @@ CREATE TABLE people (
   audience TEXT NOT NULL DEFAULT 'all',
   pinned INTEGER,
   posts INTEGER NOT NULL DEFAULT 0,
+  laurels INTEGER NOT NULL DEFAULT 0,  -- on those posts of theirs that everyone sees
   following INTEGER NOT NULL DEFAULT 0,
   followers INTEGER NOT NULL DEFAULT 0,
   seen INTEGER NOT NULL DEFAULT 0,     -- the alerts up to here
@@ -58,7 +59,10 @@ CREATE TABLE posts (
   swept INTEGER NOT NULL DEFAULT 0,    -- put away by whoever wrote the post that it answers
   state TEXT NOT NULL DEFAULT ''       -- gone, hidden or held
 );
-CREATE INDEX posts_person ON posts (person);
+-- Someone may write thousands of answers and two posts, or the other way around. Their page reads
+-- one kind without going through the other.
+CREATE INDEX posts_person_tops ON posts (person) WHERE parent IS NULL;
+CREATE INDEX posts_person_answers ON posts (person) WHERE parent IS NOT NULL;
 CREATE INDEX posts_top ON posts (id) WHERE parent IS NULL;
 CREATE INDEX posts_parent ON posts (parent) WHERE parent IS NOT NULL;
 
@@ -137,13 +141,14 @@ CREATE TABLE photos (
   key BLOB NOT NULL,                   -- what opens the file, sealed
   post INTEGER                         -- null until it is in one
 ) WITHOUT ROWID;
-CREATE INDEX photos_person ON photos (person, bytes);
+CREATE INDEX photos_person ON photos (person, post, bytes);
 
 -- Whoever reports may never have done anything else here. They are a fingerprint of their account.
 CREATE TABLE reports (
   post INTEGER NOT NULL,
   reporter TEXT NOT NULL,
   why TEXT NOT NULL,
+  counts INTEGER NOT NULL DEFAULT 1,   -- 0 once Gaia showed the post again
   PRIMARY KEY (post, reporter)
 ) WITHOUT ROWID;
 
@@ -212,6 +217,7 @@ export interface PersonRow {
   audience: Audience;
   pinned: number | null;
   posts: number;
+  laurels: number;
   following: number;
   followers: number;
   seen: number;
@@ -464,8 +470,6 @@ export class Store {
     this.run("UPDATE people SET pinned = ? WHERE id = ?", post, person);
   setSeen = (person: number, upTo: number) =>
     this.run("UPDATE people SET seen = ? WHERE id = ? AND seen < ?", upTo, person, upTo);
-  laurelsOf = (person: number) =>
-    this.count("SELECT sum(laurels) AS n FROM posts WHERE person = ? AND state = ''", person);
 
   /**
    * Whether Gaia shut someone out, with this account or with another one that had a wallet of
@@ -569,7 +573,10 @@ export class Store {
     );
     this.run("UPDATE people SET posts = max(0, posts - 1) WHERE id = ?", row.person);
     this.run("UPDATE people SET pinned = NULL WHERE id = ? AND pinned = ?", row.person, row.id);
-    if (row.state === "") this.countOn(row, -1);
+    if (row.state === "") {
+      this.countOn(row, -1);
+      this.countLaurels(row, -row.laurels);
+    }
     this.run("DELETE FROM tags WHERE post = ?", row.id);
     return this.dropPhotos("id = ?", row.photo ?? "");
   }
@@ -577,7 +584,14 @@ export class Store {
   /** Nobody but its writer gets a post any more, or everyone does again. */
   setState(row: PostRow, state: "" | "hidden" | "held") {
     this.run("UPDATE posts SET state = ? WHERE id = ?", state, row.id);
-    if ((row.state === "") !== (state === "")) this.countOn(row, state === "" ? 1 : -1);
+    if ((row.state === "") === (state === "")) return;
+    const by = state === "" ? 1 : -1;
+    this.countOn(row, by);
+    this.countLaurels(row, by * row.laurels);
+  }
+
+  private countLaurels({ person }: PostRow, by: number) {
+    if (by) this.run("UPDATE people SET laurels = max(0, laurels + ?) WHERE id = ?", by, person);
   }
 
   sweep = (post: number, on: boolean) =>
@@ -586,7 +600,10 @@ export class Store {
   /** Everything that someone wrote, some at a time. */
   postsBy = (person: number, count: number) =>
     this.all<PostRow>(
-      "SELECT * FROM posts WHERE person = ? AND state <> 'gone' ORDER BY id DESC LIMIT ?",
+      `SELECT * FROM posts WHERE person = ? AND parent IS NULL AND state <> 'gone'
+       UNION ALL SELECT * FROM posts WHERE person = ? AND parent IS NOT NULL AND state <> 'gone'
+       LIMIT ?`,
+      person,
       person,
       count,
     );
@@ -641,9 +658,8 @@ export class Store {
     );
   photosOf = (person: number, before: number, count: number) =>
     this.all<LineRow>(
-      `SELECT id, person, id AS post, 0 AS encore FROM posts
-       WHERE person = ? AND photo IS NOT NULL AND state <> 'gone' AND id < ?
-       ORDER BY id DESC LIMIT ?`,
+      `SELECT post AS id, person, post, 0 AS encore FROM photos
+       WHERE person = ? AND post < ? ORDER BY post DESC LIMIT ?`,
       person,
       before,
       count,
@@ -685,7 +701,8 @@ export class Store {
   }
 
   /** Each of these says whether it changed anything. */
-  giveLaurel(person: number, { id, person: owner }: PostRow, on: boolean): boolean {
+  giveLaurel(person: number, post: PostRow, on: boolean): boolean {
+    const { id, person: owner } = post;
     const changed = on
       ? this.all(
           `INSERT OR IGNORE INTO laurels (person, post, at, owner) VALUES (?, ?, ?, ?)
@@ -698,6 +715,7 @@ export class Store {
       : this.all("DELETE FROM laurels WHERE person = ? AND post = ? RETURNING post", person, id);
     if (!changed.length) return false;
     this.run("UPDATE posts SET laurels = laurels + ? WHERE id = ?", on ? 1 : -1, id);
+    if (post.state === "") this.countLaurels(post, on ? 1 : -1);
     return true;
   }
   giveEncore(person: number, { id, person: owner }: PostRow, on: boolean): boolean {
@@ -804,6 +822,10 @@ export class Store {
   blockedBy = (person: number) =>
     this.all<{ blocked: number }>("SELECT blocked FROM blocks WHERE person = ?", person).map(
       ({ blocked }) => blocked,
+    );
+  blockersOf = (blocked: number) =>
+    this.all<{ person: number }>("SELECT person FROM blocks WHERE blocked = ?", blocked).map(
+      ({ person }) => person,
     );
   hasBlocked = (person: number, blocked: number) =>
     this.count(
@@ -935,7 +957,7 @@ export class Store {
 
   // Reports
 
-  /** Answers how many people have reported the post, this one included. */
+  /** Answers how many people count who have reported the post, this one included. */
   report(post: number, reporter: string, why: ReportReason): number {
     this.run(
       "INSERT OR IGNORE INTO reports (post, reporter, why) VALUES (?, ?, ?)",
@@ -943,7 +965,12 @@ export class Store {
       reporter,
       why,
     );
-    return this.count("SELECT count(*) AS n FROM reports WHERE post = ?", post);
+    return this.count("SELECT sum(counts) AS n FROM reports WHERE post = ?", post);
+  }
+  /** Gaia found that a post was hidden wrongly: from here on it is as if it never was. */
+  unstrike(post: number) {
+    this.run("DELETE FROM strikes WHERE post = ?", post);
+    this.run("UPDATE reports SET counts = 0 WHERE post = ?", post);
   }
   openCase = (post: number, why: string, due: number) =>
     this.run(
@@ -1027,6 +1054,13 @@ export class Store {
    */
   erase(person: number) {
     this.run(
+      `UPDATE people SET laurels = max(0, laurels - lost.n) FROM (
+         SELECT owner, count(*) AS n FROM laurels JOIN posts ON posts.id = laurels.post
+         WHERE laurels.person = ? AND posts.state = '' GROUP BY owner
+       ) AS lost WHERE people.id = lost.owner`,
+      person,
+    );
+    this.run(
       "UPDATE posts SET laurels = laurels - 1 WHERE id IN (SELECT post FROM laurels WHERE person = ?)",
       person,
     );
@@ -1047,7 +1081,8 @@ export class Store {
       this.run(`DELETE FROM ${table} WHERE person = ?`, person);
     this.run(
       `UPDATE people SET erased_at = ?, god = 0, official = 0, about = NULL, about_length = 0,
-         audience = 'all', pinned = NULL, posts = 0, following = 0, followers = 0, wrote_at = NULL
+         audience = 'all', pinned = NULL, posts = 0, laurels = 0, following = 0, followers = 0,
+         wrote_at = NULL
        WHERE id = ?`,
       Date.now(),
       person,

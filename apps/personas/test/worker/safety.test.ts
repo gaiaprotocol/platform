@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { reset, runDurableObjectAlarm } from "cloudflare:test";
-import type { Actor } from "@gaiaprotocol/personas/backstage";
+import type { Actor, Answer } from "@gaiaprotocol/personas/backstage";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   fallAsleep,
@@ -450,6 +450,22 @@ describe("leaving", () => {
     });
   });
 
+  it("goes on when Cloudflare has given up on the alarm", async () => {
+    const ana = person();
+    await say(ana, "Mine");
+    await stage().erase(ana.account);
+    await vi.waitFor(() =>
+      inside(async (_, { storage }) => expect(await storage.getAlarm()).not.toBeNull()),
+    );
+    await inside((_, { storage }) => storage.deleteAlarm());
+    await fallAsleep();
+    // Anyone who looks at anything sets it again.
+    await read(visitor());
+    await vi.waitFor(async () => expect(await ring()).toBe(true));
+    const left = "SELECT count(*) AS n FROM posts WHERE body IS NOT NULL";
+    expect(await inside((it) => it["store"]["count"](left))).toBe(0);
+  });
+
   it("leaves no trace of them after a while, unless something was decided about them", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const [ana, cy, ben] = [person(), person(), person()];
@@ -491,6 +507,41 @@ describe("Gaia", () => {
     await get(stage().shutOut(id, false));
     await say(ana, "Thank you");
     await expect(get(stage().shutOut(9_999, true))).rejects.toThrow("nobody with this number");
+  });
+
+  it("can say that a post was hidden wrongly, and then nobody pays for it", async () => {
+    const [ana, ben] = [person(), person()];
+    const posts = [await say(ana, "One"), await say(ana, "Two"), await say(ana, "Three")];
+    await say(ben, "Hi");
+    await setUp({ text: async () => "bad" });
+    for (const { code } of posts) await get(stage().report(ben, code, "hate"));
+    await ring();
+    await setUp();
+    await expect(say(ana, "But")).rejects.toMatchObject({ status: 403 });
+    await get(stage().hide(posts[0]?.code ?? "", false));
+    await say(ana, "Thank you");
+    expect((await stage().numbers()).hidden).toBe(2);
+  });
+
+  it("is not overruled by those who had a post hidden before", async () => {
+    const { code } = await say(person(), "Unpopular");
+    const others = [person(), person(), person()];
+    const report = async (who: Actor) => {
+      await get(stage().report(who, code, "other"));
+      return stateOf(code, visitor());
+    };
+    for (const who of others) await report(who);
+    expect(await stateOf(code, visitor())).toBe("hidden");
+    await get(stage().hide(code, false));
+    for (const who of [...others, person(), person()]) expect(await report(who)).toBeUndefined();
+    expect(await report(person())).toBe("hidden");
+  });
+
+  it("hides a post once, however often it is told to", async () => {
+    const ana = person();
+    const { code } = await say(ana, "Hello");
+    for (let i = 0; i < 3; i++) await get(stage().hide(code, true));
+    expect((await get(stage().alerts(ana, null))).items).toHaveLength(1);
   });
 
   it("has posts that stay hidden deleted after a month, however many there are", async () => {
@@ -575,6 +626,53 @@ describe("a day", () => {
     await expect(say(ana, "More")).rejects.toThrow("used up what it has for one day");
     await useUp("read", 2_000_000);
     await expect(read(visitor())).rejects.toMatchObject({ status: 503 });
+  });
+
+  it("takes as much to read once there is a lot as it does at first", async () => {
+    const [me, busy] = [person(), person()];
+    const { code } = await say(me, "Top");
+    await say(busy, "Hi");
+    await inside((it) => {
+      const { store } = it as unknown as { store: { run: (query: string) => void } };
+      // 1,000 people with 20,000 posts, some of them answers, and one who only answers.
+      store.run(`WITH RECURSIVE n (i) AS (SELECT 10 UNION ALL SELECT i + 1 FROM n WHERE i < 1009)
+        INSERT INTO people (id, account, god, official, covered, since, posts, followers)
+        SELECT i, 'account-' || i, i, 0, 0, 1, 20, i % 97 FROM n`);
+      store.run(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
+        INSERT INTO posts (id, code, person, length, proclaimed, parent, audience)
+        SELECT i * 100, 'code-' || i, 10 + i * 7 % 1000, 0, 0,
+          iif(i % 3 = 0, i * 100 - 100, NULL), 'all' FROM n`);
+      store.run(`WITH RECURSIVE n (i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000)
+        INSERT INTO posts (id, code, person, length, proclaimed, parent, audience)
+        SELECT i * 100 + 7, 'busy-' || i, people.id, 0, 0, i * 100, 'all'
+        FROM n JOIN people ON account = '${busy.account}'`);
+      store.run(`INSERT INTO follows SELECT 1, id, id FROM people WHERE id BETWEEN 10 AND 109`);
+      Object.assign(it["store"].used, { read: 0, written: 0 });
+    });
+    await setUp();
+    const cost = async (work: () => Promise<Answer<unknown>>) => {
+      const read = () => inside((it) => it["store"].used.read);
+      const before = await read();
+      await get(work());
+      return (await read()) - before;
+    };
+    // What only one of many pays for: these lists are kept for a while.
+    await get(stage().timeline(me, "for-you", null));
+    await get(stage().suggestions(me));
+    const read = {
+      start: await cost(() => stage().standing(me)),
+      forYou: await cost(() => stage().timeline(me, "for-you", null)),
+      following: await cost(() => stage().timeline(me, "following", null)),
+      post: await cost(() => stage().conversation(me, code, null)),
+      suggestions: await cost(() => stage().suggestions(me)),
+      person: await cost(() => stage().dossier(me, busy.account)),
+      posts: await cost(() => stage().shelf(me, busy.account, "posts", null)),
+      replies: await cost(() => stage().shelf(me, busy.account, "replies", null)),
+      photos: await cost(() => stage().shelf(me, busy.account, "photos", null)),
+    };
+    console.info(JSON.stringify(read));
+    for (const [what, rows] of Object.entries(read))
+      expect(rows, what).toBeLessThan(what === "following" ? 900 : 300);
   });
 
   it("costs about what the plan says", async () => {

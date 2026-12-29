@@ -109,9 +109,16 @@ const TREND_PEOPLE = 3;
 const TREND_TIME = 3 * DAY;
 const TRENDS = 10;
 
-/** How far a page of the posts of those whom someone follows looks for them. */
+/**
+ * With so few that someone follows, each of them is asked for their newest. With more, one of them
+ * wrote every few posts, so a page looks through the posts of everyone, but only so far.
+ */
+const FEW = 20;
 const SCAN_STEP = 100;
 const MOST_SCANNED = 800;
+/** Who has the most followers changes slowly, and finding out reads everyone. */
+const POPULAR_AGE = 30 * MINUTE;
+const MOST_POPULAR = 60;
 /** So many posts above a post are shown with it. */
 const ABOVE = 12;
 /** How many of each kind one page of alerts is made of. */
@@ -192,6 +199,8 @@ export class Timeline extends DurableObject<Env> implements Backstage {
   private readonly tapping = new Pace(60, SECOND);
   private readonly reporting = new Pace(10, 10 * MINUTE);
   private uploading = 0;
+  /** Whether the alarm is known to be set since the timeline woke up. */
+  private isWatched = false;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -201,10 +210,7 @@ export class Timeline extends DurableObject<Env> implements Backstage {
     this.store = new Store(ctx.storage);
     this.meter = new Meter(this.store);
     this.rehearsal = this.store.recall("opened") === undefined;
-    if (this.store.recall("day") === undefined) {
-      this.store.keep("day", today());
-      this.wakeForTheNight();
-    }
+    if (this.store.recall("day") === undefined) this.store.keep("day", today());
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
@@ -217,6 +223,8 @@ export class Timeline extends DurableObject<Env> implements Backstage {
   ): Promise<Answer<T>> {
     try {
       if (!viewer.rehearsal) this.endRehearsal();
+      // Cloudflare gives up on an alarm that failed several times. Whoever comes next sets it again.
+      if (!this.isWatched) this.wake();
       if (this.meter.isUp("read")) throw new Problem(RESTING, 503);
       const value = await work();
       return { ok: true, value, covered: this.isCovered(viewer, this.personOf(viewer)) };
@@ -422,6 +430,12 @@ export class Timeline extends DurableObject<Env> implements Backstage {
     const { person } = viewing.reader;
     if (!person) return { items: [], next: null };
     const theirs = new Set([person.id, ...this.store.followedBy(person.id)]);
+    if (theirs.size <= FEW) {
+      const newest = [...theirs]
+        .flatMap((one) => this.store.linesOf(one, before, LIMITS.page + 1))
+        .sort((a, b) => b.id - a.id);
+      return this.pageOf(viewing, newest);
+    }
     const found: LineRow[] = [];
     let at = before;
     for (let read = 0; read < MOST_SCANNED; read += SCAN_STEP) {
@@ -567,7 +581,7 @@ export class Timeline extends DurableObject<Env> implements Backstage {
         following,
         followers,
         posts,
-        laurels: this.store.laurelsOf(person.id),
+        laurels: person.laurels,
         yours: {
           follows: Boolean(me && this.store.follows(me.id, person.id)),
           blocked: isBlocked,
@@ -627,13 +641,28 @@ export class Timeline extends DurableObject<Env> implements Backstage {
       const viewing = this.viewing(viewer);
       const { person, blocked } = viewing.reader;
       const known = new Set(person ? [person.id, ...this.store.followedBy(person.id)] : []);
-      const some = this.store
-        .popular(30)
+      const some = this.popular()
         .filter((id) => !known.has(id) && !blocked.has(id))
-        .slice(0, 3);
+        .slice(0, 6);
       viewing.meet(some);
-      return some.map((id) => viewing.ref(id));
+      // One or two may have left since the list was made.
+      return some
+        .map((id) => viewing.ref(id))
+        .filter(({ account }) => account !== null)
+        .slice(0, 3);
     });
+  }
+
+  private popular(): number[] {
+    const now = Date.now();
+    const kept = this.store.recall("popular");
+    const last = kept === undefined ? undefined : (JSON.parse(String(kept)) as Popular);
+    // At first there are few, and each new one matters.
+    if (last && now - last.at < (last.ids.length < MOST_POPULAR ? MINUTE : POPULAR_AGE))
+      return last.ids;
+    const ids = this.store.popular(MOST_POPULAR);
+    if (!this.meter.isUp("written")) this.store.keep("popular", JSON.stringify({ at: now, ids }));
+    return ids;
   }
 
   blocked(viewer: Viewer) {
@@ -1059,7 +1088,7 @@ export class Timeline extends DurableObject<Env> implements Backstage {
         at: Date.now(),
         key: this.secrets.close(key, photoPlace(id)),
       });
-      this.wakeForTheNight();
+      this.wake();
       return { id, ...size };
     } finally {
       this.uploading--;
@@ -1127,9 +1156,11 @@ export class Timeline extends DurableObject<Env> implements Backstage {
     here.delete(writer.id);
     if (!here.size) return;
     const followers = new Set(this.store.followersAmong(writer.id, here));
+    const blockers = new Set(this.store.blockersOf(writer.id));
     for (const socket of sockets) {
       const { person } = seatOf(socket);
-      if (person !== writer.id) send(socket, { t: "post", god, followed: followers.has(person) });
+      if (person === writer.id || blockers.has(person)) continue;
+      send(socket, { t: "post", god, followed: followers.has(person) });
     }
   }
 
@@ -1168,7 +1199,7 @@ export class Timeline extends DurableObject<Env> implements Backstage {
         this.store.setState(row, "held");
         this.forgetBoard();
       }
-      this.wakeAt(now);
+      this.wake();
       return null;
     });
   }
@@ -1268,9 +1299,8 @@ export class Timeline extends DurableObject<Env> implements Backstage {
         this.store.setState(row, "held");
         this.store.call(row.person, this.store.nextId(), row.id, "held");
       });
-      if (state === "waiting") this.wakeAt(now);
+      this.wake();
       if (state === "held") {
-        this.wakeForTheNight();
         this.tellAlert(row.person);
         if (row.parent === null) this.forgetBoard();
       }
@@ -1293,10 +1323,9 @@ export class Timeline extends DurableObject<Env> implements Backstage {
       const row = this.store.postCalled(code);
       if (!row || row.person !== person?.id || row.state !== "held")
         throw new Problem(NOT_THERE, 404);
-      const now = Date.now();
       this.store.objectTo(row.id);
-      this.store.openCase(row.id, "objection", now);
-      this.wakeAt(now);
+      this.store.openCase(row.id, "objection", Date.now());
+      this.wake();
       return null;
     });
   }
@@ -1327,11 +1356,17 @@ export class Timeline extends DurableObject<Env> implements Backstage {
     return this.answer({ rehearsal: this.rehearsal }, () => {
       const row = this.store.postCalled(code);
       if (!row || row.state === "gone") throw new Problem("There is no such post.", 404);
-      if (on) this.hidePost(row, Date.now(), false);
-      else if (row.state !== "") {
+      const now = Date.now();
+      if (on && row.state !== "hidden") this.hidePost(row, now, false);
+      if (on || row.state === "") return null;
+      this.store.together(() => {
         this.store.settleClaims(row.id, "kept");
+        this.store.closeCase(row.id);
+        this.store.unstrike(row.id);
+        if (this.store.strikesAgainst(row.person, now - WEEK) < STRIKES_TO_MUTE)
+          this.store.mute(row.person, 0);
         this.showPost(row);
-      }
+      });
       return null;
     });
   }
@@ -1398,39 +1433,48 @@ export class Timeline extends DurableObject<Env> implements Backstage {
     });
     this.forgetBoard();
     this.startAgain(person.id);
-    this.wakeAt(Date.now());
+    this.wake();
   }
 
-  /** Deletes some of what those who left had written. Says whether there is more. */
-  private clearAfter(count: number): boolean {
+  /** Deletes some of what those who left had written. The rest comes with the next alarm. */
+  private clearAfter(count: number) {
     for (const person of this.store.leaving()) {
       const posts = this.store.postsBy(person, count);
       for (const row of posts) this.removePost(row);
-      if (posts.length === count) return true;
+      if (posts.length === count) return;
       this.deletePhotos(this.store.dropPhotos("person = ?", person));
       this.store.forget(`leaving:${person}`);
     }
-    return false;
   }
 
-  /** Sets the alarm, unless it goes off before anyway. */
-  private wakeAt(time: number) {
+  /** When there is something to do that nobody asks for. */
+  private nextDue = () =>
+    Math.min(
+      this.store.leaving().length ? Date.now() : FAR_FUTURE,
+      this.store.nextCase() ?? FAR_FUTURE,
+      this.store.nextClaim() ?? FAR_FUTURE,
+      midnight(),
+    );
+
+  /** Sets the alarm, unless it goes off in time anyway. */
+  private wake() {
     const set = async () => {
       const next = await this.ctx.storage.getAlarm();
-      if (next === null || next > time) await this.ctx.storage.setAlarm(time);
+      const due = this.nextDue();
+      if (next === null || next > due) await this.ctx.storage.setAlarm(due);
+      this.isWatched = true;
     };
     this.ctx.waitUntil(set().catch((error: unknown) => logFailure("An alarm", error)));
   }
-  private wakeForTheNight = () => this.wakeAt(midnight());
 
   override async alarm() {
     const now = Date.now();
-    let more = false;
+    this.isWatched = false;
     try {
       const cases = this.store.casesDue(now, CASES_AT_ONCE);
       await Promise.all(cases.map((one) => this.settle(one, now)));
       this.endClaims(now);
-      more = this.clearAfter(100);
+      this.clearAfter(100);
       if (this.store.recall("day") !== today(now)) {
         this.startDay(now);
         await this.deleteLeftovers();
@@ -1438,13 +1482,8 @@ export class Timeline extends DurableObject<Env> implements Backstage {
     } finally {
       this.countRows();
     }
-    const next = Math.min(
-      more ? now : FAR_FUTURE,
-      this.store.nextCase() ?? FAR_FUTURE,
-      this.store.nextClaim() ?? FAR_FUTURE,
-      midnight(),
-    );
-    await this.ctx.storage.setAlarm(Math.max(now + SECOND, next));
+    await this.ctx.storage.setAlarm(Math.max(now + SECOND, this.nextDue()));
+    this.isWatched = true;
   }
 
   /** Nobody objected for a month, so what was held is hidden for good. */
@@ -1482,6 +1521,10 @@ export class Timeline extends DurableObject<Env> implements Backstage {
 interface Trending {
   at: number;
   tags: { tag: string; posts: number }[];
+}
+interface Popular {
+  at: number;
+  ids: number[];
 }
 
 /** For reading a post without anyone looking at it. */
