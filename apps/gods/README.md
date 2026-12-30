@@ -13,7 +13,7 @@ People sign in with a wallet, through [`@gaiaprotocol/wallet`](../../packages/wa
 
 Astro builds static pages; React islands do the interactive parts. A small Worker (`worker/index.ts`) serves `/god/{id}` and `/god-viewer/{id}` from one static page each, with the god's own title, preview image and data filled in. It reads the god from `gaia-api` through a service binding.
 
-The animation is drawn by [`@gaiaprotocol/god-player`](../../packages/god-player), our own WebGL player, from the files in `public/animations`. Their texture pages were converted from PNG to WebP (quality 90, lossless alpha), 40 MB down to 7.6 MB. `public/parts` holds 128 px previews of every part layer, also in WebP.
+The animation is drawn by [`@gaiaprotocol/god-player`](../../packages/god-player), our own WebGL player, from the files in `public/animations`. They name the parts on their own, apart from the catalog in `packages/gods` that still images are made from; `test/parts.test.ts` checks that a name means the same picture in both. After changing one of these files, set `CHANGED` in `src/lib/characters.ts`. Their texture pages were converted from PNG to WebP (quality 90, lossless alpha), 40 MB down to 7.6 MB. `public/parts` holds 128 px previews of every part layer, also in WebP.
 
 Pages carry a Content Security Policy with hashes for every inline script (`packages/wallet/src/astro.ts`). Only `/god-viewer/*` may be framed by other sites.
 
