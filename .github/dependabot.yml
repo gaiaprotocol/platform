@@ -9,6 +9,13 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    ignore:
+      # These are the types of the Node that we run, which .node-version names.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # What can be on TypeScript 7 is. pnpm-workspace.yaml says why the rest stays on 6.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
