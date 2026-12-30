@@ -47,6 +47,8 @@ pnpm wrangler versions upload
 pnpm wrangler versions deploy
 ```
 
+Leave the site as it is until Valhalla opens. The policies in here already describe Valhalla as open, and [its README](apps/valhalla/README.md#opening-it) says when they go up.
+
 ## Working here
 
 Read [AGENTS.md](AGENTS.md) first. It applies to people and coding agents alike.
