@@ -1,5 +1,7 @@
 // Answers personas, valhalla and token.gaia.cc until the new apps take
 // those addresses back. The addresses of the policies lead to gaiaprotocol.com.
+// It also forwards app-server.gaia.cc to sigor.com, until the contracts of the Sigor NFTs
+// have moved to nft.sigor.com themselves.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "gaia-closed",

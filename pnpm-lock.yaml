@@ -505,24 +505,6 @@ importers:
         specifier: 'catalog:'
         version: 4.177.0(@types/node@24.19.5)(vitest@5.1.2(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)))
 
-  apps/sigor-nfts:
-    devDependencies:
-      '@types/node':
-        specifier: ^24.19.5
-        version: 24.19.5
-      sharp:
-        specifier: ^0.35.6
-        version: 0.35.6(@types/node@24.19.5)
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.2(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))
-      wrangler:
-        specifier: 'catalog:'
-        version: 4.177.0(@types/node@24.19.5)(vitest@5.1.2(@types/node@24.19.5)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)))
-
   apps/site:
     dependencies:
       '@fontsource-variable/inter':
@@ -9655,6 +9637,7 @@ snapshots:
       '@img/sharp-win32-ia32': 0.35.6
       '@img/sharp-win32-x64': 0.35.6
       '@types/node': 24.19.5
+    optional: true
 
   sharp@0.35.6(@types/node@26.6.12):
     dependencies:
