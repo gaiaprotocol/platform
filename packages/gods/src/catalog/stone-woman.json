@@ -189,12 +189,7 @@
         "name": "Flower Crown",
         "images": [{ "path": "woman/6-front-acce/10.png", "drawOrder": 700 }]
       },
-      { "name": "Earrings", "images": [{ "path": "woman/6-front-acce/11.png", "drawOrder": 700 }] },
-      {
-        "name": "Flower",
-        "images": [{ "path": "woman/6-front-acce/4.png", "drawOrder": 700 }],
-        "condition": { "part": "Front Accessory", "values": ["Flower"] }
-      }
+      { "name": "Earrings", "images": [{ "path": "woman/6-front-acce/11.png", "drawOrder": 700 }] }
     ]
   },
   {

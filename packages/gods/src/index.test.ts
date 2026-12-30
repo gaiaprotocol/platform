@@ -6,7 +6,6 @@ import {
   GENDERS,
   layersOf,
   type Look,
-  partsFor,
   skinsOf,
 } from "./index.ts";
 
@@ -78,19 +77,6 @@ describe("layersOf", () => {
     const parts = { Hair: "Black Long", Accessory: "Head Ring" };
     const top = layersOf({ type: "Water", gender: "Woman", parts }).map((l) => l.path);
     expect(top).toEqual(["water/woman/hair/black/0.png", "water/woman/acce/19.png"]);
-  });
-});
-
-describe("partsFor", () => {
-  // There is no picture of a flower for a Stone Woman. The god that has one keeps
-  // the wreath that its animation always showed.
-  it("offers a Stone Woman no flower, unless she has it", () => {
-    const category = categoriesOf("Stone", "Woman").find((c) => c.name === "Front Accessory");
-    const offered = (look: Look) => partsFor(category ?? expect.fail(), look).map((p) => p.name);
-    const flower = { ...stoneWoman, parts: { ...stoneWoman.parts, "Front Accessory": "Flower" } };
-    expect(offered(stoneWoman)).not.toContain("Flower");
-    expect(offered(flower)).toContain("Flower");
-    expect(skinsOf(flower)).toContain("Front Accessory/Flower");
   });
 });
 
