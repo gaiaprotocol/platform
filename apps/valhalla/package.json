@@ -34,7 +34,7 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@cloudflare/vitest-plugin": "^1.13.0",
-    "@cloudflare/workers-types": "^5.20261201.0",
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
