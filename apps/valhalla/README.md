@@ -106,12 +106,15 @@ An address under gaia.cc would not stay a secret. Cloudflare gets a certificate 
 
 ### Opening it
 
-1. Take valhalla.gaia.cc off `apps/closed`, put `routes` back in `wrangler.jsonc`, deploy this Worker, and delete its secret `PREVIEW_ORIGIN`. Notifications lead to valhalla.gaia.cc from then on.
-2. Deploy `apps/site` with the day of the opening in `src/pages/privacy.astro` and `src/pages/child-safety-policy.astro`.
-3. `pnpm wrangler secret put OUR_WALLETS` in `apps/api`, with every wallet that is `ours:` among the guests. The guests are gone after the next step. The hall remembers their accounts and covers them all the same, but gaia-api would no longer mark the browsers in which they sign in.
-4. `pnpm wrangler secret put VALHALLA_GUESTS` in `apps/api`, with the word `everyone`. From then on everyone with a god can come in.
-5. Change what `apps/site`, `apps/gods` and `apps/closed` say about Valhalla.
-6. Delete the Worker of the preview, and `PREVIEW_ORIGIN` in gaia-api. Whoever has the preview on their home screen removes it there and adds valhalla.gaia.cc instead.
+Deploy everything from one branch that has all of what is live, best from `main` once it is merged there. Personas shares gaia-api and the room for photos with this app. From a branch without it, gaia-api would close Personas for those who are trying it, and the hall would keep more photos than there is room for. An older `packages/gods` would bring wrong names of accessories back.
+
+1. Sign in at gods.gaia.cc in every browser that the people who run Gaia use. That covers the browser. Whatever the trial covered does not count, because its cookies belong to another address.
+2. Put `routes` back in `wrangler.jsonc`, `pnpm build && pnpm wrangler deploy`, and delete the secret `PREVIEW_ORIGIN` of this Worker. Until then valhalla.gaia.cc belongs to the Worker `gaia-closed`. That is not written down in `apps/closed`, so there is nothing to take out: wrangler asks whether to take the address over, and in a script it does so without asking. Notifications lead to valhalla.gaia.cc from then on. Only the guests can come in so far, so there is time to try it at its own address.
+3. Deploy `apps/site` with the day of the opening as `since` in `src/pages/privacy.astro` and `src/pages/child-safety-policy.astro`.
+4. See to it that every wallet that is `ours:` among the guests is in the secret `OUR_WALLETS` of gaia-api too. The guests are gone after the next step. The hall remembers their accounts and covers them all the same, but gaia-api would no longer mark the browsers in which they sign in. `pnpm wrangler secret list` in `apps/api` says whether there is such a secret, but not what is in it.
+5. `pnpm wrangler secret put VALHALLA_GUESTS` in `apps/api`, with the word `everyone`. From then on everyone with a god can come in, and those who borrowed one cannot any more. Open the app with each account of ours that has a god before you tell anyone of the opening: it has to say “Covered for you”.
+6. Change what `apps/site`, `apps/gods`, `apps/closed` and the READMEs say about Valhalla.
+7. Delete the Worker of the preview, and take its address out of `PREVIEW_ORIGIN` in gaia-api. While Personas is being tried, its own address has to stay in there. Nobody can read what is in a secret, so put it in again without the one of Valhalla. Whoever has the preview on their home screen removes it there and adds valhalla.gaia.cc instead.
 
 ### Later
 
