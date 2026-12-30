@@ -20,7 +20,7 @@
     "@foundry-rs/forge": "1.7.1",
     "@gaiaprotocol/chains": "workspace:*",
     "@types/node": "^24.0.0",
-    "forge-std": "github:foundry-rs/forge-std#v1.16.1",
+    "forge-std": "github:foundry-rs/forge-std#v1.18.0",
     "typescript": "catalog:",
     "viem": "catalog:",
     "vitest": "catalog:"
