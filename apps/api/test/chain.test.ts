@@ -81,6 +81,13 @@ describe("reading transfers", () => {
     expect(asked.at(-1)?.host).not.toBe(asked[0]?.host);
   });
 
+  it("waits for no answer that another run asked for", async () => {
+    const asked = playNodes(() => true);
+    const run = () => chainReader.transfersAfter(SAFE - 10n);
+    await Promise.all([run(), run()]);
+    expect(asked).toHaveLength(4);
+  });
+
   it("asks for no transfers while no new block is safe to read", async () => {
     const asked = playNodes(() => true);
     expect(await chainReader.transfersAfter(SAFE)).toMatchObject({ transfers: [], block: SAFE });

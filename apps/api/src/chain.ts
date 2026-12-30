@@ -204,6 +204,8 @@ export const chainReader: ChainReader = {
     askUpToDate(transferNodes, async ({ node, span }) => {
       // The same node says how far there is to read. Another one may not have those blocks yet, and
       // would answer that nothing happened in them.
+      // Not getBlockNumber: viem puts it only once for all who ask at the same time. That can be
+      // another run of this Worker, and when that one is ended, the answer never gets here.
       const { number, timestamp } = await node.getBlock();
       const safe = number - CONFIRMATIONS;
       const transfers: Transfer[] = [];
