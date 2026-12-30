@@ -19,7 +19,7 @@
     "@base-org/account": "^2.6.0",
     "@tanstack/react-query": "^5.108.9",
     "@walletconnect/ethereum-provider": "^2.26.2",
-    "lucide-react": "^1.0.0",
+    "lucide-react": "^1.96.0",
     "viem": "catalog:",
     "wagmi": "^3.7.12"
   },

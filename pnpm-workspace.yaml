@@ -6,9 +6,9 @@ packages:
 # One version per dependency across the workspace. Refer to them as "catalog:".
 catalog:
   typescript: ^7.1.2
-  viem: ^2.0.0
+  viem: ^2.58.15
   vitest: ^5.1.2
-  wrangler: ^4.170.0
+  wrangler: ^4.177.0
 
 catalogs:
   # astro check still needs the TypeScript 6 language service. packages/wallet is on it
