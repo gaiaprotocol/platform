@@ -338,7 +338,7 @@ outer/9
 bounds:0,1622,424,213
 
 water-woman_3.png
-size:1024,512
+size:1024,1024
 scale:0.5
 bhair/white/2
 bounds:591,247,242,242
@@ -360,3 +360,7 @@ inner/8
 bounds:0,284,307,205
 outer/3
 bounds:833,284,184,205
+hair/half/0
+bounds:2,514,217,286
+mouth/14
+bounds:224,514,56,43

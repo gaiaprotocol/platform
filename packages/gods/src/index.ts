@@ -62,9 +62,9 @@ export const partsFor = (category: Category, look: Look): Part[] =>
   category.parts.filter((part) => fits(part, look));
 
 /**
- * The parts this look actually shows. Some minted gods carry names the catalog
- * does not know (an old name, or a trait of another element); those draw
- * nothing, exactly as in their current images.
+ * The parts this look actually shows. A name the catalog does not know draws
+ * nothing, and neither does a trait of another element, which gods keep from
+ * the time when their element could change.
  */
 export function shownParts(look: Look): Map<string, Part> {
   const shown = new Map<string, Part>();

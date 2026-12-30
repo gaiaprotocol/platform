@@ -167,20 +167,23 @@
         "images": [{ "path": "woman/6-front-acce/2.png", "drawOrder": 700 }]
       },
       {
-        "name": "Laurel Wreath",
+        "name": "Gold Laurel Wreath",
         "images": [{ "path": "woman/6-front-acce/3.png", "drawOrder": 700 }]
       },
-      { "name": "Blindfold", "images": [{ "path": "woman/6-front-acce/4.png", "drawOrder": 700 }] },
-      { "name": "Glasses", "images": [{ "path": "woman/6-front-acce/5.png", "drawOrder": 700 }] },
+      {
+        "name": "Laurel Wreath",
+        "images": [{ "path": "woman/6-front-acce/4.png", "drawOrder": 700 }]
+      },
+      { "name": "Blindfold", "images": [{ "path": "woman/6-front-acce/5.png", "drawOrder": 700 }] },
+      { "name": "Glasses", "images": [{ "path": "woman/6-front-acce/6.png", "drawOrder": 700 }] },
       {
         "name": "Sun Glasses",
-        "images": [{ "path": "woman/6-front-acce/6.png", "drawOrder": 700 }]
+        "images": [{ "path": "woman/6-front-acce/7.png", "drawOrder": 700 }]
       },
       {
         "name": "White Mask",
-        "images": [{ "path": "woman/6-front-acce/7.png", "drawOrder": 700 }]
+        "images": [{ "path": "woman/6-front-acce/8.png", "drawOrder": 700 }]
       },
-      { "name": "Flower", "images": [{ "path": "woman/6-front-acce/8.png", "drawOrder": 700 }] },
       { "name": "VR", "images": [{ "path": "woman/6-front-acce/9.png", "drawOrder": 700 }] },
       {
         "name": "Flower Crown",
