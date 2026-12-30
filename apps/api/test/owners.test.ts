@@ -35,55 +35,48 @@ beforeEach(async () => {
 
 describe("following transfers", () => {
   it("copies the newest holder of each god and remembers the block it reached", async () => {
-    const asked: [bigint, bigint][] = [];
+    const asked: bigint[] = [];
     const chain = fakeChain({
-      safeBlock: async () => 150n,
-      transfers: async (from, to): Promise<Transfer[]> => {
-        asked.push([from, to]);
-        return [
+      transfersAfter: async (after) => {
+        asked.push(after);
+        const transfers: Transfer[] = [
           { tokenId: 1, to: ALICE },
           { tokenId: 2, to: ALICE },
           { tokenId: 1, to: BOB },
         ];
+        return { transfers, block: 150n };
       },
     });
     expect(await followTransfers(env.DB, chain)).toEqual({ changed: 2, block: 150 });
-    expect(asked).toEqual([[101n, 150n]]);
+    expect(asked).toEqual([100n]);
     expect(await ownerOf(1)).toBe(BOB.toLowerCase());
     expect(await ownerOf(2)).toBe(ALICE.toLowerCase());
     expect(await ownerOf(3)).toBe("0x00000000000000000000000000000000000000c3");
     expect(await reached()).toBe(150);
   });
 
-  it("reads at most 2,000 blocks a run, so a job that fell behind catches up in steps", async () => {
-    const asked: [bigint, bigint][] = [];
+  it("goes on from the block where the last run had to stop", async () => {
+    const asked: bigint[] = [];
     const chain = fakeChain({
-      safeBlock: async () => 90_000n,
-      transfers: async (from, to) => {
-        asked.push([from, to]);
-        return [];
+      transfersAfter: async (after) => {
+        asked.push(after);
+        return { transfers: [], block: after + 500n };
       },
     });
     await followTransfers(env.DB, chain);
     await followTransfers(env.DB, chain);
-    expect(asked).toEqual([
-      [101n, 2_100n],
-      [2_101n, 4_100n],
-    ]);
+    expect(asked).toEqual([100n, 600n]);
   });
 
   it("waits while no new block is safe to read", async () => {
-    const chain = fakeChain({
-      safeBlock: async () => 100n,
-      transfers: async () => expect.fail("nothing to read"),
-    });
+    const chain = fakeChain({ transfersAfter: async (block) => ({ transfers: [], block }) });
     expect(await followTransfers(env.DB, chain)).toEqual({ changed: 0, block: 100 });
+    expect((await db.select().from(jobs).get())?.finishedAt).toEqual(new Date(0));
   });
 
   it("changes nothing when the chain fails, so the next run tries the same blocks", async () => {
     const chain = fakeChain({
-      safeBlock: async () => 150n,
-      transfers: async () => {
+      transfersAfter: async () => {
         throw new Error("rpc down");
       },
     });

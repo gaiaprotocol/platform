@@ -21,13 +21,25 @@ const NODES = {
   [mainnet.id]: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"],
   [base.id]: ["https://mainnet.base.org", "https://base-rpc.publicnode.com"],
 };
+/**
+ * Nodes that we ask for transfers, with the most blocks that each of them reads at once. More than
+ * two, because all of them turn a Worker away at times: they count requests by address, and it has
+ * its addresses in common with the Workers of many others.
+ */
+const TRANSFER_NODES = [
+  { url: "https://mainnet.gateway.tenderly.co", span: 1_500n },
+  { url: "https://ethereum-rpc.publicnode.com", span: 2_000n },
+  { url: "https://eth.drpc.org", span: 100n },
+];
 /** Someone is waiting for most answers, so the next node gets its turn soon. */
 const TIMEOUT_MS = 5_000;
 
 const anyNode = (urls: string[]) =>
   fallback(
     urls.map((url) => http(url, { timeout: TIMEOUT_MS })),
-    { retryCount: 1 },
+    // Nobody is asked a second time. Before that, viem waits for as long as the last node wants to
+    // be left alone (Retry-After), and that can be longer than the 15 minutes a job may take.
+    { retryCount: 0 },
   );
 const clients = {
   [mainnet.id]: createPublicClient({ chain: mainnet, transport: anyNode(NODES[mainnet.id]) }),
@@ -36,6 +48,11 @@ const clients = {
 
 /** Blocks to wait before trusting a transfer, so that a reorganized chain cannot leave a wrong owner behind. */
 const CONFIRMATIONS = 12n;
+/**
+ * How often one node is asked for transfers in a row. A run has 10 ms of CPU. Even the node with the
+ * smallest steps gets through 100 minutes of Ethereum with this, and a run comes every ten minutes.
+ */
+const STEPS = 5;
 
 const transferEvent = parseAbiItem(
   "event Transfer(address indexed from, address indexed to, uint256 indexed tokenId)",
@@ -79,10 +96,11 @@ export interface ChainReader {
   readNow(about: { people?: Address[][]; names?: string[] }): Promise<Now>;
   /** Who holds a god right now; null when the token does not exist. */
   ownerOf(tokenId: number): Promise<Address | null>;
-  /** The newest block that has enough confirmations to rely on. */
-  safeBlock(): Promise<bigint>;
-  /** Transfers of The Gods in these blocks, oldest first. */
-  transfers(fromBlock: bigint, toBlock: bigint): Promise<Transfer[]>;
+  /**
+   * Transfers of The Gods after this block, oldest first, and the block they were read up to. That
+   * is the same block when nothing new is safe to read, and not the newest one when there is much.
+   */
+  transfersAfter(block: bigint): Promise<{ transfers: Transfer[]; block: bigint }>;
 }
 
 /**
@@ -114,12 +132,13 @@ export async function askUpToDate<Node, Answer extends { timestamp: bigint }>(
 }
 
 const ethereum = clients[mainnet.id];
-const ethereumNodes = NODES[mainnet.id].map((url) =>
+const nodeAt = (url: string) =>
   createPublicClient({
     chain: mainnet,
     transport: http(url, { timeout: TIMEOUT_MS, retryCount: 0 }),
-  }),
-);
+  });
+const ethereumNodes = NODES[mainnet.id].map(nodeAt);
+const transferNodes = TRANSFER_NODES.map(({ url, span }) => ({ node: nodeAt(url), span }));
 
 export const chainReader: ChainReader = {
   verifyContractSignature: ({ chainId, ...rest }) => clients[chainId].verifyMessage(rest),
@@ -181,15 +200,33 @@ export const chainReader: ChainReader = {
       throw error;
     }
   },
-  safeBlock: async () => (await ethereum.getBlockNumber()) - CONFIRMATIONS,
-  async transfers(fromBlock, toBlock) {
-    const logs = await ethereum.getLogs({
-      address: contracts.gods.address,
-      event: transferEvent,
-      fromBlock,
-      toBlock,
-      strict: true,
-    });
-    return logs.map((log) => ({ tokenId: Number(log.args.tokenId), to: log.args.to }));
-  },
+  transfersAfter: (after) =>
+    askUpToDate(transferNodes, async ({ node, span }) => {
+      // The same node says how far there is to read. Another one may not have those blocks yet, and
+      // would answer that nothing happened in them.
+      const { number, timestamp } = await node.getBlock();
+      const safe = number - CONFIRMATIONS;
+      const transfers: Transfer[] = [];
+      let block = after;
+      for (let step = 0; step < STEPS && block < safe; step++) {
+        const toBlock = safe - block > span ? block + span : safe;
+        try {
+          const logs = await node.getLogs({
+            address: contracts.gods.address,
+            event: transferEvent,
+            fromBlock: block + 1n,
+            toBlock,
+            strict: true,
+          });
+          for (const { args } of logs)
+            transfers.push({ tokenId: Number(args.tokenId), to: args.to });
+        } catch (error) {
+          if (step === 0) throw error;
+          // What it told us before counts all the same. The next run goes on from there.
+          break;
+        }
+        block = toBlock;
+      }
+      return { timestamp, transfers, block };
+    }),
 };

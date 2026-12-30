@@ -24,8 +24,7 @@ export const fakeChain = ({
   }),
   verifyContractSignature: async () => false,
   ownerOf: async () => null,
-  safeBlock: async () => 0n,
-  transfers: async () => [],
+  transfersAfter: async (block) => ({ transfers: [], block }),
   ...overrides,
 });
 
