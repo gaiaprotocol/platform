@@ -1,12 +1,15 @@
 import { readFileSync } from "node:fs";
-import { categoriesOf, ELEMENTS, GENDERS } from "@gaiaprotocol/gods";
+import { parseAtlas, Skeleton, type SkeletonData } from "@gaiaprotocol/god-player";
+import { categoriesOf, type Element, ELEMENTS, type Gender, GENDERS } from "@gaiaprotocol/gods";
 import { expect, it } from "vitest";
 
-interface Animation {
-  skins: {
-    name: string;
-    attachments?: Record<string, Record<string, { name?: string; path?: string }>>;
-  }[];
+/** The animation files of an element and gender. */
+function animation(type: Element, gender: Gender) {
+  const read = (extension: string) => {
+    const file = `../public/animations/god-${type}-${gender}.${extension}`.toLowerCase();
+    return readFileSync(new URL(file, import.meta.url), "utf8");
+  };
+  return { data: JSON.parse(read("json")) as SkeletonData, pages: parseAtlas(read("atlas")) };
 }
 
 /** Parts that move with other pictures than their still image has. */
@@ -19,10 +22,6 @@ const OTHER_PICTURES = [
   "Fire Man Face/Psionic",
   "Fire Woman Face/Psionic",
   "Fire Woman Face/Eye Beam",
-  // Mistakes in the animation files: these gods move with the mouth or hair of another part.
-  "Water Man Mouth/Smile",
-  "Water Woman Mouth/Gold Evil",
-  "Water Woman Hair/Long Wavy",
 ];
 
 const withoutFolder = (path: string) => path.replace(/^[^/]+\//, "");
@@ -42,8 +41,7 @@ const picture = (path: string) =>
 it.each(ELEMENTS.flatMap((type) => GENDERS.map((gender) => [type, gender] as const)))(
   "moves a %s %s with the pictures of its still image",
   (type, gender) => {
-    const file = `../public/animations/god-${type}-${gender}.json`.toLowerCase();
-    const { skins } = JSON.parse(readFileSync(new URL(file, import.meta.url), "utf8")) as Animation;
+    const { skins } = animation(type, gender).data;
     const others: string[] = [];
     for (const category of categoriesOf(type, gender)) {
       // The one background of Fire and Stone is part of the animation, not a skin.
@@ -64,3 +62,35 @@ it.each(ELEMENTS.flatMap((type) => GENDERS.map((gender) => [type, gender] as con
     expect(others.toSorted()).toEqual(known.toSorted());
   },
 );
+
+/**
+ * Pieces that the exported files did not have, or had somewhere else. The numbers are where the
+ * layers of the still image have them: left, top, right and bottom in its 1024 pixels.
+ */
+const PLACES: [Element, Gender, string, [number, number, number, number]][] = [
+  ["Water", "Man", "Mouth/Smile", [442, 420, 586, 526]],
+  ["Water", "Woman", "Mouth/Gold Evil", [456, 411, 568, 497]],
+  ["Water", "Woman", "Hair/Long Wavy", [295, 68, 729, 640]],
+  // Its end hangs 20 pixels lower, to stay behind the shoulders when it swings.
+  ["Water", "Woman", "Back Hair/Long Wavy", [251, 54, 777, 712 + 20]],
+  ["Water", "Woman", "Accessory/Scar", [546, 209, 612, 458]],
+];
+
+it.each(PLACES)("rests a %s %s's %s where the still image has it", (type, gender, name, place) => {
+  const { data, pages } = animation(type, gender);
+  const skeleton = new Skeleton({ ...data, animations: { rest: {} } }, pages, [name]);
+  skeleton.pose("rest", 0);
+  const slots = data.skins.find((skin) => skin.name === name)?.attachments ?? {};
+  const across: number[] = [];
+  const down: number[] = [];
+  for (const slot of Object.keys(slots)) {
+    const at = skeleton.slots.find((candidate) => candidate.name === slot) ?? expect.fail(slot);
+    // There is none when the atlas does not know the picture.
+    const piece = skeleton.attachmentOf(at) ?? expect.fail(`${name} draws nothing in ${slot}`);
+    skeleton
+      .worldVertices(at, piece)
+      .forEach((value, i) => (i % 2 ? down.push(512 - value) : across.push(512 + value)));
+  }
+  const box = [Math.min(...across), Math.min(...down), Math.max(...across), Math.max(...down)];
+  box.forEach((edge, i) => expect(edge, `${box}`).toBeCloseTo(place[i] ?? Number.NaN, 0));
+});
