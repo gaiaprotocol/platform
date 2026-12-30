@@ -13,7 +13,7 @@ The monorepo behind [Gaia Protocol](https://gaiaprotocol.com): its apps, shared 
 | `apps/personas`       | Where The Gods' holders post and everyone can read: a site, its server  |
 | `apps/api`            | api.gaia.cc on Cloudflare Workers, D1 and Hono                          |
 | `apps/closed`         | Notice on the addresses of apps we are rebuilding                       |
-| `apps/sigor-nfts`     | app-server.gaia.cc: metadata and pictures of the Sigor NFTs on Kaia     |
+| `apps/sigor-nfts`     | nft.sigor.com: metadata and pictures of the Sigor NFTs on Kaia          |
 | `contracts`           | Smart contracts: the ENS resolver behind `.gaia` names                  |
 | `packages/ui`         | Design tokens and shared styles for every Gaia app (Tailwind CSS 4)     |
 | `packages/wallet`     | Signing in to Gaia apps with a wallet, and sending transactions         |

@@ -1,14 +1,13 @@
-// The address that the contracts of the Sigor Sparrows and their house deeds ask for
-// metadata. Files only: without a Worker script nothing here counts towards the
-// account's daily requests. The pictures are a second Worker, because one holds at most
-// 20,000 files on the free plan.
+// nft.sigor.com: the metadata of the Sigor Sparrows and their house deeds. Files only:
+// without a Worker script nothing here counts towards an account's daily requests. The
+// pictures are a second Worker, because one holds at most 20,000 files on the free plan.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "gaia-sigor-nfts",
+  "name": "sigor-nfts",
   "compatibility_date": "2026-12-01",
   "workers_dev": false,
   "preview_urls": false,
-  "routes": [{ "pattern": "app-server.gaia.cc", "custom_domain": true }],
+  "routes": [{ "pattern": "nft.sigor.com", "custom_domain": true }],
   "assets": {
     "directory": "./dist/metadata",
     "html_handling": "none",

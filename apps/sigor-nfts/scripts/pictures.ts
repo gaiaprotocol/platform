@@ -4,11 +4,11 @@
  *
  *   node scripts/pictures.ts
  */
-import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { writeFile } from "node:fs/promises";
 import { availableParallelism } from "node:os";
 import sharp from "sharp";
-import { PICTURES_PATH } from "../src/metadata.ts";
+import { DEED_PICTURE, PICTURES_PATH } from "../src/metadata.ts";
 import { paint } from "../src/painter.ts";
 import { sparrows, SUPPLY } from "../src/sparrows.ts";
 
@@ -23,6 +23,7 @@ const HEADERS = `/images/*
 rmSync(DIST, { recursive: true, force: true });
 mkdirSync(FOLDER, { recursive: true });
 writeFileSync(`${DIST}/_headers`, HEADERS);
+copyFileSync(new URL("../art/house-deed.jpg", import.meta.url), `${DIST}${DEED_PICTURE}`);
 
 // Every picture on a thread of its own is faster than many threads on one picture.
 sharp.concurrency(1);

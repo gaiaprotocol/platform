@@ -6,7 +6,7 @@ test("metadata of a sparrow", () => {
   expect(sparrowMetadata(3546, sparrows[3546]!)).toEqual({
     name: "SPARROW #3546",
     description: "시고르 참새 8,001마리 가운데 3546번입니다. No. 3546 of the 8,001 Sigor Sparrows.",
-    image: "https://app-server.gaia.cc/images/sigor-sparrows/3546.png",
+    image: "https://nft.sigor.com/images/sparrows/3546.png",
     external_url: "https://sigor.com",
     attributes: [
       { trait_type: "Background", value: "Sky blue" },
@@ -28,7 +28,7 @@ test("metadata of a deed", () => {
   expect(deedMetadata(0)).toEqual({
     name: "HOUSEDEED #0",
     description: "시고르 집문서 8,001장 가운데 0번입니다. No. 0 of the 8,001 Sigor House Deeds.",
-    image: "https://app-server.gaia.cc/images/sigor-house-deed.jpg",
+    image: "https://nft.sigor.com/images/house-deed.jpg",
     external_url: "https://sigor.com",
   });
 });
