@@ -11,6 +11,8 @@ import { Browser, fakeChain, fakeStage, newWallet, operator } from "./browser.ts
 afterEach(() => vi.useRealTimers());
 
 const APP = "https://personas.gaia.cc";
+/** Where Personas is tried before it opens. */
+const TRIAL = "https://nobody-knows-this.example.workers.dev";
 const db = drizzle(env.DB);
 const lower = (wallet: LocalAccount) => wallet.address.toLowerCase() as `0x${string}`;
 const rich = () => fakeChain({ countGods: async () => 1 });
@@ -134,8 +136,14 @@ function wholeStage(items: BareEntry[] = []) {
   return { stage, requests };
 }
 
-function open(chain = rich(), guests: string | undefined = "everyone", items?: BareEntry[]) {
-  const browser = new Browser(chain, APP);
+function open(
+  chain = rich(),
+  guests: string | undefined = "everyone",
+  items?: BareEntry[],
+  origin = APP,
+) {
+  const browser = new Browser(chain, origin);
+  browser.env.PREVIEW_ORIGIN = `https://another-app.example.workers.dev, ${TRIAL}`;
   const { stage, requests } = wholeStage(items);
   browser.env.PERSONAS = stage as never;
   if (guests !== undefined) browser.env.PERSONAS_GUESTS = guests;
@@ -503,6 +511,118 @@ describe("the opening", () => {
     await other.mask("lifted");
     other.browser.env.PERSONAS_GUESTS = "everyone";
     expect(await other.start()).toMatchObject({ mask: "on", liftable: true });
+  });
+});
+
+describe("the address where it is tried", () => {
+  /** Only our own wallets can write so far. */
+  const early = (ours = newWallet(), origin = TRIAL) =>
+    open(rich(), `ours:${ours.address}`, undefined, origin);
+
+  it("is enough for reading, once the mask is off", async () => {
+    const { start, get, mask, stage } = early();
+    expect(await start()).toMatchObject({ open: true, mask: "on", liftable: true, reading: true });
+    expect(await get("/personas/posts")).toMatchObject({ status: 403, body: { masked: true } });
+    expect(stage.timeline).not.toHaveBeenCalled();
+    expect(await mask("lifted")).toBe(200);
+    expect((await get("/personas/posts?after=6.6")).status).toBe(200);
+    // It is still a rehearsal, so nothing begins to be covered.
+    expect(stage.timeline.mock.lastCall?.[0]).toEqual({
+      account: null,
+      covered: false,
+      rehearsal: true,
+      inside: false,
+    });
+    for (const path of ["/personas/posts/aaaaaaaaaa", "/personas/tags/olive", "/personas/people"])
+      expect((await get(path)).status, path).toBe(200);
+  });
+
+  it("is needed for it, also when what is there was made for someone else before", async () => {
+    const inside = early();
+    await inside.mask("lifted");
+    expect((await inside.get("/personas/posts?after=7.7")).status).toBe(200);
+    for (const origin of [APP, "https://evil.example", `${TRIAL}.evil.example`, "null", ""]) {
+      const outside = early(newWallet(), origin);
+      outside.browser.cookies.set("__Host-gaia_mask", "lifted-before");
+      expect(await outside.start(), origin).toMatchObject({ open: false });
+      for (const path of ["/personas/posts?after=7.7", "/personas/posts", "/personas/people/1"])
+        expect(await outside.get(path), `${path} from ${origin}`).toMatchObject({
+          status: 403,
+          body: { error: "Personas is not open for you so far" },
+        });
+      expect(outside.stage.timeline).not.toHaveBeenCalled();
+    }
+  });
+
+  it("lets nobody write who was not let in, whatever they hold", async () => {
+    const [stranger, ours] = [newWallet(), newWallet()];
+    await give(stranger, 5_191);
+    await give(ours, 5_192);
+    const act = async ({ browser, mask }: ReturnType<typeof open>) => {
+      await mask("lifted");
+      const answers = [];
+      for (const [method, path, body] of [
+        ["POST", "/personas/posts", draft],
+        ["POST", "/personas/photos", "a photo"],
+        ["PUT", "/personas/posts/aaaaaaaaaa/laurel", undefined],
+        ["PUT", "/personas/posts/aaaaaaaaaa/bookmark", undefined],
+        ["PUT", "/personas/people/5192/follow", undefined],
+        ["PUT", "/me/persona", { about: "Hello" }],
+      ] as const)
+        answers.push(await browser.fetch(method, path, body));
+      return answers;
+    };
+    const nobody = early();
+    for (const { status } of await act(nobody)) expect(status).toBe(401);
+    const other = early();
+    await other.browser.signIn(stranger);
+    expect(await other.start()).toMatchObject({
+      open: true,
+      you: { person: null, godOnItsWay: false, early: true },
+    });
+    for (const answer of await act(other)) {
+      expect(answer.status).toBe(403);
+      expect(await answer.json()).toEqual({ error: "Only a few people can speak here so far" });
+    }
+    expect((await other.get("/personas/posts")).status).toBe(200);
+    for (const { stage, requests } of [nobody, other]) {
+      for (const what of [stage.write, stage.mark, stage.follow])
+        expect(what).not.toHaveBeenCalled();
+      expect(requests).toEqual([]);
+    }
+
+    const own = early(ours);
+    await own.browser.signIn(ours);
+    await own.mask("lifted");
+    expect(await own.start()).toMatchObject({
+      you: { person: { god: { id: 5_192 } }, early: false },
+    });
+    expect((await own.browser.fetch("POST", "/personas/posts", draft)).status).toBe(200);
+  });
+
+  it("shows our names there, and nobody else's", async () => {
+    const [stranger, ours] = [newWallet(), newWallet()];
+    await give(stranger, 5_193);
+    await give(ours, 5_194);
+    await nameIt(stranger, "elsewhere-known");
+    await nameIt(ours, "elsewhere-ours");
+    for (const wallet of [stranger, ours]) await signedIn(wallet);
+    const { mask, get } = early(ours);
+    await mask("lifted");
+    const all = [];
+    for (const path of ["people?find=elsewhere", "people?find=5193", "people/5193", "people/5194"])
+      all.push((await get(`/personas/${path}`)).body);
+    expect(JSON.stringify(all)).toContain("elsewhere-ours");
+    expect(JSON.stringify(all)).not.toContain("elsewhere-known");
+  });
+
+  it("opens nothing any more once others can write", async () => {
+    const { browser, start, mask } = early();
+    await mask("lifted");
+    browser.env.PERSONAS_GUESTS = "holders";
+    expect(await start()).toMatchObject({ open: false, mask: "on" });
+    browser.env.PERSONAS_GUESTS = "everyone";
+    expect(await start()).toMatchObject({ open: true, mask: "on" });
   });
 });
 

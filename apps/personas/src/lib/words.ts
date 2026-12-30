@@ -1,4 +1,4 @@
-import type { God, Person } from "@gaiaprotocol/personas";
+import type { God, Person, You } from "@gaiaprotocol/personas";
 
 export const nameOf = (person: Pick<Person, "god" | "name">): string =>
   person.name !== null
@@ -9,6 +9,12 @@ export const nameOf = (person: Pick<Person, "god" | "name">): string =>
 /** Without the ending, where there is little room. */
 export const shortNameOf = (person: Pick<Person, "god" | "name">): string =>
   person.name ?? nameOf(person);
+
+/** Why someone who is signed in can read, but not speak. */
+export const whyOnlyReading = ({ early }: Pick<You, "early">): string =>
+  early
+    ? "You can read, but only a few people can speak here so far."
+    : "None of your wallets holds a god, so you can read, but not speak.";
 
 /** What there is to say about someone besides what they are called. */
 export const aboutOf = ({ god, name }: Pick<Person, "god" | "name">): string =>

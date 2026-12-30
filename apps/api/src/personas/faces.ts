@@ -19,8 +19,8 @@ export interface Reader {
   account: string | null;
   /**
    * Whose names they get. A name is something that someone wrote, too, so whoever is covered gets
-   * only their own. Before Personas opens, the people who run Gaia get each other's as well, but
-   * not those of everyone else: these are in our database already.
+   * only their own. Before Personas opens, there is nobody here but the people who run Gaia, so
+   * everyone gets theirs and no others. Those are in our database already.
    */
   names: "all" | "ours" | "own";
 }

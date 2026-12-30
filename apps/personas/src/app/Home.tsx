@@ -8,6 +8,7 @@ import { eyes } from "../lib/living.ts";
 import { app, attempt, sawFresh, useYou } from "../lib/personas.ts";
 import { refreshTimeline, timelineQuery } from "../lib/queries.ts";
 import { onAgain } from "../lib/route.ts";
+import { whyOnlyReading } from "../lib/words.ts";
 import { compose, Writer } from "./Composer.tsx";
 import { Columns, PhoneTop, Tabs } from "./Frame.tsx";
 import { Eyes } from "./Gods.tsx";
@@ -55,13 +56,15 @@ export function Home() {
             "Your god is on its way from Ethereum. In a few minutes it can speak here."
           ) : (
             <>
-              None of your wallets holds a god, so you can read, but not speak.{" "}
-              <a
-                href="https://gods.gaia.cc"
-                className="font-semibold whitespace-nowrap text-accent hover:underline"
-              >
-                Meet The Gods
-              </a>
+              {whyOnlyReading(you)}{" "}
+              {!you.early && (
+                <a
+                  href="https://gods.gaia.cc"
+                  className="font-semibold whitespace-nowrap text-accent hover:underline"
+                >
+                  Meet The Gods
+                </a>
+              )}
             </>
           )}
         </p>

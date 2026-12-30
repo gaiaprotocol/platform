@@ -26,6 +26,7 @@ export function canSpeak(): boolean {
   if (you?.person && !you.shutOut) return true;
   if (!you) askToComeIn();
   else if (you.shutOut) say("Gaia shut this account out. You can still read.");
+  else if (you.early) say("Only a few people can speak here so far.");
   else if (you.godOnItsWay)
     say("Your god is on its way. Our list gets it from Ethereum within a few minutes.");
   else say("You need one of The Gods to speak here.");

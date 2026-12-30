@@ -82,6 +82,8 @@ After that Personas is open for the operators alone. The secret `PERSONAS_GUESTS
 
 Until the opening the app is at an address that nobody can guess: the name of a Worker that has nothing but the files of the app (`preview.jsonc`). Choose one with many random letters, and keep it out of commits and pull requests.
 
+Whoever has that address can read there without a wallet, once they lift the mask, just as everyone will later. They cannot write, whatever they hold, and gaia-api gives nothing to anyone who comes from elsewhere. That ends together with the rehearsal.
+
 ```bash
 # In apps/personas
 NAME=…
@@ -94,11 +96,12 @@ pnpm wrangler secret put PREVIEW_ORIGIN
 
 ### Opening it
 
-1. `pnpm wrangler secret put PERSONAS_GUESTS` in `apps/api`, with the word `holders`. From then on we are covered, while nobody else knows the address.
+1. `pnpm wrangler secret put PERSONAS_GUESTS` in `apps/api`, with the word `everyone`: anyone can read, and those who hold a god can write. From then on we are covered, while nobody else knows the address.
 2. Open the preview with each of our own wallets, and look that it says "Masked for you".
 3. Take personas.gaia.cc off `apps/closed`, put `routes` back in `wrangler.jsonc`, and deploy this Worker.
 4. Change what `apps/site` says about Personas, and put the day of the opening into its policies.
 5. Delete the Worker of the preview, and its address in `PREVIEW_ORIGIN`.
-6. Once it goes well among holders, put `everyone` into `PERSONAS_GUESTS`.
 
-To close it, take everyone out of `PERSONAS_GUESTS`: from then on only the operators can come in. The two switches do less. Without posting, everyone can still read, and without reading, those who hold a god still can.
+With the word `holders` instead, only those who hold a god can come in, also for reading.
+
+To close it, take everyone out of `PERSONAS_GUESTS`, and the address of the preview out of `PREVIEW_ORIGIN` if it is still there: from then on only the operators can come in. The two switches do less. Without posting, everyone can still read, and without reading, those who hold a god still can.

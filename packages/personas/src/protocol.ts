@@ -160,7 +160,7 @@ export type Shelf = (typeof SHELVES)[number];
 
 /** What the app has to know about whoever opens it. */
 export interface Start {
-  /** Whether they can come in at all. Before Personas opens for everyone, only some can. */
+  /** Whether they can come in at all, if only to read. */
   open: boolean;
   /**
    * on: nothing that people wrote is sent here until someone lifts the mask.
@@ -183,6 +183,8 @@ export interface You {
   person: Person | null;
   /** Whether Ethereum says that they hold one all the same. */
   godOnItsWay: boolean;
+  /** They came before Personas opened. Whatever they hold, they can only read so far. */
+  early: boolean;
   /** An account of Gaia itself, which has the switches. */
   official: boolean;
   about: string;

@@ -58,6 +58,7 @@ const hash = async (words: string) => {
 /** A browser, with whoever is signed in there. */
 class Browser {
   readonly cookies = new Map<string, string>();
+  origin = APP;
   readonly api: ApiEnv = {
     DB: env.DB,
     AUTH_LIMIT: ALWAYS,
@@ -75,7 +76,7 @@ class Browser {
     const cookie = [...this.cookies].map(([name, value]) => `${name}=${value}`).join("; ");
     const response = await app.request(
       path,
-      { method, headers: { origin: APP, cookie, ...headers }, ...sent },
+      { method, headers: { origin: this.origin, cookie, ...headers }, ...sent },
       this.api,
     );
     for (const one of response.headers.getSetCookie()) {
@@ -312,6 +313,57 @@ describe("nothing that others wrote", () => {
     await ben.browser.fetch("GET", "/personas/posts?after=1");
     vi.restoreAllMocks();
     for (const mark of ALL) expect(JSON.stringify(said)).not.toContain(mark);
+  });
+});
+
+describe("before it opens", () => {
+  const TRIAL = "https://nobody-knows-this.example.workers.dev";
+  const early = <T extends Browser>(browser: T) => {
+    browser.api.PERSONAS_GUESTS = "";
+    browser.api.PREVIEW_ORIGIN = TRIAL;
+    browser.origin = TRIAL;
+    return browser;
+  };
+
+  it("lets whoever knows the address read what we wrote, and covers nothing by that", async () => {
+    const [gaia, second] = [
+      await arrive(41, { wallet: OPERATOR }),
+      await arrive(42, { wallet: `0x${"0".repeat(38)}98` }),
+    ];
+    for (const { browser } of [gaia, second]) {
+      early(browser).api.PERSONAS_GUESTS = `ours:0x${"0".repeat(38)}98`;
+      await browser.lift();
+    }
+    const { code } = await second.browser.json<{ code: string }>(
+      "POST",
+      "/personas/posts",
+      draft(WORDS.post),
+    );
+    const address = `/personas/posts/${code}`;
+
+    const reader = early(new Browser());
+    expect(await (await reader.fetch("GET", address)).text()).not.toContain(WORDS.post);
+    await reader.lift();
+    expect(await reader.json("GET", address)).toMatchObject({ post: { text: WORDS.post } });
+    expect(await reader.json("GET", "/personas/posts")).toMatchObject({
+      items: [{ post: { text: WORDS.post, by: { god: { id: 42 } } } }],
+    });
+    // Someone else with a god of their own can do no more than that.
+    const dee = await arrive(43);
+    await early(dee.browser).lift();
+    expect(await dee.browser.json("GET", address)).toMatchObject({ post: { text: WORDS.post } });
+    for (const [method, path, body] of [
+      ["POST", "/personas/posts", draft("Me too")],
+      ["PUT", `${address}/laurel`, undefined],
+    ] as const)
+      expect((await dee.browser.fetch(method, path, body)).status).toBe(403);
+    // Anywhere else nobody gets anything.
+    reader.origin = APP;
+    expect(await (await reader.fetch("GET", address)).text()).not.toContain(WORDS.post);
+
+    await fallAsleep();
+    expect(await gaia.browser.json("GET", address)).toMatchObject({ post: { text: WORDS.post } });
+    expect(await gaia.browser.json("GET", "/personas/start")).toMatchObject({ mask: "lifted" });
   });
 });
 

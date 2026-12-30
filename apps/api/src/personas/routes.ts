@@ -61,6 +61,7 @@ const logFailure = (error: unknown) =>
 
 const WHY_NOT = {
   "signed-out": ["Sign in first", 401],
+  "too-early": ["Only a few people can speak here so far", 403],
   "no-god": ["You need one of The Gods to speak here", 403],
   "god-on-its-way": ["Your god is on its way. Try again in a few minutes.", 403],
   "not-now": ["Ethereum does not answer at the moment. Try again.", 503],
@@ -77,10 +78,10 @@ const yes = <T>(answer: Answer<T>): T => {
   throw new No(answer);
 };
 /** The same, with who gets it, for putting names on it. */
-const yesFor = <T>({ account, covered }: Viewer, answer: Answer<T>): [Reader, T] => {
+const yesFor = <T>({ account, covered, rehearsal }: Viewer, answer: Answer<T>): [Reader, T] => {
   const value = yes(answer);
   const isCovered = answer.ok && answer.covered;
-  return [{ account, names: isCovered ? "own" : covered ? "ours" : "all" }, value];
+  return [{ account, names: isCovered ? "own" : covered || rehearsal ? "ours" : "all" }, value];
 };
 
 /** A draft of a post, or undefined when it makes no sense. */
@@ -284,7 +285,7 @@ export function personasRoutes(chain: ChainReader) {
       const visit = await visitOf(c, session);
       // From here on this browser is covered, whoever signs in there later.
       coverOperators(c, visit.wallets);
-      const { open, mask, liftable, viewer } = visit;
+      const { open, invited, mask, liftable, viewer } = visit;
       const { reading: canRead, writing, covered, you } = yes(await stage.standing(viewer));
       renewMask(c);
       const answer: Start = {
@@ -305,8 +306,9 @@ export function personasRoutes(chain: ChainReader) {
         ...answer,
         you: {
           ...you,
-          person: person.god && (godMode || viewer.inside) ? person : null,
-          godOnItsWay: godMode === true && !person.god,
+          person: invited && person.god && (godMode || viewer.inside) ? person : null,
+          godOnItsWay: invited && godMode === true && !person.god,
+          early: !invited,
           official: isOperator(c.env, visit.wallets),
         },
       };

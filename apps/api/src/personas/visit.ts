@@ -6,7 +6,7 @@ import { getAccount } from "../account/accounts.ts";
 import { type Session, sessionOf } from "../auth/session.ts";
 import type { ChainReader } from "../chain.ts";
 import { gods, wallets } from "../db/schema.ts";
-import { type AppContext, db } from "../http.ts";
+import { type AppContext, db, isFromPreview } from "../http.ts";
 import { Guests, isCoveredBrowser, isOperator, isOurs, knowsOurs } from "../ours.ts";
 import { namesFor } from "../valhalla/door.ts";
 import { facesOf } from "./faces.ts";
@@ -45,6 +45,8 @@ export interface Visit {
   voice: number | null;
   /** Whether they can come in at all. */
   open: boolean;
+  /** Whether they can do more here than read, once they hold a god. */
+  invited: boolean;
   mask: Start["mask"];
   liftable: boolean;
 }
@@ -66,12 +68,16 @@ export async function visitOf(c: AppContext, known?: Session): Promise<Visit> {
   const cookie = getCookie(c, MASK, "host");
   const isLifted = cookie === LIFTED || (rehearsal && cookie === LIFTED_BEFORE);
   const isCovered = covered && !rehearsal;
+  const invited = isInvited(c.env, theirs.wallets, inside);
   return {
     session,
     wallets: theirs.wallets,
     viewer: { account: session?.userId ?? null, covered, rehearsal, inside },
     voice,
-    open: isInvited(c.env, theirs.wallets, inside),
+    // Whoever has the address where Personas is being tried can read there, as everyone will later.
+    // Nobody else can write by then, so all that there is to read is our own.
+    open: invited || (rehearsal && isFromPreview(c)),
+    invited,
     mask: isCovered ? "covered" : isLifted ? "lifted" : "on",
     liftable: !isCovered && cookie !== LEFT_ON,
   };
@@ -118,9 +124,10 @@ export function moveMask(c: AppContext, { liftable, viewer }: Visit, to: "lifted
 export async function actorFrom(
   c: AppContext,
   chain: ChainReader,
-  { session, wallets: theirs, viewer }: Visit,
-): Promise<Actor | "signed-out" | "no-god" | "god-on-its-way" | "not-now"> {
+  { session, wallets: theirs, viewer, invited }: Visit,
+): Promise<Actor | "signed-out" | "too-early" | "no-god" | "god-on-its-way" | "not-now"> {
   if (!session) return "signed-out";
+  if (!invited) return "too-early";
   const { godMode } = await getAccount(db(c), chain, session.userId);
   const borrows = borrowersOf(c.env).some(({ wallet }) => theirs.includes(wallet));
   if (godMode === null && !borrows) return "not-now";

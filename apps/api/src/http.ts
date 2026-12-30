@@ -18,16 +18,21 @@ export const readableAnywhere = cors({ origin: "*", allowMethods: ["GET"] });
 
 const originsIn = (list: string) => list.split(",").map((origin) => origin.trim());
 
-/** Where our own apps are, and those that are being tried before they open. */
-export const appOrigins = ({ APP_ORIGINS, PREVIEW_ORIGIN = "" }: Env) => [
-  ...originsIn(APP_ORIGINS),
+/** Where apps are being tried before they open. Only those know it whom we told. */
+const previewOrigins = ({ PREVIEW_ORIGIN = "" }: Env) =>
   // Anything else than an address here must not let anyone in.
-  ...originsIn(PREVIEW_ORIGIN).filter((origin) => /^https:\/\/[\w.-]+$/.test(origin)),
-];
+  originsIn(PREVIEW_ORIGIN).filter((origin) => /^https:\/\/[\w.-]+$/.test(origin));
+
+/** Where our own apps are, and those that are being tried. */
+export const appOrigins = (env: Env) => [...originsIn(env.APP_ORIGINS), ...previewOrigins(env)];
+
+const originOf = (c: AppContext) => c.req.header("origin") ?? "";
 
 /** Whether a page of one of our own apps sent this. Browsers do not let a page lie about it. */
-export const isFromOurApps = (c: AppContext) =>
-  appOrigins(c.env).includes(c.req.header("origin") ?? "");
+export const isFromOurApps = (c: AppContext) => appOrigins(c.env).includes(originOf(c));
+
+/** Whether an app that is being tried sent this. Whatever else could say so has to know where it is. */
+export const isFromPreview = (c: AppContext) => previewOrigins(c.env).includes(originOf(c));
 
 /**
  * For what belongs to one person: only our own apps may read it with their cookie, only they may

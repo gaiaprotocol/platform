@@ -183,7 +183,7 @@ function Me() {
         )}
         <span className="min-w-0 flex-1 leading-[1.3] max-wide:hidden">
           <b className="block truncate">
-            {person ? shortNameOf(person) : you ? "Without a god" : "Only reading"}
+            {person ? shortNameOf(person) : you && !you.early ? "Without a god" : "Only reading"}
           </b>
           <small className="block text-sm text-muted">
             {person?.god && person.name !== null ? `God #${person.god.id}` : "Your account"}

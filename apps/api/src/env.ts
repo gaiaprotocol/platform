@@ -23,7 +23,9 @@ export interface Env {
   APP_ORIGINS: string;
   /**
    * Secret: where apps are tried before they open, such as https://….gaiaprotocol.workers.dev,
-   * separated by commas. APP_ORIGINS is no place for that, because everyone can read it.
+   * separated by commas. APP_ORIGINS is no place for that, because everyone can read it. As long
+   * as nobody but the people who run Gaia can write in Personas, whoever comes from there can read
+   * it without a wallet.
    */
   PREVIEW_ORIGIN?: string;
   /**
