@@ -44,7 +44,7 @@ Apps that may call these are listed in `APP_ORIGINS` in `wrangler.jsonc`. An app
 
 The contract points at `/god-metadata/{id}` for good. Never move or remove it.
 
-`owner` is the holder's address in lowercase. A cron job copies holders from Ethereum every ten minutes by reading Transfer events 12 blocks behind the head; `ownersAt` says when it last ran. Changing a look asks the chain itself, so only the current holder can do it, and only with parts the catalog in `packages/gods` allows.
+`owner` is the holder's address in lowercase. A cron job copies holders from Ethereum every ten minutes by reading Transfer events 12 blocks behind the head; `ownersAt` says when it last ran. Public nodes turn it away at times, so it asks one after another and never waits for one (`src/chain.ts`). What it did not get to read, it reads in its next run. Changing a look asks the chain itself, so only the current holder can do it, and only with parts the catalog in `packages/gods` allows.
 
 Images live in the `god-images` bucket, served at god-images.gaia.cc:
 

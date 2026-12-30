@@ -52,12 +52,31 @@ describe("layersOf", () => {
     );
   });
 
-  it("draws nothing for a name the catalog does not know, as the minted images do", () => {
+  it("draws nothing for a name the catalog does not know", () => {
     const withOldName = {
       ...stoneWoman,
-      parts: { ...stoneWoman.parts, "Front Accessory": "Gold Laurel Wreath" },
+      parts: { ...stoneWoman.parts, "Front Accessory": "Olive Branch" },
     };
     expect(layersOf(withOldName)).toEqual(layersOf(stoneWoman));
+  });
+
+  // Until 2026-12-30 these names were one line off, and a blindfold drew a wreath.
+  it.each([
+    ["Gold Laurel Wreath", 3],
+    ["Laurel Wreath", 4],
+    ["Blindfold", 5],
+    ["Glasses", 6],
+    ["Sun Glasses", 7],
+    ["White Mask", 8],
+  ])("gives a Stone Woman with %s picture %i", (name, picture) => {
+    const look = { ...stoneWoman, parts: { ...stoneWoman.parts, "Front Accessory": name } };
+    expect(layersOf(look).map((l) => l.path)).toContain(`stone/woman/6-front-acce/${picture}.png`);
+  });
+
+  it("puts the ring of a Water Woman on her hair, not under it", () => {
+    const parts = { Hair: "Black Long", Accessory: "Head Ring" };
+    const top = layersOf({ type: "Water", gender: "Woman", parts }).map((l) => l.path);
+    expect(top).toEqual(["water/woman/hair/black/0.png", "water/woman/acce/19.png"]);
   });
 });
 
@@ -97,7 +116,7 @@ describe("changeLook", () => {
   it("lets a god keep an old part name, but not pick one", () => {
     const old = {
       ...stoneWoman,
-      parts: { ...stoneWoman.parts, "Front Accessory": "Gold Laurel Wreath" },
+      parts: { ...stoneWoman.parts, "Front Accessory": "Olive Branch" },
     };
     expect(changeLook(old, old.parts)).toMatchObject({ ok: true });
     expect(changeLook(stoneWoman, old.parts)).toMatchObject({ ok: false });

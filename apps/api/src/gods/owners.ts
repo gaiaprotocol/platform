@@ -7,8 +7,6 @@ const UPDATE_OWNERS = `
 UPDATE gods SET owner = json_extract(change.value, '$[1]')
 FROM json_each(?) AS change
 WHERE gods.token_id = json_extract(change.value, '$[0]')`;
-/** Blocks read in one run: about seven hours of Ethereum, so a job that fell behind catches up quickly. */
-const MAX_BLOCKS = 2_000n;
 
 /**
  * Copies holders from the chain by reading Transfer events since the last run.
@@ -22,20 +20,17 @@ export async function followTransfers(d1: D1Database, chain: ChainReader) {
     .first<{ block: number | null }>();
   if (job?.block == null)
     throw new Error("The owners job has no starting block; run scripts/snapshot-owners.ts");
-  const fromBlock = BigInt(job.block) + 1n;
-  const safe = await chain.safeBlock();
-  if (safe < fromBlock) return { changed: 0, block: job.block };
-  const toBlock = safe < fromBlock + MAX_BLOCKS - 1n ? safe : fromBlock + MAX_BLOCKS - 1n;
+  const { transfers, block } = await chain.transfersAfter(BigInt(job.block));
+  const reached = Number(block);
+  if (reached === job.block) return { changed: 0, block: reached };
 
   const owners = new Map<number, string>();
-  for (const transfer of await chain.transfers(fromBlock, toBlock)) {
-    owners.set(transfer.tokenId, transfer.to.toLowerCase());
-  }
+  for (const { tokenId, to } of transfers) owners.set(tokenId, to.toLowerCase());
   await d1.batch([
     d1.prepare(UPDATE_OWNERS).bind(JSON.stringify([...owners])),
     d1
       .prepare("UPDATE jobs SET block = ?, finished_at = ? WHERE name = ?")
-      .bind(Number(toBlock), Date.now(), OWNERS_JOB),
+      .bind(reached, Date.now(), OWNERS_JOB),
   ]);
-  return { changed: owners.size, block: Number(toBlock) };
+  return { changed: owners.size, block: reached };
 }

@@ -19,9 +19,10 @@ it("has a job for every time in wrangler.jsonc, and for no other", async () => {
   const crons = JSON.parse(/"crons":\s*(\[[^\]]*\])/.exec(config)?.[1] ?? "[]") as string[];
   expect(crons).toHaveLength(4);
   await drizzle(env.DB).insert(jobs).values({ name: OWNERS_JOB, block: 5, finishedAt: new Date() });
-  const safeBlock = vi.spyOn(chainReader, "safeBlock").mockResolvedValue(5n);
+  const transfersAfter = vi.spyOn(chainReader, "transfersAfter");
+  transfersAfter.mockResolvedValue({ transfers: [], block: 5n });
   for (const cron of crons) await run(cron);
-  expect(safeBlock).toHaveBeenCalledOnce();
+  expect(transfersAfter).toHaveBeenCalledOnce();
   expect(binding.compare).toHaveBeenCalledOnce();
   await expect(run("0 0 1 1 *")).rejects.toThrow("No job");
 });

@@ -855,7 +855,7 @@
       { "name": "Opera Mask", "images": [{ "path": "woman/acce/16.png", "drawOrder": 750 }] },
       { "name": "Scar", "images": [{ "path": "woman/acce/17.png", "drawOrder": 750 }] },
       { "name": "Cat", "images": [{ "path": "woman/acce/18.png", "drawOrder": 750 }] },
-      { "name": "Head Ring", "images": [{ "path": "woman/acce/19.png", "drawOrder": 750 }] }
+      { "name": "Head Ring", "images": [{ "path": "woman/acce/19.png", "drawOrder": 900 }] }
     ]
   }
 ]
