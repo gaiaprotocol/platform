@@ -7,7 +7,7 @@ import water from "../assets/god-48.webp";
  * Three gods of our own that greet people on the first page. They are here as they looked when we
  * made it, so that they are there before the API answers, and also when it does not.
  */
-export const STAGE_GODS: [God, ...God[]] = [
+export const STAGE_GODS: [God, God, God] = [
   {
     id: 0,
     type: "Stone",

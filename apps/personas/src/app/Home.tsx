@@ -1,17 +1,17 @@
-import type { Feed, God } from "@gaiaprotocol/personas";
+import type { Feed, Person } from "@gaiaprotocol/personas";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { ArrowUp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { askToComeIn, canSpeak, written } from "../lib/acts.ts";
 import { paperFor } from "../lib/draft.ts";
-import { eyes } from "../lib/living.ts";
 import { app, attempt, sawFresh, useYou } from "../lib/personas.ts";
 import { refreshTimeline, timelineQuery } from "../lib/queries.ts";
 import { onAgain } from "../lib/route.ts";
+import { STAGE_GODS } from "../lib/stage.ts";
 import { whyOnlyReading } from "../lib/words.ts";
 import { compose, Writer } from "./Composer.tsx";
 import { Columns, PhoneTop, Tabs } from "./Frame.tsx";
-import { Eyes } from "./Gods.tsx";
+import { QuietStage } from "./Gods.tsx";
 import { usePhone, useTitle } from "./hooks.ts";
 import { Empty, Lines } from "./Lines.tsx";
 import { Link } from "./Link.tsx";
@@ -115,20 +115,19 @@ function Timeline({ feed }: { feed: Feed }) {
               Look around
             </Link>
           </Empty>
-        ) : you?.person?.god ? (
-          <EmptyStage god={you.person.god} />
         ) : (
-          <Empty title="The stage is empty">Whoever speaks first is heard by everyone.</Empty>
+          <EmptyStage person={you?.person ?? undefined} />
         )
       }
     />
   );
 }
 
-const WAITING = eyes(860, 0.5, 0.32);
+/** On a wide screen there is a place to write between the stage and the tabs. */
+const BELOW_WRITER = "rail:[--above:calc(10.0625rem+2px+env(safe-area-inset-top))]";
 
-/** Before anyone has said anything, the god of whoever comes in waits there alone. */
-function EmptyStage({ god }: { god: God }) {
+/** Before anyone has said anything, a god waits there alone: their own, if they came with one. */
+function EmptyStage({ person }: { person: Person | undefined }) {
   const speak = () => {
     if (!canSpeak()) return;
     const paper = paperFor({}, "sheet");
@@ -137,24 +136,16 @@ function EmptyStage({ god }: { god: God }) {
     compose();
   };
   return (
-    <Eyes
-      god={god}
-      aim={WAITING}
-      className="h-[calc(100svh-10.25rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] min-h-104"
+    <QuietStage
+      god={person?.god ?? STAGE_GODS[0]}
+      title="The stage is empty"
+      why="Whoever speaks first is heard by everyone."
+      className={person ? BELOW_WRITER : ""}
     >
-      <div className="shade" />
-      <div className="absolute inset-x-6 bottom-[max(2rem,9%)] z-2 text-center">
-        <p className="font-display text-[2.125rem] leading-[1.1] font-semibold text-balance rail:text-[2.75rem]">
-          The stage is empty
-        </p>
-        <p className="mt-3 text-white/72 rail:text-[1.0625rem]">
-          Whoever speaks first is heard by everyone.
-        </p>
-        <button type="button" className="pill pill-white mt-6 min-h-11 px-6" onClick={speak}>
-          Speak first
-        </button>
-      </div>
-    </Eyes>
+      <button type="button" className="pill pill-white mt-6 min-h-11 px-6" onClick={speak}>
+        Speak first
+      </button>
+    </QuietStage>
   );
 }
 

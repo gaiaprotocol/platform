@@ -213,6 +213,24 @@
   }
 }
 
+/* A stage that fills the screen from the tabs down to its end, or to the menu of a phone. */
+@utility stage-whole {
+  --above: calc(5.9375rem + 1px + env(safe-area-inset-top));
+  --below: calc(3.375rem + 1px + env(safe-area-inset-bottom));
+
+  height: calc(100svh - var(--above) - var(--below));
+  min-height: 26rem;
+  /* Nothing comes after it, so it takes the room that a page has below. */
+  margin-bottom: calc(var(--below) - 6rem);
+
+  @variant rail {
+    --above: calc(3.3125rem + 1px + env(safe-area-inset-top));
+    --below: 0px;
+
+    margin-bottom: -5rem;
+  }
+}
+
 /* Dark enough below for words to stand on it, whatever the god looks like. */
 @utility shade {
   position: absolute;

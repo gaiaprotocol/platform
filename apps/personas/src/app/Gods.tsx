@@ -126,6 +126,7 @@ export function Name({ person }: { person: Person }) {
 }
 
 const WIDE = eyes(640, 0.5, 0.36);
+const WAITING = eyes(860, 0.5, 0.32);
 
 /**
  * The eyes of a god over the whole width of something, behind half a mask that comes off while
@@ -160,5 +161,33 @@ export function Eyes({
       />
       {children}
     </div>
+  );
+}
+
+/** What stands on a page as long as there is nothing else on it: a god, and why. */
+export function QuietStage({
+  god,
+  title,
+  why,
+  className = "",
+  children,
+}: {
+  god: God;
+  title: string;
+  why: string;
+  className?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <Eyes god={god} aim={WAITING} className={`stage-whole ${className}`}>
+      <div className="shade" />
+      <div className="absolute inset-x-6 bottom-[max(2rem,9%)] z-2 text-center text-balance">
+        <p className="font-display text-[2.125rem] leading-[1.1] font-semibold rail:text-[2.75rem]">
+          {title}
+        </p>
+        <p className="mt-3 text-white/72 rail:text-[1.0625rem]">{why}</p>
+        {children}
+      </div>
+    </Eyes>
   );
 }

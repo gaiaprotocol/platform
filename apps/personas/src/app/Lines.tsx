@@ -42,7 +42,7 @@ export function Trouble({ error, again }: { error: unknown; again: () => void })
 }
 
 export const Empty = ({ title, children }: { title: string; children?: ReactNode }) => (
-  <div className="mx-auto max-w-90 px-6 py-14 text-center">
+  <div className="mx-auto max-w-90 px-6 py-14 text-center text-balance">
     <p className="font-display text-2xl leading-tight font-semibold">{title}</p>
     {children && <div className="mt-3 text-muted">{children}</div>}
   </div>

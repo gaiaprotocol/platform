@@ -6,9 +6,9 @@ import { suggestionsQuery, trendsQuery } from "../lib/queries.ts";
 import { aboutOf, count } from "../lib/words.ts";
 import { FollowButton } from "./FollowButton.tsx";
 import { Columns, PhoneTop } from "./Frame.tsx";
-import { Eyes, Name, pageOf } from "./Gods.tsx";
+import { Eyes, Name, pageOf, QuietStage } from "./Gods.tsx";
 import { useSide, useTitle } from "./hooks.ts";
-import { Empty, Waiting } from "./Lines.tsx";
+import { Waiting } from "./Lines.tsx";
 import { Link } from "./Link.tsx";
 import { Search } from "./Search.tsx";
 import { Side } from "./Side.tsx";
@@ -65,11 +65,16 @@ export function Explore() {
       ) : (
         !first &&
         !people.length && (
-          <Empty title="It is quiet here">
-            {covered
-              ? "Tags are words that people write, so they are not sent to you."
-              : "A #tag shows up here once a few people use it."}
-          </Empty>
+          <QuietStage
+            god={STAGE_GODS[1]}
+            title="It is quiet here"
+            why={
+              covered
+                ? "Tags are words that people write, so they are not sent to you."
+                : "A #tag shows up here once a few people use it."
+            }
+            className="max-rail:[--above:calc(6.4375rem+1px+env(safe-area-inset-top))]"
+          />
         )
       )}
     </Columns>
