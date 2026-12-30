@@ -1,9 +1,12 @@
+# A limit of 0 turns the weekly proposals off, since each of them is a branch. Whoever updates packages
+# does it by hand and keeps to the rules below. Alerts about security holes do not depend on this.
 version: 2
 updates:
   - package-ecosystem: npm
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
     cooldown:
       default-days: 7
     groups:
@@ -20,5 +23,6 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    open-pull-requests-limit: 0
     cooldown:
       default-days: 7
