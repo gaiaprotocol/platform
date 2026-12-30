@@ -78,6 +78,18 @@
   }
 }
 
+/*
+ * On the first page the words stand beside the god, unless a phone is held upright (see Front.tsx).
+ * It is low on a small laptop, and flat on a phone held sideways.
+ */
+@custom-variant beside {
+  @media (min-width: 861px), (min-width: 601px) and (max-height: 640px) {
+    @slot;
+  }
+}
+@custom-variant low (@media (min-width: 861px) and (max-height: 820px));
+@custom-variant flat (@media (min-width: 601px) and (max-height: 640px));
+
 @layer base {
   html {
     background-color: var(--color-bg);
