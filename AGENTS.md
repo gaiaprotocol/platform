@@ -21,6 +21,7 @@ Gaia runs messengers and social apps. Never open, print, log, quote, sample or s
 
 - Write commit messages in English, in the imperative: `Add contract registry`.
 - Commit as `Gaia Protocol <noreply@gaiaprotocol.github.io>`, not with a personal name or email.
+- Commit straight to `main`. We keep no other branches.
 - `pnpm check` passes before you push.
 
 ## Code
