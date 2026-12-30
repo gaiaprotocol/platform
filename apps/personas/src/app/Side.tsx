@@ -39,9 +39,17 @@ export const Legal = ({ className = "" }: { className?: string }) => (
 
 /**
  * What stands to the right of a page, when there is room. `isAlone` is for the page that has the
- * search and the gods to follow in its middle already.
+ * search and the gods to follow in its middle already. `isQuiet` has no words of people in it.
  */
-export function Side({ children, isAlone = false }: { children?: ReactNode; isAlone?: boolean }) {
+export function Side({
+  children,
+  isAlone = false,
+  isQuiet = false,
+}: {
+  children?: ReactNode;
+  isAlone?: boolean;
+  isQuiet?: boolean;
+}) {
   const isThere = useSide();
   const covered = useCovered();
   const you = useYou();
@@ -56,9 +64,9 @@ export function Side({ children, isAlone = false }: { children?: ReactNode; isAl
           <Switches />
         </>
       ) : (
-        !covered && <Trends />
+        !covered && !isQuiet && <Trends />
       )}
-      {!isAlone && <Suggestions />}
+      {!isAlone && !isQuiet && <Suggestions />}
       <Legal className="px-4" />
     </aside>
   );

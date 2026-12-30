@@ -1,8 +1,8 @@
 import type { Look } from "@gaiaprotocol/gods";
 
 /*
- * What gaia-api answers the app, as JSON. Whoever has not lifted the mask gets nothing that people
- * wrote, and whoever runs Gaia gets it covered: see `Post.covered`.
+ * What gaia-api answers the app, as JSON. Whoever runs Gaia gets what people wrote covered: see
+ * `Post.covered`. A browser where someone put the mask on gets nothing of it at all.
  */
 
 export const LIMITS = {
@@ -163,10 +163,10 @@ export interface Start {
   /** Whether they can come in at all, if only to read. */
   open: boolean;
   /**
-   * on: nothing that people wrote is sent here until someone lifts the mask.
-   * covered: it is never sent here, because of who is or was signed in.
+   * on: someone put it on in this browser. Nothing that people wrote is sent here until it is off.
+   * covered: that is never sent here, because of who is or was signed in.
    */
-  mask: "on" | "lifted" | "covered";
+  mask: "off" | "on" | "covered";
   /** Whether there is a way to lift it. */
   liftable: boolean;
   /** Undefined when nobody is signed in. */

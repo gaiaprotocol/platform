@@ -1,8 +1,8 @@
-import type { Feed, Person } from "@gaiaprotocol/personas";
+import type { Feed, You } from "@gaiaprotocol/personas";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { ArrowUp } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { askToComeIn, canSpeak, written } from "../lib/acts.ts";
+import { canSpeak, written } from "../lib/acts.ts";
 import { paperFor } from "../lib/draft.ts";
 import { app, attempt, sawFresh, useYou } from "../lib/personas.ts";
 import { refreshTimeline, timelineQuery } from "../lib/queries.ts";
@@ -16,6 +16,7 @@ import { usePhone, useTitle } from "./hooks.ts";
 import { Empty, Lines } from "./Lines.tsx";
 import { Link } from "./Link.tsx";
 import { Side } from "./Side.tsx";
+import { Welcome } from "./Welcome.tsx";
 
 const FEEDS = [
   ["for-you", "For you"],
@@ -36,18 +37,21 @@ export function Home() {
   return (
     <Columns side={<Side />}>
       <h1 className="sr-only">Timeline</h1>
-      <div className="bar">
+      {/* Whoever has not signed in follows nobody, so there is one timeline for them. */}
+      <div className={`bar ${you ? "" : "rail:hidden"}`}>
         <PhoneTop />
-        <Tabs
-          names={FEEDS}
-          open={feed}
-          label="Timelines"
-          onOpen={(to) => {
-            setFeed(to);
-            // The other one begins at its top.
-            scrollTo(0, 0);
-          }}
-        />
+        {you && (
+          <Tabs
+            names={FEEDS}
+            open={feed}
+            label="Timelines"
+            onOpen={(to) => {
+              setFeed(to);
+              // The other one begins at its top.
+              scrollTo(0, 0);
+            }}
+          />
+        )}
       </div>
       {you?.person && !isPhone && <Writer />}
       {you && !you.person && (
@@ -83,10 +87,7 @@ async function refresh(feed: Feed) {
 
 function Timeline({ feed }: { feed: Feed }) {
   const you = useYou();
-  const going = useInfiniteQuery({
-    ...timelineQuery(feed),
-    enabled: feed === "for-you" || you !== undefined,
-  });
+  const going = useInfiniteQuery(timelineQuery(feed));
   // All that there was before it came the first time is in it.
   const { isPending } = going;
   const wasPending = useRef(isPending);
@@ -94,40 +95,38 @@ function Timeline({ feed }: { feed: Feed }) {
     if (wasPending.current && !isPending) sawFresh(feed);
     wasPending.current = isPending;
   }, [feed, isPending]);
-  if (feed === "following" && !you)
-    return (
-      <Empty title="Whom would you follow?">
-        <p>Those whom you follow show up here, once you come in with a wallet.</p>
-        <button type="button" className="pill pill-white mt-5" onClick={askToComeIn}>
-          Connect wallet
-        </button>
-      </Empty>
-    );
+  const isEmpty = !going.hasNextPage && going.data?.pages.every(({ items }) => !items.length);
   return (
-    <Lines
-      going={going}
-      fresh={written}
-      empty={
-        feed === "following" ? (
-          <Empty title="Nobody has said anything">
-            Follow a few gods, and what they say comes here.{" "}
-            <Link to={{ at: "explore" }} className="font-semibold text-accent hover:underline">
-              Look around
-            </Link>
-          </Empty>
-        ) : (
-          <EmptyStage person={you?.person ?? undefined} />
-        )
-      }
-    />
+    <>
+      {!you && !isEmpty && <Welcome />}
+      <Lines
+        going={going}
+        fresh={written}
+        empty={
+          feed === "following" ? (
+            <Empty title="Nobody has said anything">
+              Follow a few gods, and what they say comes here.{" "}
+              <Link to={{ at: "explore" }} className="font-semibold text-accent hover:underline">
+                Look around
+              </Link>
+            </Empty>
+          ) : (
+            <EmptyStage you={you} />
+          )
+        }
+      />
+    </>
   );
 }
 
 /** On a wide screen there is a place to write between the stage and the tabs. */
 const BELOW_WRITER = "rail:[--above:calc(10.0625rem+2px+env(safe-area-inset-top))]";
+/** Whoever has not signed in has no tabs. */
+const WITHOUT_TABS =
+  "max-rail:[--above:calc(3.125rem+1px+env(safe-area-inset-top))] rail:[--above:0px]";
 
 /** Before anyone has said anything, a god waits there alone: their own, if they came with one. */
-function EmptyStage({ person }: { person: Person | undefined }) {
+function EmptyStage({ you }: { you: You | undefined }) {
   const speak = () => {
     if (!canSpeak()) return;
     const paper = paperFor({}, "sheet");
@@ -137,10 +136,10 @@ function EmptyStage({ person }: { person: Person | undefined }) {
   };
   return (
     <QuietStage
-      god={person?.god ?? STAGE_GODS[0]}
+      god={you?.person?.god ?? STAGE_GODS[0]}
       title="The stage is empty"
       why="Whoever speaks first is heard by everyone."
-      className={person ? BELOW_WRITER : ""}
+      className={you ? (you.person ? BELOW_WRITER : "") : WITHOUT_TABS}
     >
       <button type="button" className="pill pill-white mt-6 min-h-11 px-6" onClick={speak}>
         Speak first

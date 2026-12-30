@@ -27,13 +27,16 @@ const forbidden = [
     </a>
     <h1 class="mt-8 font-display text-3xl leading-tight font-semibold">Terms and house rules</h1>
     <p>
-      In Personas, people who hold one of The Gods speak through it, and everyone who lifts the mask
-      can read. By lifting the mask or signing in you accept what this page says.
+      In Personas, people who hold one of The Gods speak through it, and everyone can read. By using
+      it you accept what this page says.
     </p>
 
     <h2>Who can come</h2>
     <ul>
-      <li>You are at least 18 years old, also if you only read.</li>
+      <li>
+        Personas is for people who are at least 18 years old. When you sign in, you say that you
+        are.
+      </li>
       <li>
         To post, a wallet on your Gaia account holds one of The Gods. When none does any more, you
         cannot post, and an empty mask takes the place of your face. What you wrote stays until you
@@ -42,6 +45,10 @@ const forbidden = [
       <li>
         Others see the god you chose as your face, the .gaia name of the wallet that holds it, and
         the other gods in that wallet. They do not see your other wallets.
+      </li>
+      <li>
+        You need no account to read. If nobody should come across what people write on a device of
+        yours, put the mask on in the <a href="/settings">settings</a> there.
       </li>
     </ul>
 
@@ -90,8 +97,9 @@ const forbidden = [
     <h2>What happens to what you write</h2>
     <ul>
       <li>
-        It is public: everyone who lifts the mask can read it, answer it and pass it on. Take that
-        into account before you post. A screenshot that someone made is out of our reach.
+        It is public: everyone can read it without an account, and whoever holds a god can answer it
+        and pass it on. Take that into account before you post. A screenshot that someone made is
+        out of our reach.
       </li>
       <li>
         You can take back any post, and it goes away for everyone. In your settings you can take
@@ -106,8 +114,8 @@ const forbidden = [
         posts there are, and not what is in them.
       </li>
       <li>
-        Links to posts show a god where they are shared, and never what the post says. Search
-        engines do not find it either.
+        Links to posts show a god where they are shared, and never what the post says. We do not let
+        search engines have what people write either.
       </li>
       <li>
         Before a photo leaves your device it is drawn anew, so where and when you took it does not
@@ -169,7 +177,7 @@ const forbidden = [
     & li::marker {
       color: var(--color-accent);
     }
-    & p a {
+    & :is(p, li) a {
       color: var(--color-fg);
       text-decoration: underline;
       text-underline-offset: 3px;

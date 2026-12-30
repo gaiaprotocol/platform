@@ -29,7 +29,7 @@ beforeEach(() => {
   sent = [];
   forgetAll();
   const you = { id: 1, person: me, alerts: 0, photosFrom: 0 };
-  app.set({ start: { open: true, mask: "lifted", you } as unknown as Start });
+  app.set({ start: { open: true, mask: "off", you } as unknown as Start });
   keep(post);
   vi.stubGlobal("fetch", (url: URL, init: RequestInit) => {
     const what = `${url.searchParams.get("as") ?? init.method} ${url.pathname}`;

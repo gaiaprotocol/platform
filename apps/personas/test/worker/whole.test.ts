@@ -10,7 +10,7 @@ import { jpeg } from "./photo.ts";
 /*
  * The API and the server of Personas together, the way that a browser finds them. This is what has
  * to hold before anything is deployed: whatever address someone asks for, nothing that others
- * wrote comes back to a browser with the mask on, or to the people who run Gaia.
+ * wrote comes back to the people who run Gaia, or to a browser where someone put the mask on.
  */
 
 declare global {
@@ -95,7 +95,7 @@ class Browser {
   }
 
   signIn = (account: string) => this.cookies.set("__Host-gaia_session", account);
-  lift = () => this.fetch("PUT", "/personas/mask", { to: "lifted" });
+  mask = (to: "off" | "on" | "for-good") => this.fetch("PUT", "/personas/mask", { to });
 }
 
 let wallets = 1;
@@ -152,7 +152,6 @@ async function busy() {
     await arrive(12),
     await arrive(13),
   ];
-  for (const { browser } of [ana, ben, cy]) await browser.lift();
   const gaia = await arrive(14, { wallet: OPERATOR });
   const say = (who: typeof ana, text: string, more: object = {}) =>
     who.browser.json<{ code: string }>("POST", "/personas/posts", draft(text, more));
@@ -234,49 +233,51 @@ const expectNothing = (all: string[], photo: string) => {
 
 describe("nothing that others wrote", () => {
   it("comes to a browser with the mask on, whoever is signed in there", async () => {
-    const { ana, ben, codes, photo } = await busy();
-    expectNothing(await askForAll(new Browser(), codes), photo);
+    const { ana, codes, photo } = await busy();
+    // Everyone else has all of it at once, also without an account.
+    const reader = new Browser();
+    const all = (await askForAll(reader, codes)).join();
+    for (const mark of ALL) expect(all).toContain(mark);
+    await reader.mask("on");
+    expectNothing(await askForAll(reader, codes), photo);
     // Their own words are theirs, so someone who wrote none of these.
     const dee = await arrive(21);
+    await dee.browser.mask("on");
     expectNothing(await askForAll(dee.browser, codes), photo);
     const left = new Browser();
-    await left.fetch("PUT", "/personas/mask", { to: "left" });
-    await left.lift();
+    await left.mask("for-good");
+    await left.mask("off");
     expectNothing(await askForAll(left, codes), photo);
-    // Someone who took part puts it on again. All that is left is what they say about themselves.
-    await ana.browser.fetch("PUT", "/personas/mask", { to: "on" });
+    // Someone who took part puts it on. All that is left is what they say about themselves.
+    await ana.browser.mask("on");
     const [start = "", ...rest] = await askForAll(ana.browser, codes);
     expect(start).toContain(WORDS.about);
     expectNothing(rest, photo);
-    // And everything comes to those who lifted it.
-    const open = (await askForAll(ben.browser, codes)).join();
-    for (const mark of ALL) expect(open).toContain(mark);
   });
 
   it("comes to the people who run Gaia, in no browser they were ever in", async () => {
     const { gaia, codes, photo } = await busy();
     // Others have filled the cache before.
     const reader = new Browser();
-    await reader.lift();
     expect((await askForAll(reader, codes)).join()).toContain(WORDS.post);
 
     await gaia.browser.fetch("GET", "/personas/start");
-    await gaia.browser.lift();
+    await gaia.browser.mask("off");
     expectNothing(await askForAll(gaia.browser, codes), photo);
     await fallAsleep();
     expectNothing(await askForAll(gaia.browser, codes), photo);
 
-    // A browser that was lifted before they came to it.
+    // A browser that had all of it before they came to it.
     reader.signIn(gaia.account);
     await reader.fetch("GET", "/personas/start");
     expectNothing(await askForAll(reader, codes), photo);
     // And after they left it, also for someone else.
     reader.cookies.delete("__Host-gaia_session");
-    await reader.lift();
+    await reader.mask("off");
     expectNothing(await askForAll(reader, codes), photo);
     const dee = await arrive(22);
     reader.signIn(dee.account);
-    await reader.lift();
+    await reader.mask("off");
     expectNothing(await askForAll(reader, codes), photo);
     // It can still write, and gets its own words.
     const own = await reader.json<{ text: string }>("POST", "/personas/posts", draft("My words"));
@@ -287,12 +288,10 @@ describe("nothing that others wrote", () => {
     const { codes, photo } = await busy();
     const second = await arrive(23, { wallet: `0x${"0".repeat(38)}99` });
     second.browser.api.OUR_WALLETS = `0x${"0".repeat(38)}99`;
-    await second.browser.lift();
     expectNothing(await askForAll(second.browser, codes), photo);
     // The list got lost, but the account was covered once.
     delete second.browser.api.OUR_WALLETS;
     second.browser.cookies.delete("__Host-gaia_covered");
-    await second.browser.lift();
     expectNothing(await askForAll(second.browser, codes), photo);
   });
 
@@ -332,7 +331,6 @@ describe("before it opens", () => {
     ];
     for (const { browser } of [gaia, second]) {
       early(browser).api.PERSONAS_GUESTS = `ours:0x${"0".repeat(38)}98`;
-      await browser.lift();
     }
     const { code } = await second.browser.json<{ code: string }>(
       "POST",
@@ -342,15 +340,13 @@ describe("before it opens", () => {
     const address = `/personas/posts/${code}`;
 
     const reader = early(new Browser());
-    expect(await (await reader.fetch("GET", address)).text()).not.toContain(WORDS.post);
-    await reader.lift();
     expect(await reader.json("GET", address)).toMatchObject({ post: { text: WORDS.post } });
     expect(await reader.json("GET", "/personas/posts")).toMatchObject({
       items: [{ post: { text: WORDS.post, by: { god: { id: 42 } } } }],
     });
     // Someone else with a god of their own can do no more than that.
     const dee = await arrive(43);
-    await early(dee.browser).lift();
+    early(dee.browser);
     expect(await dee.browser.json("GET", address)).toMatchObject({ post: { text: WORDS.post } });
     for (const [method, path, body] of [
       ["POST", "/personas/posts", draft("Me too")],
@@ -363,21 +359,19 @@ describe("before it opens", () => {
 
     await fallAsleep();
     expect(await gaia.browser.json("GET", address)).toMatchObject({ post: { text: WORDS.post } });
-    expect(await gaia.browser.json("GET", "/personas/start")).toMatchObject({ mask: "lifted" });
+    expect(await gaia.browser.json("GET", "/personas/start")).toMatchObject({ mask: "off" });
   });
 });
 
 describe("someone who comes for the first time", () => {
-  it("lifts the mask, signs in, and speaks", async () => {
+  it("signs in, and speaks", async () => {
     const { ana } = await busy();
     const dee = await arrive(31, { name: "dee" });
     expect(await dee.browser.json("GET", "/personas/start")).toMatchObject({
       open: true,
-      mask: "on",
-      liftable: true,
+      mask: "off",
       you: { person: { god: { id: 31 }, name: "dee" }, alerts: 0, photosFrom: null },
     });
-    await dee.browser.lift();
     const post = await dee.browser.json("POST", "/personas/posts", draft(`Hi @${WORDS.name}`));
     expect(post).toMatchObject({ by: { god: { id: 31 }, name: "dee" }, text: `Hi @${WORDS.name}` });
     const { items } = await ana.browser.json<{ items: { kind: string }[] }>(

@@ -137,7 +137,7 @@ function serve() {
 async function ask<T>(who: string, method: string, path: string, body?: object | Uint8Array) {
   const response = await fetch(`${API}${path}`, {
     method,
-    headers: { cookie: `__Host-gaia_session=${who}; __Host-gaia_mask=lifted`, origin: APP },
+    headers: { cookie: `__Host-gaia_session=${who}`, origin: APP },
     ...(body ? { body: body instanceof Uint8Array ? body : JSON.stringify(body) } : {}),
   } as RequestInit);
   if (!response.ok)
@@ -278,7 +278,7 @@ Personas is open. Come in as
   someone who holds a god:         ${API}/demo/enter?as=${YOU}
   someone who has never posted:    ${API}/demo/enter?as=${NEWCOMER}
   an account of Gaia:              ${API}/demo/enter?as=${OPERATOR}
-Add &mask=lifted to go straight to the timeline.
+Add &mask=on to see it with the mask on.
 
 Nothing in it is real. Ctrl+C closes it.`);
 if (!isStill) await goOn();

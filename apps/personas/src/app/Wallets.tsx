@@ -15,6 +15,15 @@ export default function Wallets() {
     <Providers config={wagmiConfig}>
       <SignInDialog
         dialog={dialog}
+        terms={
+          <>
+            Signing in means that you are 18 or older and accept the{" "}
+            <a href="/rules/" className="text-fg underline underline-offset-3">
+              rules
+            </a>
+            .
+          </>
+        }
         onSignedIn={() => {
           // Personas needs the wallet only to know whose it is.
           void disconnectWallet(wagmiConfig).catch(() => undefined);

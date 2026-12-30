@@ -17,12 +17,15 @@ export function WalletDialog({
   dialog,
   title,
   children,
+  note,
   choose,
   onDismiss,
 }: {
   dialog: RefObject<HTMLDialogElement | null>;
   title: string;
   children: ReactNode;
+  /** Below the wallets, so that the first of them has the focus. */
+  note?: ReactNode;
   /** Signs with the wallet. Calls `connected` when it is connected, before it signs. */
   choose: (connector: Connector, connected: () => void) => Promise<void>;
   /** The dialog was closed, by the person or because the wallet is done. */
@@ -117,6 +120,7 @@ export function WalletDialog({
             one such as MetaMask or Rabby.
           </p>
         )}
+        {note && <p className="mt-3 text-xs leading-relaxed text-muted">{note}</p>}
         {error && (
           <p role="alert" className="mt-4 text-sm text-terracotta">
             {error}

@@ -33,7 +33,8 @@ export function Settings() {
   const isWide = useSide();
   useTitle("Settings");
   return (
-    <Columns side={<Side />}>
+    // Whoever does not want to come across what people write can come here first, and put the mask on.
+    <Columns side={<Side isQuiet />}>
       <div className="bar">
         <PhoneTop />
         <Title isTab>Settings</Title>
@@ -75,13 +76,11 @@ export function Settings() {
         ) : (
           <>
             <Line icon={<VenetianMask />} onClick={() => void putMaskOn("on")}>
-              Put it on again
-              <small>
-                Nothing shows until someone lifts it. That happens by itself after 30 days.
-              </small>
+              Put it on
+              <small>Nothing that people write shows here until someone lifts it again.</small>
             </Line>
             <Line icon={<VenetianMask />} onClick={() => openSheet(<Never />)}>
-              Never lift it on this browser
+              Leave it on for good
               <small>For a device on which nobody should come across what people write.</small>
             </Line>
           </>
@@ -266,11 +265,11 @@ function Blocks() {
 
 const Never = () => (
   <Question
-    title="Never lift the mask here?"
-    yes="Leave it on for good"
+    title="Leave the mask on for good?"
+    yes="Leave it on"
     onYes={async () => {
       closeSheet();
-      await putMaskOn("left");
+      await putMaskOn("for-good");
     }}
   >
     Nothing that people write shows on this browser any more, and there is no button that brings it

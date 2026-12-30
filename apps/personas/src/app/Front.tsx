@@ -1,13 +1,12 @@
 import type { Face as Alive } from "@gaiaprotocol/god-player";
 import { viewOfEyes } from "@gaiaprotocol/god-player";
-import type { God, Start, You } from "@gaiaprotocol/personas";
+import type { God, Start } from "@gaiaprotocol/personas";
 import { type PointerEvent, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import logo from "../assets/logo.svg";
 import { askToComeIn } from "../lib/acts.ts";
 import { type Aim, useAlive } from "../lib/living.ts";
-import { app, liftMask, putMaskOn, sayWhy, signOut } from "../lib/personas.ts";
+import { app, liftMask, sayWhy, signOut } from "../lib/personas.ts";
 import { STAGE_GODS } from "../lib/stage.ts";
-import { nameOf, whyOnlyReading } from "../lib/words.ts";
 import { Face } from "./Gods.tsx";
 import { useMedia, useTitle } from "./hooks.ts";
 import { closeSheet, openSheet, Question } from "./Sheet.tsx";
@@ -39,8 +38,8 @@ function OnStage({ god, hold }: { god: God; hold: RefObject<Alive | undefined> }
 }
 
 /**
- * What everyone sees first. Nothing that people wrote is behind it: it comes from the server only
- * after someone has lifted the mask.
+ * What there is to see where someone put the mask on, or for whoever cannot come in. Nothing that
+ * people wrote is behind it: that comes from the server only once the mask is off.
  */
 export function Front() {
   const start = app.use((now) => now.start);
@@ -71,7 +70,6 @@ export function Front() {
     }
   };
 
-  const canLift = Boolean(start?.open && start.reading && start.liftable);
   const gone = `transition-opacity duration-300 ${isOpen ? "opacity-0" : ""}`;
   return (
     <main className="fixed inset-0 overflow-hidden">
@@ -102,13 +100,7 @@ export function Front() {
             <h1 className="max-w-[8em] font-display text-[min(4rem,(100vw-2.5rem)/7.8)] leading-[0.98] font-semibold tracking-[-0.035em] beside:text-[min(5.5rem,(44vw-3rem)/7.8,12dvh)] flat:text-[min((50vw-5rem)/7.8,10dvh)]">
               Speak through your god
             </h1>
-            <Asking
-              key={tries}
-              start={start}
-              canLift={canLift}
-              held={held}
-              lift={() => void lift()}
-            />
+            <Asking key={tries} start={start} held={held} lift={() => void lift()} />
           </section>
           <Legal className="mt-4 text-[#c9b9da]! beside:absolute beside:right-0 beside:bottom-9.5 beside:mt-0 flat:static flat:mt-2.5 flat:text-xs" />
         </div>
@@ -167,67 +159,39 @@ const SMALL =
 const WAYS =
   "grid max-w-110 gap-2.5 beside:max-w-90 beside:gap-3 flat:max-w-none flat:auto-cols-fr flat:grid-flow-col flat:gap-2.5";
 const WAY = "h-13.5 text-[1.0625rem] beside:h-14.5 low:h-13.5 flat:h-11 flat:text-sm";
-const IN_WORDS =
-  "text-[#f1e8fa] underline decoration-[rgb(241_232_250/0.45)] underline-offset-3 hover:decoration-current";
 
-/** What they can do here, in a sentence or two. */
-function promiseTo(you: You | undefined, canLift: boolean): string {
-  if (you?.person) return `You come in as ${nameOf(you.person)}.`;
-  if (you && !you.godOnItsWay) return whyOnlyReading(you);
-  if (!you && canLift) return "Anyone can read. To speak, you need a god. Its face becomes yours.";
-  return "Your face is a god you hold. Your name is your .gaia name.";
-}
-
-/** The ways in, as far as there are any for whoever is here. Reading comes first, and needs nothing. */
+/** The ways on, as far as there are any for whoever is here. */
 function Asking({
   start,
-  canLift,
   held,
   lift,
 }: {
   start: Start | undefined;
-  canLift: boolean;
   held: (amount: number) => void;
   lift: () => void;
 }) {
-  const you = start?.you;
   if (!start || !start.open || !start.reading) return <Closed start={start} />;
+  const { you, liftable } = start;
   return (
     <>
-      <p className={PARAGRAPH}>{promiseTo(you, canLift)}</p>
+      <p className={PARAGRAPH}>The mask is on. Nothing that people write shows in this browser.</p>
       <div className={WAYS}>
-        {canLift && <Hold held={held} lift={lift} />}
+        {liftable && <Hold held={held} lift={lift} />}
         {!you && (
           <button
             type="button"
-            className={`pill ${canLift ? "pill-line" : "pill-white"} ${WAY}`}
+            className={`pill ${liftable ? "pill-line" : "pill-white"} ${WAY}`}
             onClick={askToComeIn}
           >
             Connect wallet
           </button>
         )}
       </div>
-      {canLift ? (
-        <p className={SMALL}>
-          Nothing shows until you lift the mask. Lifting it means you are 18 or older and accept the{" "}
-          <a href="/rules/" className={IN_WORDS}>
-            rules
-          </a>
-          .{" "}
-          <button
-            type="button"
-            className={`whitespace-nowrap ${IN_WORDS}`}
-            onClick={() => void putMaskOn("left")}
-          >
-            Never lift it on this browser
-          </button>
-        </p>
-      ) : (
-        <p className={SMALL}>
-          The mask stays on in this browser, so nothing that people write shows here.
-          {!you && " You can still connect your wallet."}
-        </p>
-      )}
+      <p className={SMALL}>
+        {liftable
+          ? "Someone put it on in the settings here."
+          : "Someone left it on for good. Only deleting the cookies of gaia.cc changes that."}
+      </p>
     </>
   );
 }
@@ -373,7 +337,6 @@ const LiftIt = ({ lift }: { lift: () => void }) => (
       lift();
     }}
   >
-    Then this browser gets what people write here, for 30 days or until you put the mask on again.
-    You have to be 18 or older, and accept the rules.
+    Then this browser shows again what people write here, until someone puts the mask back on.
   </Question>
 );

@@ -6,8 +6,8 @@ import { flushSync } from "react-dom";
 import { ask, onChanged, Outdated, reasonOf, Refusal } from "./api.ts";
 import { forgetAll, lifeNow, onForget } from "./forget.ts";
 import { Line } from "./line.ts";
-import { client } from "./queries.ts";
-import { keepScroll } from "./route.ts";
+import { client, timelineQuery } from "./queries.ts";
+import { keepScroll, routeHere } from "./route.ts";
 
 /** Where someone is. Only those inside get anything that people wrote. */
 export type Place =
@@ -77,6 +77,8 @@ export async function attempt<T>(work: Promise<T>): Promise<{ value: T } | undef
 const MOVED = "personas:moved";
 const movedAt = () => localStorage.getItem(MOVED) ?? "";
 const tellTabs = () => localStorage.setItem(MOVED, crypto.randomUUID());
+/** Where the mask was when we last heard of it. */
+const LAST = "personas:mask";
 
 /** What someone gets here stays the same for as long as this does. */
 const seatNow = () => `${markIn(document.cookie) ?? ""} ${movedAt()}`;
@@ -93,6 +95,7 @@ function settle(start: Start) {
   if (whose !== undefined && now !== whose) forgetAll();
   whose = now;
   seat = seatNow();
+  localStorage.setItem(LAST, start.mask);
   const { place: before } = app.get();
   const place = isInside(start) ? "inside" : "front";
   const show = () => {
@@ -191,18 +194,22 @@ export function begin() {
     if (persisted) void look({ anew: true });
   });
   void look();
+  // Most people come for the timeline, so that is on its way before we know who they are. With the
+  // mask on they would not get it.
+  if (routeHere().at === "home" && localStorage.getItem(LAST) !== "on")
+    void client.infiniteQuery(timelineQuery("for-you")).catch(() => undefined);
 }
 
 // The mask
 
-/** The server has to know before anything comes. */
+/** Until the server knows it, nothing comes. */
 export async function liftMask() {
-  await ask("/personas/mask", { as: "PUT", body: { to: "lifted" }, isAboutWho: true });
+  await ask("/personas/mask", { as: "PUT", body: { to: "off" }, isAboutWho: true });
   tellTabs();
   await look({ anew: true });
 }
 
-export async function putMaskOn(how: "on" | "left") {
+export async function putMaskOn(how: "on" | "for-good") {
   // What is here goes before the server has heard of it.
   forgetAll();
   app.set({ place: "opening" });

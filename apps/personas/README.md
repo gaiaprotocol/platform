@@ -1,6 +1,6 @@
 # Personas
 
-personas.gaia.cc: where people who hold one of The Gods speak through it, and everyone who lifts the mask can read. Posts, answers, encores, quotes, laurels, follows, #tags, photos and notifications, on the web and as an app on the home screen.
+personas.gaia.cc: where people who hold one of The Gods speak through it, and everyone can read. Posts, answers, encores, quotes, laurels, follows, #tags, photos and notifications, on the web and as an app on the home screen.
 
 There is no chat here. That is what [Valhalla](../valhalla/README.md) is for.
 
@@ -18,17 +18,18 @@ The app asks gaia-api, which finds out who someone is and what they hold, and as
 
 The gods are alive wherever they show up, up to dozens on one page ([god-player](../../packages/god-player/README.md)). Their files load after the page has, and not at all for people whose browser saves data.
 
-## The mask
+## Who gets what people write
 
-Nothing that people write comes to a browser by accident.
+Posts are public. Whoever opens Personas has the timeline before them right away, without a wallet.
 
-- Everyone sees the first page to begin with. Only once someone has held the button there until the mask is off does the server send anything that others wrote, for 30 days. Someone can also leave the mask on for good in a browser.
-- The people who run Gaia do not get it at all: not on their accounts, and not in any browser where one of these was ever signed in ([who that is](../api/README.md#who-gets-nothing-that-others-write)). They get which god posted, when, and how long the post is. Names, #tags, photos and what people say about themselves stay away as well. The server also remembers accounts that it has covered once. Nobody can answer or quote them, because they would not see it.
+- The people who run Gaia do not get what others write: not on their accounts, and not in any browser where one of these was ever signed in ([who that is](../api/README.md#who-gets-nothing-that-others-write)). They get which god posted, when, and how long the post is. Names, #tags, photos and what people say about themselves stay away as well. The server also remembers accounts that it has covered once. Nobody can answer or quote them, because they would not see it.
+- **Any other browser shows posts at once, also when one of these people opens Personas there for the first time.** On a new device they sign in at another app of ours first, such as gods.gaia.cc. From then on that browser is covered here as well.
+- Anyone can put the mask on at `/settings`, where there are no words of other people. Then nothing that people write goes to that browser until someone there has held a button until the mask was off, or never again.
 - What others write leaves the server in one place, `worker/viewing.ts`, and that decides it.
-- Posts are not in the pages themselves, nor in what a shared link shows, so search engines and messengers do not have them either.
+- Posts are not in the pages themselves, nor in what a shared link shows, and the `robots.txt` of gaia-api keeps search engines from asking for them.
 - `test/worker/covered.test.ts` and `test/worker/whole.test.ts` put marks into everything that people can write, and ask every address there is for them. Nothing is deployed while one of these fails.
 
-While nobody can come in but the people who run Gaia, everything there is theirs, and nothing is covered. That ends for good when the first other person comes in, and masks that were lifted before are on again.
+While nobody can write but the people who run Gaia, everything there is theirs, and nothing is covered. That ends for good when the first other person can.
 
 ## What people write
 
@@ -82,7 +83,7 @@ After that Personas is open for the operators alone. The secret `PERSONAS_GUESTS
 
 Until the opening the app is at an address that nobody can guess: the name of a Worker that has nothing but the files of the app (`preview.jsonc`). Choose one with many random letters, and keep it out of commits and pull requests.
 
-Whoever has that address can read there without a wallet, once they lift the mask, just as everyone will later. They cannot write, whatever they hold, and gaia-api gives nothing to anyone who comes from elsewhere. That ends together with the rehearsal.
+Whoever has that address can read there without a wallet, just as everyone will later. They cannot write, whatever they hold, and gaia-api gives nothing to anyone who comes from elsewhere. That ends together with the rehearsal.
 
 ```bash
 # In apps/personas
@@ -96,11 +97,12 @@ pnpm wrangler secret put PREVIEW_ORIGIN
 
 ### Opening it
 
-1. `pnpm wrangler secret put PERSONAS_GUESTS` in `apps/api`, with the word `everyone`: anyone can read, and those who hold a god can write. From then on we are covered, while nobody else knows the address.
-2. Open the preview with each of our own wallets, and look that it says "Masked for you".
-3. Take personas.gaia.cc off `apps/closed`, put `routes` back in `wrangler.jsonc`, and deploy this Worker.
-4. Change what `apps/site` says about Personas, and put the day of the opening into its policies.
-5. Delete the Worker of the preview, and its address in `PREVIEW_ORIGIN`.
+1. Sign in at gods.gaia.cc with a wallet of ours in every browser that we use. Personas shows what others write to every browser where nobody ever did that.
+2. `pnpm wrangler secret put PERSONAS_GUESTS` in `apps/api`, with the word `everyone`: anyone can read, and those who hold a god can write. From then on we are covered, while nobody else knows the address.
+3. Open the preview with each of our own wallets, and look that it says "Masked for you".
+4. Take personas.gaia.cc off `apps/closed`, put `routes` back in `wrangler.jsonc`, and deploy this Worker.
+5. Change what `apps/site` says about Personas, and put the day of the opening into its policies.
+6. Delete the Worker of the preview, and its address in `PREVIEW_ORIGIN`.
 
 With the word `holders` instead, only those who hold a god can come in, also for reading.
 

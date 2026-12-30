@@ -13,27 +13,27 @@ import { facesOf } from "./faces.ts";
 import { borrowersOf, isInvited, isRehearsal } from "./guests.ts";
 
 /*
- * Nobody gets what others write by accident: a browser gets it only after someone lifted the mask
- * there, which takes a moment of holding a button. That is remembered for a month, so that nobody
- * comes across it on a link long after they forgot. Someone can also leave the mask on for good.
+ * Posts are public: whoever opens Personas gets them. Someone can put the mask on in a browser,
+ * though, when nobody should come across them there. Then nothing that people wrote goes to it any
+ * more, until someone lifts the mask by holding a button for a moment, or for good.
  */
 const MASK = "gaia_mask";
-const DAY = 24 * 60 * 60;
-const LIFTED = "lifted";
-/** Lifted while only the people who run Gaia could come in. Once others can, it is on again. */
-const LIFTED_BEFORE = "lifted-before";
-const LEFT_ON = "left-on";
+const ON = "on";
+const FOR_GOOD = "left-on";
+/** As long as browsers keep a cookie. Every visit starts it over. */
+const LIFETIME = 400 * 24 * 60 * 60;
 
-function setMask(c: AppContext, value: string, days: number) {
+const setMask = (c: AppContext, value: string, maxAge = LIFETIME) =>
   setCookie(c, MASK, value, {
     prefix: "host",
     path: "/",
     secure: true,
     httpOnly: true,
     sameSite: "Strict",
-    maxAge: days * DAY,
+    maxAge,
   });
-}
+const maskIn = (c: AppContext) =>
+  [ON, FOR_GOOD].find((mask) => mask === getCookie(c, MASK, "host"));
 
 /** Whoever asks for something, and what they may have. */
 export interface Visit {
@@ -65,9 +65,8 @@ export async function visitOf(c: AppContext, known?: Session): Promise<Visit> {
   const inside = voice !== null;
   const rehearsal = isRehearsal(c.env);
   const covered = isCoveredBrowser(c) || isOurs(c.env, theirs.wallets);
-  const cookie = getCookie(c, MASK, "host");
-  const isLifted = cookie === LIFTED || (rehearsal && cookie === LIFTED_BEFORE);
   const isCovered = covered && !rehearsal;
+  const mask = maskIn(c);
   const invited = isInvited(c.env, theirs.wallets, inside);
   return {
     session,
@@ -78,8 +77,8 @@ export async function visitOf(c: AppContext, known?: Session): Promise<Visit> {
     // Nobody else can write by then, so all that there is to read is our own.
     open: invited || (rehearsal && isFromPreview(c)),
     invited,
-    mask: isCovered ? "covered" : isLifted ? "lifted" : "on",
-    liftable: !isCovered && cookie !== LEFT_ON,
+    mask: isCovered ? "covered" : mask ? "on" : "off",
+    liftable: !isCovered && mask !== FOR_GOOD,
   };
 }
 
@@ -101,19 +100,18 @@ async function holdingsOf(c: AppContext, userId: string) {
   };
 }
 
-/** Browsers forget any cookie after a while. For good means for as long as someone comes here. */
+/** Browsers forget any cookie after a while. The mask stays on for as long as someone comes here. */
 export function renewMask(c: AppContext) {
-  if (getCookie(c, MASK, "host") === LEFT_ON) setMask(c, LEFT_ON, 400);
+  const mask = maskIn(c);
+  if (mask) setMask(c, mask);
 }
 
-/** Lifts the mask in this browser, puts it on again, or leaves it on for good. */
-export function moveMask(c: AppContext, { liftable, viewer }: Visit, to: "lifted" | "on" | "left") {
-  if (to === "lifted") {
+/** Puts the mask on in this browser, for good if someone wants that, or takes it off. */
+export function moveMask(c: AppContext, { liftable }: Visit, to: "off" | "on" | "for-good") {
+  if (to === "off") {
     if (!liftable) return false;
-    setMask(c, viewer.rehearsal ? LIFTED_BEFORE : LIFTED, 30);
-  } else if (to === "left") setMask(c, LEFT_ON, 400);
-  // Whoever left it on for good does not lift it by putting it on again.
-  else if (getCookie(c, MASK, "host") !== LEFT_ON) setMask(c, "on", 0);
+    setMask(c, "", 0);
+  } else setMask(c, to === "for-good" || maskIn(c) === FOR_GOOD ? FOR_GOOD : ON);
   return true;
 }
 

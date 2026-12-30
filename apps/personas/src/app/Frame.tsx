@@ -207,7 +207,7 @@ function AccountItems({ covered, signedIn }: { covered: boolean; signedIn: boole
     <>
       {!covered && (
         <Item icon={VenetianMask} onClick={() => void putMaskOn("on")}>
-          Put the mask on again
+          Put the mask on
         </Item>
       )}
       {signedIn ? (

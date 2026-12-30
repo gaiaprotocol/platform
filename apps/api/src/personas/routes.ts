@@ -152,7 +152,7 @@ export function personasRoutes(chain: ChainReader) {
     return say(c, "Lift the mask first", 403, { masked: true });
   };
 
-  /** For what people wrote. Whoever has the mask on gets none of it. */
+  /** For what people wrote. A browser with the mask on gets none of it. */
   const reading =
     <T>(work: Handler<T>, shared = false) =>
     (c: AppContext) =>
@@ -375,11 +375,11 @@ export function personasRoutes(chain: ChainReader) {
       run(c, async () => {
         const said = await body(c);
         const to = isRecord(said) ? said.to : undefined;
-        if (!isOneOf(to, ["lifted", "on", "left"] as const))
-          return say(c, "Send { to: lifted, on or left }", 400);
+        if (!isOneOf(to, ["off", "on", "for-good"] as const))
+          return say(c, "Send { to: off, on or for-good }", 400);
         const visit = await visitOf(c);
         if (!moveMask(c, visit, to)) return say(c, "The mask stays on here", 403);
-        return { lifted: to === "lifted" };
+        return { mask: to === "off" ? "off" : "on" };
       }),
     )
 
@@ -589,9 +589,10 @@ export function personasRoutes(chain: ChainReader) {
 }
 
 /**
- * The same answer for everyone who is not signed in and has lifted the mask, for a short while. Who
- * asks was decided before this: nobody else ever gets what is kept here. It is a cache of its own,
- * because Cloudflare looks into the usual one for requests that never come to this Worker as well.
+ * The same answer for everyone who is not signed in, for a short while. Who asks was decided before
+ * this: a browser that is covered or has the mask on never gets what is kept here. It is a cache of
+ * its own, because Cloudflare looks into the usual one for requests that never come to this Worker
+ * as well.
  */
 async function sharedJson(
   c: AppContext,

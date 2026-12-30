@@ -79,7 +79,7 @@
 }
 
 /*
- * On the first page the words stand beside the god, unless a phone is held upright (see Front.tsx).
+ * Where the mask is on, the words stand beside the god, unless a phone is held upright (Front.tsx).
  * It is low on a small laptop, and flat on a phone held sideways.
  */
 @custom-variant beside {
