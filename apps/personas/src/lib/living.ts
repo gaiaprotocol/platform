@@ -11,13 +11,20 @@ import {
 import { type Look, skinsOf } from "@gaiaprotocol/gods";
 import { type RefObject, useEffect, useRef, useState } from "react";
 
+/**
+ * The day an animation file last changed, as in apps/gods/src/lib/characters.ts, where these files
+ * come from. Browsers keep them for a week (public/_headers), and a new value makes them ask again.
+ * All files of a god carry it, because an old one next to a new one draws gods without a mouth.
+ */
+const CHANGED = "2026-12-30-2";
+
 const load = (kind: Kind) => {
   const name = `/animations/god-${kind}`;
   const pages = kind.startsWith("water") ? [name, `${name}-2`, `${name}-3`] : [name];
   return loadCharacter({
-    skeleton: `${name}.json`,
-    atlas: `${name}.atlas`,
-    pages: pages.map((page) => `${page}.webp`),
+    skeleton: `${name}.json?${CHANGED}`,
+    atlas: `${name}.atlas?${CHANGED}`,
+    pages: pages.map((page) => `${page}.webp?${CHANGED}`),
   });
 };
 
