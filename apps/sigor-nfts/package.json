@@ -1,0 +1,21 @@
+{
+  "name": "@gaiaprotocol/sigor-nfts",
+  "version": "0.0.0",
+  "private": true,
+  "description": "app-server.gaia.cc: metadata and pictures of the Sigor Sparrows and their house deeds",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/metadata.ts && wrangler deploy --dry-run",
+    "pictures": "node scripts/pictures.ts",
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "sharp": "^0.35.6",
+    "typescript": "catalog:",
+    "vitest": "catalog:",
+    "wrangler": "catalog:"
+  }
+}

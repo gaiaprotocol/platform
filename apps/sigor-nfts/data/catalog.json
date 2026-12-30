@@ -1,0 +1,529 @@
+[
+  {
+    "name": "Background",
+    "parts": [
+      { "value": "IJM beige", "layer": "1.BG/IJM beige.png" },
+      { "value": "Light green", "layer": "1.BG/Light green.png" },
+      { "value": "Light steel blue", "layer": "1.BG/Light steel blue.png" },
+      { "value": "Pastel green", "layer": "1.BG/Pastel green.png" },
+      { "value": "Rainbow", "layer": "1.BG/Rainbow.png" },
+      { "value": "Sky blue", "layer": "1.BG/Sky blue.png" },
+      { "value": "White", "layer": "1.BG/White.png" }
+    ]
+  },
+  {
+    "name": "Tail",
+    "parts": [
+      { "value": "Cock", "layer": "2.TAIL/Cock.png" },
+      { "value": "Duck", "layer": "2.TAIL/Duck.png" },
+      { "value": "Eagle", "layer": "2.TAIL/Eagle.png" },
+      { "value": "Ostrich", "layer": "2.TAIL/Ostrich.png" },
+      { "value": "Phoenix", "layer": "2.TAIL/Phoenix.png" },
+      { "value": "Pigeon", "layer": "2.TAIL/Pigeon.png" },
+      { "value": "Sparrow", "layer": "2.TAIL/Sparrow.png" },
+      { "value": "Turkey", "layer": "2.TAIL/Turkey.png" }
+    ]
+  },
+  {
+    "name": "Body",
+    "parts": [
+      { "value": "Brown", "layer": "3.BODY/Brown.png" },
+      { "value": "Brown without cheek", "layer": "3.BODY/Brown-without cheek.png" },
+      { "value": "Dark brown", "layer": "3.BODY/Dark brown.png" },
+      { "value": "Dark brown without cheek", "layer": "3.BODY/Dark brown-without cheek.png" }
+    ]
+  },
+  {
+    "name": "Back",
+    "parts": [
+      { "value": "A bag of rice", "layer": "4.BACK/A bag of rice.png" },
+      { "value": "Apples", "layer": "4.BACK/apples.png" },
+      { "value": "Cracked egg", "layer": "4.BACK/Cracked egg.png" },
+      { "value": "Ddong Young Jae", "layer": "4.BACK/Ddong Young Jae.png" },
+      { "value": "JOKER", "layer": "4.BACK/JOKER.png" },
+      { "value": "Dinosaur Egg", "layer": "4.BACK/Dinosaur Egg.png" },
+      { "value": "Empty Basket", "layer": "4.BACK/Empty Basket.png" },
+      { "value": "Green apples", "layer": "4.BACK/Green apples.png" },
+      { "value": "None", "layer": "4.BACK/None.png" },
+      { "value": "Powdered soybean", "layer": "4.BACK/Powdered soybean.png" },
+      { "value": "Rock Young Jae", "layer": "4.BACK/Rock Young Jae.png" },
+      { "value": "Rock", "layer": "4.BACK/Rock.png" },
+      { "value": "Sweet potato", "layer": "4.BACK/Sweet potato.png" },
+      { "value": "Tangerine", "layer": "4.BACK/Tangerine.png" },
+      { "value": "Tomatos", "layer": "4.BACK/Tomatos.png" }
+    ]
+  },
+  {
+    "name": "Eye",
+    "parts": [
+      { "value": "Brave eyes", "layer": "5.EYES/Brave eyes.png" },
+      { "value": "Cock", "layer": "5.EYES/Cock.png" },
+      { "value": "Doge", "layer": "5.EYES/Doge.png" },
+      { "value": "Duck", "layer": "5.EYES/Duck.png" },
+      { "value": "Eagle", "layer": "5.EYES/Eagle.png" },
+      { "value": "Heart", "layer": "5.EYES/Heart.png" },
+      { "value": "IJM", "layer": "5.EYES/IJM.png" },
+      { "value": "Indifferent eyes", "layer": "5.EYES/Indifferent eyes.png" },
+      { "value": "Kind eye", "layer": "5.EYES/Kind eye.png" },
+      { "value": "Mad eyes", "layer": "5.EYES/Mad eyes.png" },
+      { "value": "Naive eyes", "layer": "5.EYES/Naive eyes.png" },
+      { "value": "Ostrich", "layer": "5.EYES/Ostrich.png" },
+      { "value": "Owl", "layer": "5.EYES/Owl.png" },
+      { "value": "Parrot", "layer": "5.EYES/Parrot.png" },
+      { "value": "Penguin", "layer": "5.EYES/Penguin.png" },
+      { "value": "Pigeon", "layer": "5.EYES/Pigeon.png" },
+      { "value": "Registered eyes", "layer": "5.EYES/Registered eyes.png" },
+      { "value": "Seagull", "layer": "5.EYES/Seagull.png" },
+      { "value": "Sparrow", "layer": "5.EYES/Sparrow.png" },
+      { "value": "Tearful eyes", "layer": "5.EYES/Tearful eyes.png" },
+      { "value": "Turkey", "layer": "5.EYES/Turkey.png" }
+    ]
+  },
+  {
+    "name": "Beak",
+    "parts": [
+      { "value": "Bald Eagle", "layer": "6.BEAK/Bald Eagle.png" },
+      { "value": "Cock", "layer": "6.BEAK/Cock.png" },
+      { "value": "Duck", "layer": "6.BEAK/Duck.png" },
+      { "value": "Eagle", "layer": "6.BEAK/Eagle.png" },
+      { "value": "Ostrich", "layer": "6.BEAK/Ostrich.png" },
+      { "value": "Owl", "layer": "6.BEAK/Owl.png" },
+      { "value": "Parrot", "layer": "6.BEAK/Parrot.png" },
+      { "value": "Penguin", "layer": "6.BEAK/Penguin.png" },
+      { "value": "Pigeon", "layer": "6.BEAK/Pigeon.png" },
+      { "value": "Seagull", "layer": "6.BEAK/Seagull.png" },
+      { "value": "Sparrow", "layer": "6.BEAK/Sparrow.png" },
+      { "value": "Turkey", "layer": "6.BEAK/Turkey.png" }
+    ]
+  },
+  {
+    "name": "Shoes",
+    "parts": [
+      { "value": "2didas", "layer": "7.SHOES/2didas.png" },
+      { "value": "Duck", "layer": "7.SHOES/Duck.png" },
+      { "value": "Eagle", "layer": "7.SHOES/Eagle.png" },
+      { "value": "None", "layer": "7.SHOES/None.png" },
+      { "value": "Rabbit", "layer": "7.SHOES/Rabbit.png" },
+      { "value": "Rubber shoe B", "layer": "7.SHOES/Rubber shoe B.png" },
+      { "value": "Rubber shoe W", "layer": "7.SHOES/Rubber shoe W.png" },
+      { "value": "Sneakers", "layer": "7.SHOES/Sneakers.png" }
+    ]
+  },
+  {
+    "name": "Text Balloon",
+    "parts": [
+      { "value": "Innermost feelings", "layer": "8.TEXT BALLOON/Innermost feelings.png" },
+      { "value": "Shout out", "layer": "8.TEXT BALLOON/Shout out.png" },
+      { "value": "Talk", "layer": "8.TEXT BALLOON/Talk.png" }
+    ]
+  },
+  {
+    "name": "Wings",
+    "parts": [
+      {
+        "value": "Fighting",
+        "layer": "9.BROWN WINGS/Fighting.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Greet",
+        "layer": "9.BROWN WINGS/Greet.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Hold item",
+        "layer": "9.BROWN WINGS/Hold item.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Hug item",
+        "layer": "9.BROWN WINGS/Hug item.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      { "value": "None", "layer": "9.BROWN WINGS/None.png" },
+      {
+        "value": "Scold",
+        "layer": "9.BROWN WINGS/Scold.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Fighting",
+        "layer": "9.DARK BROWN WINGS/Fighting.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Greet",
+        "layer": "9.DARK BROWN WINGS/Greet.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Hold item",
+        "layer": "9.DARK BROWN WINGS/Hold item.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Hug item",
+        "layer": "9.DARK BROWN WINGS/Hug item.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Scold",
+        "layer": "9.DARK BROWN WINGS/Scold.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      }
+    ]
+  },
+  {
+    "name": "Hold Item",
+    "when": { "trait": "Wings", "is": ["Hold item"] },
+    "parts": [
+      { "value": "A glass of water", "layer": "10.HOLD ITEM/A glass of water.png" },
+      { "value": "Brush", "layer": "10.HOLD ITEM/Brush.png" },
+      { "value": "Carrot", "layer": "10.HOLD ITEM/Carrot.png" },
+      { "value": "Corn", "layer": "10.HOLD ITEM/Corn.png" },
+      { "value": "Lily of the valley", "layer": "10.HOLD ITEM/Lily of the valley.png" },
+      { "value": "Magic wand", "layer": "10.HOLD ITEM/Magic wand.png" },
+      { "value": "Microphone", "layer": "10.HOLD ITEM/Microphone.png" },
+      { "value": "Poop stick", "layer": "10.HOLD ITEM/Poop stick.png" },
+      { "value": "Potato", "layer": "10.HOLD ITEM/Potato.png" },
+      { "value": "Rice", "layer": "10.HOLD ITEM/Rice.png" },
+      { "value": "Spoon", "layer": "10.HOLD ITEM/Spoon.png" },
+      { "value": "Spring onion", "layer": "10.HOLD ITEM/Spring onion.png" },
+      { "value": "Sweet potato", "layer": "10.HOLD ITEM/Sweet potato.png" },
+      { "value": "Towel", "layer": "10.HOLD ITEM/Towel.png" }
+    ]
+  },
+  {
+    "name": "Hug Item",
+    "when": { "trait": "Wings", "is": ["Hug item"] },
+    "parts": [
+      { "value": "Beach ball", "layer": "11.HUG ITEM/Beach ball.png" },
+      { "value": "Bouquet", "layer": "11.HUG ITEM/Bouquet.png" },
+      { "value": "Camera", "layer": "11.HUG ITEM/Camera.png" },
+      { "value": "Ethereum", "layer": "11.HUG ITEM/Ethereum.png" },
+      { "value": "Gift box", "layer": "11.HUG ITEM/Gift box.png" },
+      { "value": "Injeolmi", "layer": "11.HUG ITEM/Injeolmi.png" },
+      { "value": "Kkultteok", "layer": "11.HUG ITEM/Kkultteok.png" },
+      { "value": "Klaytn", "layer": "11.HUG ITEM/Klaytn.png" },
+      { "value": "Mujigaetteok", "layer": "11.HUG ITEM/Mujigaetteok.png" },
+      { "value": "Pencil and notebook", "layer": "11.HUG ITEM/Pencil and notebook.png" },
+      { "value": "Polygon ETH", "layer": "11.HUG ITEM/Polygon ETH.png" },
+      { "value": "Pot-Injeolmi", "layer": "11.HUG ITEM/Pot-Injeolmi.png" }
+    ]
+  },
+  {
+    "name": "Hair Accessory",
+    "parts": [
+      {
+        "value": "A roasted chestnut hat",
+        "layer": "12.BROWN HAIR ACCESSORY/A roasted chestnut hat.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Ant hat",
+        "layer": "12.BROWN HAIR ACCESSORY/Ant hat.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Blue ribbon",
+        "layer": "12.BROWN HAIR ACCESSORY/Blue ribbon.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Bump",
+        "layer": "12.BROWN HAIR ACCESSORY/Bump.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Camellia",
+        "layer": "12.BROWN HAIR ACCESSORY/Camellia.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Chef's hat",
+        "layer": "12.BROWN HAIR ACCESSORY/Chef's hat.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Chestnut haircut",
+        "layer": "12.BROWN HAIR ACCESSORY/Chestnut haircut.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Cockscomb",
+        "layer": "12.BROWN HAIR ACCESSORY/Cockscomb.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Cone-gratulation",
+        "layer": "12.BROWN HAIR ACCESSORY/Cone-gratulation.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Detective hat",
+        "layer": "12.BROWN HAIR ACCESSORY/Detective hat.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Disheveled hair",
+        "layer": "12.BROWN HAIR ACCESSORY/Disheveled hair.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Drunken tie",
+        "layer": "12.BROWN HAIR ACCESSORY/Drunken tie.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Frog hat",
+        "layer": "12.BROWN HAIR ACCESSORY/Frog hat.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Gentleman hat",
+        "layer": "12.BROWN HAIR ACCESSORY/Gentleman hat.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Graduation cap",
+        "layer": "12.BROWN HAIR ACCESSORY/Graduation cap.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Green ribbon",
+        "layer": "12.BROWN HAIR ACCESSORY/Green ribbon.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Hair point",
+        "layer": "12.BROWN HAIR ACCESSORY/Hair point.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Horn",
+        "layer": "12.BROWN HAIR ACCESSORY/Horn.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Jokduri",
+        "layer": "12.BROWN HAIR ACCESSORY/Jokduri.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Katydid hat",
+        "layer": "12.BROWN HAIR ACCESSORY/Katydid hat.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Kindergarten hat",
+        "layer": "12.BROWN HAIR ACCESSORY/Kindergarten hat.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Korea perm",
+        "layer": "12.BROWN HAIR ACCESSORY/Korea perm.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "None",
+        "layer": "12.BROWN HAIR ACCESSORY/None.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Police hat",
+        "layer": "12.BROWN HAIR ACCESSORY/Police hat.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Powdered soybean",
+        "layer": "12.BROWN HAIR ACCESSORY/Powdered soybean.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Rabbit hat",
+        "layer": "12.BROWN HAIR ACCESSORY/Rabbit hat.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Red hat",
+        "layer": "12.BROWN HAIR ACCESSORY/Red hat.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Red ribbon",
+        "layer": "12.BROWN HAIR ACCESSORY/Red ribbon.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Rice bowl",
+        "layer": "12.BROWN HAIR ACCESSORY/Rice bowl.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Satgat",
+        "layer": "12.BROWN HAIR ACCESSORY/Satgat.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "Straw hat",
+        "layer": "12.BROWN HAIR ACCESSORY/Straw hat.png",
+        "when": { "trait": "Body", "is": ["Brown", "Brown without cheek"] }
+      },
+      {
+        "value": "A roasted chestnut hat",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/A roasted chestnut hat.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Ant hat",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Ant hat.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Blue ribbon",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Blue ribbon.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Bump",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Bump.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Camellia",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Camellia.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Chef's hat",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Chef's hat.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Chestnut haircut",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Chestnut haircut.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Cockscomb",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Cockscomb.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Cone-gratulation",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Cone-gratulation.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Detective hat",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Detective hat.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Disheveled hair",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Disheveled hair.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Drunken tie",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Drunken tie.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Frog hat",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Frog hat.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Gentleman hat",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Gentleman hat.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Graduation cap",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Graduation cap.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Green ribbon",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Green ribbon.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Hair point",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Hair point.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Horn",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Horn.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Jokduri",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Jokduri.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Katydid hat",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Katydid hat.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Kindergarten hat",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Kindergarten hat.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Korea perm",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Korea perm.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "None",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/None.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Police hat",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Police hat.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Powdered soybean",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Powdered soybean.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Rabbit hat",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Rabbit hat.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Red hat",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Red hat.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Red ribbon",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Red ribbon.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Rice bowl",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Rice bowl.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Satgat",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Satgat.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      },
+      {
+        "value": "Straw hat",
+        "layer": "12.DARK BROWN HAIR ACCESSORY/Straw hat.png",
+        "when": { "trait": "Body", "is": ["Dark brown", "Dark brown without cheek"] }
+      }
+    ]
+  }
+]
