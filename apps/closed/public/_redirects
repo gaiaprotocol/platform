@@ -1,7 +1,3 @@
 # App store listings may still link to these.
 /privacy https://gaiaprotocol.com/privacy 301
 /child-safety-policy https://gaiaprotocol.com/child-safety-policy 301
-
-# The contracts of the Sigor NFTs still ask app-server.gaia.cc. All they need is at sigor.com.
-/metadata/standard/shigor-sparrows/* https://nft.sigor.com/metadata/sparrows/:splat 302
-/metadata/standard/shigor-house-deeds/* https://nft.sigor.com/metadata/house-deeds/:splat 302
